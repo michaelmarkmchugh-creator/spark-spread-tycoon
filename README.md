@@ -2,7 +2,7 @@
 
 One combined-cycle plant. You offer its megawatts into a power market, run the unit through a compressed day, and post your best market-day profit.
 
-This build is the Early Access candidate: a full day you can finish, three free alarm responses, a leaderboard, and no repair fees.
+This build is the Early Access candidate: a full day you can finish, three alarms with real in-game choices, a leaderboard, and no Robux repairs.
 
 ## Playtest
 
@@ -37,7 +37,7 @@ A round is 15 minutes: one market day.
 2. **Real-time (24 hours, 32.5 seconds each).** The market sets an actual price, which can drift and sometimes spike. Profit that hour is price × your MW, minus fuel. Fuel gets worse at low load and in the heat. Past hours lock. You can still change hours that have not cleared.
 3. **Summary.** Your best positive full day posts to the board. The next day-ahead starts on its own.
 
-The gold tag on the HMI says **EARLY ACCESS**. The shift-lead line is a stand-in for an operator mascot: calm when the board is clear, alert when an alarm is up.
+The gold tag on the HMI says **EARLY ACCESS**. The shift lead sits in the control room with coffee and slippers. Feet up when the unit is behaving, sitting up when an alarm is in. A bypass that damages the unit gets an incident-report line.
 
 Alarm buttons are the action only (`Swap filter`, `Restart`). The cost sits beside the button in big type: **FREE** in green today, or a dollar amount if a later choice has a price.
 
@@ -82,7 +82,8 @@ All of them live in [`src/shared/Config.luau`](src/shared/Config.luau). Look her
 - `Market.PriceFloorPerMwh` and `Market.ForecastPricePerMwh` — the day-ahead shape and the floor that keeps a clumsy first day from sinking
 - `Plant.DefaultOfferMW`, `Plant.FuelPriceDollarsPerMmBtu`, `Plant.FullLoadHeatRateBtuPerKwh`, `Plant.RampRateMWPerHour`, `Plant.StartupHours`
 - `Round.DayAheadSeconds` and `Round.HourSeconds` — keep `DayAhead + HourSeconds × 24 + Summary` at 900 if the day should stay 15 minutes
-- `ScenarioList` — weights, derate, heat-wave adder, alarm text
+- `ScenarioList` — weights, derate, heat-wave adder, alarm text, and the choice on each button
+- `Decisions` — in-game dollar effects. `BypassDamagePercent` is the chance a DCS bypass was a real trip (keep it near 50–60). `BypassRepairDollars` and `BypassNextDayLateHours` are the damage.
 - `GamePassIds.Supporter` — leave `0` until the pass exists
 
 `tests/run.luau` locks the promise that the suggested schedule finishes in the green, including a trip-and-restart day and a price-floor day.
@@ -93,13 +94,13 @@ Do these on the Creator Dashboard and in Studio before the public Early Access o
 
 1. **Publish the place.** File → Publish to Roblox, and set this place as the experience's start place. DataStores in live servers need a published universe.
 2. **Maturity questionnaire.** Finish the experience questionnaire / content maturity so the public page can go live.
-3. **Icon and thumbnails.** This repo has no image assets. Upload a 512×512 icon and thumbnails on the dashboard. The yard is simple parts; don't promise art that isn't in the build.
+3. **Icon and thumbnails.** This repo has no image assets. Upload a 512×512 icon and thumbnails on the dashboard. The yard is a code-built 1x1 at dusk (GT, HRSG, stack, steam turbine, ACC, switchyard, control room). Screenshot that, and don't promise Toolbox models that aren't in the build.
 4. **Description.** Say it's Early Access, one plant, a 15-minute market day, and that alarms are free to clear.
 5. **Visibility.** Set the experience to public when you want it open. Private until then.
 6. **Supporter pass (optional, cosmetic).** Create one Game Pass on **this** experience. Do not attach it to any stat. Copy the pass id into `GamePassIds.Supporter` in `src/shared/Config.luau` and publish again. `0` ships with the check skipped. Ownership only shows the HMI chip and the nameplate.
 7. **Studio API access.** Game Settings → Security → Enable Studio Access to API Services, or playtest scores stay on the in-server board only.
 8. **Do not add developer products** for repairs, restarts, skips, or filters. Those responses are free on purpose. Battery backup and premium fuel are disabled hooks in `FutureModifiers` for later; they are not for sale in this build.
-9. **Play a day.** `rojo serve`, connect, Play. Finish a day or use `/timescale 12` plus `/skip`. Force each alarm. Confirm the yard board changes at the summary.
+9. **Play a day.** `rojo serve`, connect, Play. Spawn faces the control-room glass. Finish a day or use `/timescale 12` plus `/skip`. Force each alarm and read the two numbers. On the unit trip, try Bypass trip in DCS once: the meter climbs, then the next hour either damages the unit or says you got away with it. A bad one keeps the next day's first hours at 0 MW. Confirm the yard board changes at the summary.
 10. **Leave voice, camera, and other dashboard toggles** wherever you want them. This build doesn't depend on them.
 
 ## Layout

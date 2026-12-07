@@ -8,6 +8,7 @@ local DebugCommands = loadShared("DebugCommands")
 local Format = loadShared("Format")
 local MarketModel = loadShared("MarketModel")
 local Modifiers = loadShared("Modifiers")
+local Decisions = loadShared("Decisions")
 local PlantModel = loadShared("PlantModel")
 local Rng = loadShared("Rng")
 local Scenarios = loadShared("Scenarios")
@@ -472,6 +473,19 @@ test("scenario list is data-driven and every response is free", function()
 			end
 		end
 	end
+	if #filter.responses ~= 2 or #heat.responses ~= 2 or #trip.responses ~= 3 then
+		error("each alarm needs its real choices, and the trip needs the bypass")
+	end
+	local bypass = trip.responses[3]
+	if bypass.id ~= "BypassTrip" or bypass.label ~= "Bypass trip in DCS" then
+		error("bypass label")
+	end
+	if bypass.cost ~= 0 or bypass.badge ~= "HIGH RISK" then
+		error("bypass is free and marked high risk")
+	end
+	if bypass.detail ~= "Protection trips exist for a reason." then
+		error(bypass.detail)
+	end
 	if filter.responses[1].cost ~= 0 or trip.responses[1].cost ~= 0 then
 		error("shipped repairs are free")
 	end
@@ -576,6 +590,15 @@ test("money and clock formatting", function()
 	end
 	if Format.repairCost(12000) ~= "$12,000" then
 		error(Format.repairCost(12000))
+	end
+	if Format.impact(0) ~= "FREE" or Format.impact(200) ~= "FREE" then
+		error(Format.impact(0))
+	end
+	if Format.impact(-18000) ~= "-$18k est." then
+		error(Format.impact(-18000))
+	end
+	if Format.impact(800) ~= "+$800 est." then
+		error(Format.impact(800))
 	end
 end)
 
@@ -708,6 +731,74 @@ test("presets stay inside plant limits", function()
 	local trimmed = PlantModel.trimOffer(300, 246.2)
 	if trimmed ~= 246 then
 		error("trim")
+	end
+end)
+
+test("bypassing a trip is a worse bet than either restart", function()
+	local percent = Config.Decisions.BypassDamagePercent
+	if percent < 50 or percent > 60 then
+		error("damage chance should stay in the 50-60% range")
+	end
+	local hits = 0
+	local total = 0
+	for hour = 1, HOURS do
+		for daySeed = 0, 99 do
+			total = total + 1
+			local damaged = Decisions.bypassDamaged(hour, daySeed)
+			if damaged ~= Decisions.bypassDamaged(hour, daySeed) then
+				error("bypass roll is not deterministic")
+			end
+			if damaged then
+				hits = hits + 1
+			end
+		end
+	end
+	if hits ~= total * percent / 100 then
+		error(string.format("expected %d damage rolls, got %d", total * percent / 100, hits))
+	end
+	local prices = { Config.Market.PriceFloorPerMwh, 80, 400 }
+	local hourCounts = { 1, 12, HOURS }
+	local megawatts = { Config.Plant.NameplateMW, Config.Plant.MinimumLoadMW }
+	for _, price in prices do
+		for _, hoursLeft in hourCounts do
+			for _, mw in megawatts do
+				local expected = Decisions.bypassExpectedImpact(price, mw, hoursLeft)
+				for daySeed = 1, 12 do
+					for startedHour = 1, HOURS, 5 do
+						local hot = Decisions.impact("HotRestart", price, mw, hoursLeft, startedHour, daySeed)
+						local look = Decisions.impact("InvestigateFirst", price, mw, hoursLeft, startedHour, daySeed)
+						if not (expected < hot and expected < look) then
+							error(
+								string.format(
+									"bypass EV %.0f is not worse than hot %.0f and investigate %.0f at $%.0f, %d MW, %d h",
+									expected,
+									hot,
+									look,
+									price,
+									mw,
+									hoursLeft
+								)
+							)
+						end
+					end
+				end
+			end
+		end
+	end
+	local swap = Decisions.impact("SwapFilterNow", 80, 300, 4, 6, 1)
+	local derated = Decisions.impact("RunDerated", 80, 300, 4, 6, 1)
+	if swap >= 0 or derated >= 0 then
+		error("filter choices should cost the day")
+	end
+	if Decisions.filterShouldTrip(Config.Decisions.FilterTripAfterHours - 1) then
+		error("filter trips too early")
+	end
+	if not Decisions.filterShouldTrip(Config.Decisions.FilterTripAfterHours) then
+		error("filter should trip at the deadline")
+	end
+	local repeated = Decisions.repeatTrip(4, 0)
+	if repeated ~= Decisions.repeatTrip(4, 0) then
+		error("repeat trip roll")
 	end
 end)
 

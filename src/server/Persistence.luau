@@ -13,6 +13,7 @@ export type Profile = {
 	tutorialSeen: boolean,
 	roundsCompleted: number,
 	displayName: string,
+	lateStartHours: number,
 }
 
 export type ScoreRow = {
@@ -76,6 +77,7 @@ local function blank(displayName: string): Profile
 		tutorialSeen = false,
 		roundsCompleted = 0,
 		displayName = displayName,
+		lateStartHours = 0,
 	}
 end
 
@@ -117,6 +119,10 @@ function Persistence.load(userId: number, displayName: string): Profile
 	if typeof(data.displayName) == "string" and data.displayName ~= "" then
 		profile.displayName = data.displayName
 	end
+	local late = readNumber(data.lateStartHours)
+	if late and late > 0 then
+		profile.lateStartHours = math.floor(late)
+	end
 	return profile
 end
 
@@ -135,6 +141,7 @@ function Persistence.save(userId: number, profile: Profile): boolean
 				tutorialSeen = false,
 				roundsCompleted = 0,
 				displayName = profile.displayName,
+				lateStartHours = 0,
 			}
 			if typeof(old) == "table" then
 				local oldBest = readNumber(old.bestProfit)
@@ -163,6 +170,11 @@ function Persistence.save(userId: number, profile: Profile): boolean
 			if profile.displayName ~= "" then
 				merged.displayName = profile.displayName
 			end
+			local late = math.floor(profile.lateStartHours)
+			if late < 0 then
+				late = 0
+			end
+			merged.lateStartHours = late
 			return merged
 		end)
 	end)

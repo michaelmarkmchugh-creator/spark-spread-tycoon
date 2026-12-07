@@ -19,6 +19,7 @@ end
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = loadModule(Shared, "Config")
+local Decisions = loadModule(Shared, "Decisions")
 local DebugCommands = loadModule(Shared, "DebugCommands")
 local Format = loadModule(Shared, "Format")
 local MarketModel = loadModule(Shared, "MarketModel")
@@ -65,6 +66,21 @@ type Run = {
 	fullDay: boolean,
 	summaryNote: string,
 	displayName: string,
+	filterChoice: string,
+	filterOfflineLeft: number,
+	filterTripHour: number,
+	heatChoice: string,
+	tripChoice: string,
+	startupFuelPerHour: number,
+	repeatAfterStartup: boolean,
+	repeatOfflineLeft: number,
+	decisionLines: { string },
+	bypassPending: boolean,
+	bypassRollHour: number,
+	bypassMood: string,
+	forcedOutage: boolean,
+	lateStartHours: number,
+	lateStartHoursNext: number,
 }
 
 type Env = {
@@ -142,6 +158,21 @@ local function blankRun(player: Player, fullDay: boolean): Run
 		fullDay = fullDay,
 		summaryNote = "",
 		displayName = player.DisplayName,
+		filterChoice = "",
+		filterOfflineLeft = 0,
+		filterTripHour = 0,
+		heatChoice = "",
+		tripChoice = "",
+		startupFuelPerHour = -1,
+		repeatAfterStartup = false,
+		repeatOfflineLeft = 0,
+		decisionLines = {},
+		bypassPending = false,
+		bypassRollHour = 1,
+		bypassMood = "",
+		forcedOutage = false,
+		lateStartHours = 0,
+		lateStartHoursNext = 0,
 	}
 end
 
@@ -270,15 +301,85 @@ local function modifiersFor(): any
 	return Modifiers.fromEntitlements({})
 end
 
+local function resolveNamed(list: { any }, id: string)
+	for _, active in list do
+		if active.id == id and not active.resolved then
+			active.resolved = true
+		end
+	end
+end
+
+local function persistLateStart(run: Run)
+	for _, player in Players:GetPlayers() do
+		if runs[player] == run and player.Parent == Players then
+			local snapshot = {
+				bestProfit = run.bestProfit,
+				tutorialSeen = run.tutorialSeen,
+				roundsCompleted = run.roundsCompleted,
+				displayName = player.DisplayName,
+				lateStartHours = run.lateStartHoursNext,
+			}
+			task.spawn(function()
+				Persistence.save(player.UserId, snapshot)
+			end)
+			return
+		end
+	end
+end
+
+local function resolveBypass(run: Run)
+	if not run.bypassPending then
+		return
+	end
+	run.bypassPending = false
+	if Decisions.bypassDamaged(run.bypassRollHour, seed) then
+		run.bypassMood = "bad"
+		run.forcedOutage = true
+		run.outputMW = 0
+		run.gtMW = 0
+		run.stMW = 0
+		run.previousMW = 0
+		run.profit = finite(run.profit - Config.Decisions.BypassRepairDollars)
+		run.lateStartHoursNext = Config.Decisions.BypassNextDayLateHours
+		persistLateStart(run)
+		table.insert(
+			run.decisionLines,
+			string.format("Bypassing the trip cost you %s.", Format.money(Config.Decisions.BypassRepairDollars))
+		)
+		setNotice(run, "The protection was real. Equipment damage, and the unit is down for the day.")
+	else
+		run.bypassMood = "lucky"
+		table.insert(run.decisionLines, "Got away with it this time.")
+		setNotice(run, "Got away with it this time.")
+	end
+end
+
 local function stepPlayer(run: Run, hour: number, price: number)
+	resolveBypass(run)
 	activateDue(run.scenarios, run.queued, hour)
 	expire(run.scenarios, hour)
+	if run.filterChoice == "RunDerated" and run.filterTripHour > 0 and hour >= run.filterTripHour then
+		resolveNamed(run.scenarios, "CloggedFuelGasFilter")
+		run.filterChoice = "Tripped"
+		run.filterTripHour = 0
+		if findActive(run.scenarios, "UnitTrip") == nil then
+			activate(run.scenarios, "UnitTrip", hour)
+		end
+		table.insert(run.decisionLines, "Filter: still clogged, so the unit tripped.")
+	end
 	if run.startupHoursRemaining <= 0 then
+		local wasRecovering = false
 		for _, active in run.scenarios do
 			if active.recovering then
 				active.recovering = false
 				active.resolved = true
+				wasRecovering = true
 			end
+		end
+		if wasRecovering and run.repeatAfterStartup then
+			run.repeatAfterStartup = false
+			run.repeatOfflineLeft = Config.Decisions.RepeatTripHours
+			table.insert(run.decisionLines, "Trip: repeat trip. The cause was not checked.")
 		end
 	end
 	local env = environmentFor(run)
@@ -287,17 +388,44 @@ local function stepPlayer(run: Run, hour: number, price: number)
 		scheduled = 0
 		run.schedule[hour] = 0
 	end
+	if run.filterOfflineLeft > 0 then
+		scheduled = 0
+	end
+	if run.forcedOutage or (run.lateStartHours > 0 and hour <= run.lateStartHours) then
+		scheduled = 0
+		run.previousMW = 0
+	end
+	local mods = modifiersFor()
+	if run.filterChoice == "RunDerated" then
+		mods.heatRateMultiplier = mods.heatRateMultiplier * Config.Decisions.FilterDerateHeatRateMultiplier
+	end
+	local ambient = env.ambientF
+	if run.heatChoice == "InletFogging" then
+		ambient = math.min(ambient, Config.Decisions.FoggingEffectiveAmbientF)
+	end
+	local tripped = env.trip or run.repeatOfflineLeft > 0
+	local startupFuel = if run.startupFuelPerHour >= 0 then run.startupFuelPerHour else nil
 	local result = PlantModel.simulateHour({
 		previousMW = run.previousMW,
 		scheduledMW = scheduled,
-		tripped = env.trip,
+		tripped = tripped,
 		startupHoursRemaining = run.startupHoursRemaining,
-		ambientF = env.ambientF,
+		ambientF = ambient,
 		capacityDerateFraction = env.derate,
 		pricePerMwh = price,
-		holdSetpoint = hour == 1 and not env.trip and run.startupHoursRemaining <= 0,
-		modifiers = modifiersFor(),
+		holdSetpoint = hour == 1 and not tripped and run.startupHoursRemaining <= 0 and run.filterOfflineLeft <= 0,
+		modifiers = mods,
+		startupFuelPerHour = startupFuel,
 	})
+	if run.filterOfflineLeft > 0 then
+		run.filterOfflineLeft = run.filterOfflineLeft - 1
+	end
+	if run.repeatOfflineLeft > 0 then
+		run.repeatOfflineLeft = run.repeatOfflineLeft - 1
+	end
+	if run.startupHoursRemaining > 0 and result.startupHoursRemaining <= 0 then
+		run.startupFuelPerHour = -1
+	end
 	run.previousMW = result.outputMW
 	run.outputMW = result.outputMW
 	run.gtMW = result.gtMW
@@ -314,11 +442,27 @@ local function stepPlayer(run: Run, hour: number, price: number)
 end
 
 local function statusFor(run: Run, env: Env): string
+	if run.forcedOutage then
+		return "Equipment damage from the bypassed trip. The unit is offline for the rest of the day."
+	end
+	if run.lateStartHours > 0 and hourIndex >= 1 and hourIndex <= run.lateStartHours then
+		return "Late start. The bypassed trip is still in the shop, so these hours stay at 0 MW."
+	end
+	if run.bypassPending then
+		return "Back on the line. The trip is bypassed in the DCS."
+	end
+	if run.filterOfflineLeft > 0 then
+		return "Swapping the fuel filter. Gas turbine is offline for this hour, then it can return to full output."
+	end
+	if run.repeatOfflineLeft > 0 then
+		return "Repeat trip. The hot restart did not check the cause. Output is 0 for this hour."
+	end
 	if run.startupHoursRemaining > 0 then
-		return string.format("Restarting — %d market hour(s) at 0 MW. Restart is free.", run.startupHoursRemaining)
+		local kind = if run.tripChoice == "InvestigateFirst" then "Checking the trip" else "Hot restart"
+		return string.format("%s — %d market hour(s) at 0 MW. No Robux.", kind, run.startupHoursRemaining)
 	end
 	if env.trip or run.tripped then
-		return "Tripped — output is 0. Press Restart on the alarm. It does not cost anything."
+		return "Tripped — output is 0. Hot restart is faster. Investigating takes longer and avoids a repeat trip."
 	end
 	for _, active in run.scenarios do
 		if active.recovering then
@@ -355,7 +499,31 @@ local function statusFor(run: Run, env: Env): string
 	)
 end
 
-local function collectAlarms(run: Run, env: Env)
+local function choiceImpact(run: Run, choice: string, startedHour: number, endsHour: number?): number
+	local index = math.clamp(if hourIndex < 1 then 1 else hourIndex, 1, HOURS)
+	local price = if hourIndex >= 1 then currentPrice else (forecast[index] or Config.Market.PriceFloorPerMwh)
+	local offered = run.schedule[index] or 0
+	local left = Config.Decisions.FilterTripAfterHours
+	if endsHour ~= nil then
+		left = math.max(1, endsHour - math.max(hourIndex, startedHour) + 1)
+	end
+	return Decisions.impact(choice, price, offered, left, startedHour, seed)
+end
+
+local function alreadyChose(run: Run, scenarioId: string): boolean
+	if scenarioId == "CloggedFuelGasFilter" then
+		return run.filterChoice ~= ""
+	end
+	if scenarioId == "HeatWave" then
+		return run.heatChoice ~= ""
+	end
+	if scenarioId == "UnitTrip" then
+		return run.tripChoice ~= ""
+	end
+	return false
+end
+
+local function collectAlarms(run: Run)
 	local list = {}
 	local function push(active: any)
 		if active.resolved then
@@ -376,34 +544,27 @@ local function collectAlarms(run: Run, env: Env)
 				def.name,
 				run.startupHoursRemaining
 			)
-		elseif def.scope == "Market" and run.marketAck[active.id] == true then
-			local kept = {}
-			for _, response in def.responses do
-				if response.trimBids then
-					table.insert(kept, { id = response.id, label = response.label, cost = response.cost })
-				end
-			end
-			if #kept == 0 then
-				return
-			end
-			local hoursLeft = def.durationHours
-			if active.endsHour ~= nil then
-				local reference = math.max(hourIndex, active.startedHour)
-				hoursLeft = math.max(0, active.endsHour - reference + 1)
-			end
-			text = string.format(
-				"Heat wave still in effect: about %d°F, prices elevated, %d hour(s) left.",
-				math.floor(env.ambientF + 0.5),
-				hoursLeft
-			)
-			responses = kept
-			urgent = false
+		elseif alreadyChose(run, def.id) and not active.recovering then
+			text = text .. " Choice locked in."
+			urgent = def.id ~= "HeatWave"
 		else
 			for _, response in def.responses do
 				if response.startsStartup and run.startupHoursRemaining > 0 then
 					continue
 				end
-				table.insert(responses, { id = response.id, label = response.label, cost = response.cost })
+				if response.choice == "" and response.acknowledgeOnly then
+					continue
+				end
+				table.insert(responses, {
+					id = response.id,
+					label = response.label,
+					cost = response.cost,
+					detail = response.detail,
+					badge = response.badge,
+					impact = if response.choice ~= "" and response.badge == ""
+						then choiceImpact(run, response.choice, active.startedHour, active.endsHour)
+						else 0,
+				})
 			end
 		end
 		table.insert(list, {
@@ -438,7 +599,7 @@ end
 
 local function buildSnapshot(player: Player, run: Run)
 	local env = environmentFor(run)
-	local alarms = collectAlarms(run, env)
+	local alarms = collectAlarms(run)
 	local urgent = false
 	for _, alarm in alarms do
 		if alarm.urgent then
@@ -548,11 +709,27 @@ local function sceneFor(): (string, boolean, string)
 	return "offline", heat, ticker
 end
 
+local function sceneBypass(): string
+	local lucky = false
+	for _, player in Players:GetPlayers() do
+		local run = runs[player]
+		if run then
+			if run.bypassMood == "bad" then
+				return "bad"
+			end
+			if run.bypassMood == "lucky" then
+				lucky = true
+			end
+		end
+	end
+	return if lucky then "lucky" else ""
+end
+
 local broadcastWarned = false
 
 local function broadcast()
 	local unit, heat, ticker = sceneFor()
-	World.setScene(unit, heat, ticker)
+	World.setScene(unit, heat, ticker, sceneBypass())
 	if #forecast < HOURS then
 		return
 	end
@@ -694,6 +871,82 @@ local function onResponse(player: Player, payload: any)
 		broadcast()
 		return
 	end
+	if response.choice ~= "" then
+		local locked = (def.id == "CloggedFuelGasFilter" and run.filterChoice ~= "")
+			or (def.id == "HeatWave" and run.heatChoice ~= "")
+			or (def.id == "UnitTrip" and run.tripChoice ~= "")
+		if locked then
+			setNotice(run, "You already chose on this alarm.")
+			broadcast()
+			return
+		end
+		if response.choice ~= "BypassTrip" then
+			local impact = choiceImpact(run, response.choice, active.startedHour, active.endsHour)
+			table.insert(
+				run.decisionLines,
+				string.format("%s: %s, about %s.", def.name, response.label, Format.impact(impact))
+			)
+		end
+		if response.choice == "SwapFilterNow" then
+			run.filterChoice = response.choice
+			run.filterOfflineLeft = Config.Decisions.FilterSwapOfflineHours
+			active.resolved = true
+			setNotice(run, "Filter swap. Offline for about an hour, then full output.")
+		elseif response.choice == "RunDerated" then
+			run.filterChoice = response.choice
+			run.filterTripHour = math.max(hourIndex, active.startedHour) + Config.Decisions.FilterTripAfterHours
+			setNotice(run, "Running derated. If the clog is still in at the deadline, the unit trips.")
+		elseif response.choice == "InletFogging" then
+			run.heatChoice = response.choice
+			run.profit = finite(run.profit - Config.Decisions.FoggingCostDollars)
+			setNotice(run, "Inlet fogging is on. Some MW comes back. Water and O&M hit the day.")
+		elseif response.choice == "RideItOut" then
+			run.heatChoice = response.choice
+			setNotice(run, "Riding the heat wave. Lower MW, high price, no extra O&M.")
+		elseif response.choice == "HotRestart" then
+			run.tripChoice = response.choice
+			active.recovering = true
+			run.tripped = false
+			run.startupHoursRemaining = Config.Plant.StartupHours
+			run.startupFuelPerHour = -1
+			run.repeatAfterStartup = Decisions.repeatTrip(active.startedHour, seed)
+			run.outputMW = 0
+			run.gtMW = 0
+			run.stMW = 0
+			setNotice(run, "Hot restart. Startup fuel, then the unit ramps. A repeat trip is possible.")
+		elseif response.choice == "InvestigateFirst" then
+			run.tripChoice = response.choice
+			active.recovering = true
+			run.tripped = false
+			run.repeatAfterStartup = false
+			run.startupHoursRemaining = Config.Decisions.InvestigateHours
+			run.startupFuelPerHour = Config.Decisions.InvestigateFuelCostDollars / Config.Decisions.InvestigateHours
+			run.outputMW = 0
+			run.gtMW = 0
+			run.stMW = 0
+			setNotice(run, "Investigating first. Longer outage, then a clean start. No repeat trip.")
+		elseif response.choice == "BypassTrip" then
+			run.tripChoice = response.choice
+			active.resolved = true
+			run.tripped = false
+			run.startupHoursRemaining = 0
+			run.bypassPending = true
+			run.bypassMood = ""
+			run.bypassRollHour = math.max(hourIndex, active.startedHour)
+			local index = math.clamp(if hourIndex < 1 then 1 else hourIndex, 1, HOURS)
+			local price = if hourIndex >= 1 then currentPrice else (forecast[index] or Config.Market.PriceFloorPerMwh)
+			local mw = Decisions.referenceMW(run.schedule[index] or 0)
+			run.profit = finite(run.profit + Decisions.hourMargin(price, mw))
+			run.outputMW = mw
+			run.previousMW = mw
+			local gtShare = Config.Plant.GasTurbineNameplateMW / Config.Plant.NameplateMW
+			run.gtMW = mw * gtShare
+			run.stMW = mw - run.gtMW
+			setNotice(run, "Back on the line. The trip is bypassed in the DCS.")
+		end
+		broadcast()
+		return
+	end
 	if response.acknowledgeOnly then
 		if def.scope == "Market" then
 			run.marketAck[def.id] = true
@@ -751,6 +1004,7 @@ local function onDismiss(player: Player)
 			tutorialSeen = true,
 			roundsCompleted = run.roundsCompleted,
 			displayName = player.DisplayName,
+			lateStartHours = if run.lateStartHoursNext > 0 then run.lateStartHoursNext else run.lateStartHours,
 		})
 	end)
 	broadcast()
@@ -874,6 +1128,7 @@ local function carry(from: Run?, into: Run)
 	into.roundsCompleted = from.roundsCompleted
 	into.profileReady = from.profileReady
 	into.displayName = from.displayName
+	into.lateStartHours = from.lateStartHoursNext
 end
 
 local function resetRunsForNewDay()
@@ -908,8 +1163,10 @@ local function finalize()
 		if run == nil or player.Parent ~= Players then
 			continue
 		end
+		resolveBypass(run)
+		local story = if #run.decisionLines > 0 then table.concat(run.decisionLines, " ") .. " " else ""
 		if not run.fullDay then
-			run.summaryNote = "Joined mid-day, so this round does not post. The next day-ahead will."
+			run.summaryNote = story .. "Joined mid-day, so this round does not post. The next day-ahead will."
 			continue
 		end
 		run.roundsCompleted = run.roundsCompleted + 1
@@ -918,13 +1175,14 @@ local function finalize()
 			run.bestProfit = run.profit
 			improved = true
 			Leaderboard.record(player.UserId, player.DisplayName, run.profit)
-			run.summaryNote = "Personal best is on the board. Saving…"
+			run.summaryNote = story .. "Personal best is on the board. Saving…"
 		elseif run.profit <= 0 then
-			run.summaryNote = "No positive profit to post this day."
+			run.summaryNote = story .. "No positive profit to post this day."
 		elseif run.bestProfit ~= nil then
-			run.summaryNote = string.format("Day complete. Personal best stays %s.", Format.money(run.bestProfit))
+			run.summaryNote = story
+				.. string.format("Day complete. Personal best stays %s.", Format.money(run.bestProfit))
 		else
-			run.summaryNote = "Market day complete."
+			run.summaryNote = story .. "Market day complete."
 		end
 		-- DataStores yield. Keep that off the round thread so the summary timer still runs.
 		local profile = {
@@ -932,6 +1190,7 @@ local function finalize()
 			tutorialSeen = run.tutorialSeen,
 			roundsCompleted = run.roundsCompleted,
 			displayName = player.DisplayName,
+			lateStartHours = run.lateStartHoursNext,
 		}
 		local profit = run.profit
 		task.spawn(function()
@@ -944,12 +1203,13 @@ local function finalize()
 				return
 			end
 			if savedProfile and savedScore then
-				run.summaryNote = "Personal best saved to the global leaderboard."
+				run.summaryNote = story .. "Personal best saved to the global leaderboard."
 			elseif savedProfile then
-				run.summaryNote = "Personal best saved. The global board will catch up when DataStores respond."
+				run.summaryNote = story
+					.. "Personal best saved. The global board will catch up when DataStores respond."
 			else
-				run.summaryNote =
-					"Your score is on the board in this server. DataStores did not save — enable Studio API access to keep it."
+				run.summaryNote = story
+					.. "Your score is on the board in this server. DataStores did not save — enable Studio API access to keep it."
 			end
 		end)
 	end
@@ -1050,6 +1310,16 @@ local function onPlayer(player: Player)
 		run.roundsCompleted = profile.roundsCompleted
 		run.profileReady = true
 		run.displayName = player.DisplayName
+		if profile.lateStartHours > 0 and run.lateStartHours <= 0 and run.lateStartHoursNext <= 0 then
+			local serveNow = phase == "DayAhead"
+				or phase == "Boot"
+				or (phase == "RealTime" and hourIndex <= profile.lateStartHours)
+			if serveNow then
+				run.lateStartHours = profile.lateStartHours
+			else
+				run.lateStartHoursNext = profile.lateStartHours
+			end
+		end
 		if shouldReplan then
 			planUnit(player, run)
 		end

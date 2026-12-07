@@ -74,7 +74,7 @@ Add a weekly event by appending one object to `Config.ScenarioList`. No other fi
 - `PriceAdderPerMwh` — added at the real-time clear (use `Scope = "Market"` so every player sees the same price)
 - `Trip` — output forced to 0 until a `StartsStartup` response
 
-`Scope` is `Unit` (this player's block) or `Market` (shared weather). `UntilResolved` ignores `DurationHours`. Each response `Label` is only the action. `Cost` is a dollar amount shown beside the button (`FREE` when it is 0, otherwise the dollars). The three shipped events are `Cost = 0`. Do not hide that number inside the button text, and do not add a paid restart that skips the startup clock.
+`Scope` is `Unit` (this player's block) or `Market` (shared weather). `UntilResolved` ignores `DurationHours`. Each response `Label` is only the action. `Cost` stays `0` — nothing on an alarm charges Robux. The number beside the button is an in-game estimate from `Decisions.impact` (`-$18k est.` or `FREE`). `Detail` is one consequence line under the button. A `Badge` such as `HIGH RISK` replaces the estimate. Do not add a paid restart.
 
 The first completed day queues `FirstRoundUnitEvents` (1) unit event. Later days roll `MinUnitEvents`–`MaxUnitEvents`. A market event is queued with `MarketEventChance`.
 
@@ -82,9 +82,11 @@ Shipped events:
 
 | Id | What the player does |
 | --- | --- |
-| `CloggedFuelGasFilter` | Swap the filter. Derate clears. Free. |
-| `HeatWave` | Acknowledge, and optionally trim remaining offers to available MW. The weather still runs its hours. Free. |
-| `UnitTrip` | Restart. The block stays at 0 MW for the startup window, then ramps. Free. |
+| `CloggedFuelGasFilter` | Swap the filter (about an hour offline) or run derated until it trips. Both are in-game dollars, not Robux. |
+| `HeatWave` | Fog the inlet (water and O&M) or ride the derate. The weather still runs its hours. |
+| `UnitTrip` | Hot restart, or investigate first. A third button, Bypass trip in DCS, returns the unit immediately. About 60% of the time (`BypassDamagePercent`) the protection was real: a repair bill, the rest of the day offline, and a late start the next day. The expected value is worse than either restart. |
+
+The day summary repeats the choice (`Clogged fuel gas filter: Swap filter now, about -$18k est.`). A bad bypass adds `Bypassing the trip cost you $X`. A lucky one adds `Got away with it this time.` A bad bypass is also saved as `lateStartHours` so the next day starts late even if the player leaves. The shift lead in the control room says the line out loud.
 
 ## Modifiers
 

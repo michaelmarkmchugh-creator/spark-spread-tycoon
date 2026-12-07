@@ -232,6 +232,9 @@ local function alarmSignature(alarms: { any }): string
 				table.insert(chunks, tostring(response.id))
 				table.insert(chunks, tostring(response.label))
 				table.insert(chunks, tostring(response.cost))
+				table.insert(chunks, tostring(response.impact))
+				table.insert(chunks, tostring(response.detail))
+				table.insert(chunks, tostring(response.badge))
 			end
 		end
 	end
@@ -275,7 +278,7 @@ local function rebuildAlarms(alarms: { any })
 				table.insert(choices, response)
 			end
 		end
-		local rowHeight = 40 + math.max(#choices, 1) * 44
+		local rowHeight = 40 + math.max(#choices, 1) * 62
 		local row = Instance.new("Frame")
 		row.Name = "AlarmRow"
 		row.BackgroundTransparency = 1
@@ -292,13 +295,13 @@ local function rebuildAlarms(alarms: { any })
 		for index, response in choices do
 			local choice = Instance.new("Frame")
 			choice.BackgroundTransparency = 1
-			choice.Position = UDim2.fromOffset(0, 38 + (index - 1) * 44)
-			choice.Size = UDim2.new(1, 0, 0, 40)
+			choice.Position = UDim2.fromOffset(0, 38 + (index - 1) * 62)
+			choice.Size = UDim2.new(1, 0, 0, 58)
 			choice.Parent = row
 
 			local action = button(choice, response.label, 10)
-			action.Size = UDim2.new(0.58, -6, 0, 36)
-			action.Position = UDim2.fromOffset(0, 2)
+			action.Size = UDim2.new(0.58, -6, 0, 32)
+			action.Position = UDim2.fromOffset(0, 0)
 			action.TextSize = 16
 			action.TextTruncate = Enum.TextTruncate.AtEnd
 			action.BackgroundColor3 = COLOR.text
@@ -308,18 +311,30 @@ local function rebuildAlarms(alarms: { any })
 			pad.PaddingRight = UDim.new(0, 12)
 			pad.Parent = action
 
-			local costNumber = if typeof(response.cost) == "number" then response.cost else 0
-			local cost = label(
-				choice,
-				Format.repairCost(costNumber),
-				22,
-				if costNumber > 0 then COLOR.amber else COLOR.green,
-				Enum.Font.GothamBold
-			)
-			cost.AnchorPoint = Vector2.new(1, 0.5)
-			cost.Position = UDim2.fromScale(1, 0.5)
-			cost.Size = UDim2.fromScale(0.4, 1)
+			local badge = if typeof(response.badge) == "string" then response.badge else ""
+			local impactNumber = if typeof(response.impact) == "number" then response.impact else 0
+			local readout = if badge ~= "" then badge else Format.impact(impactNumber)
+			local readoutColor = COLOR.green
+			if badge ~= "" then
+				readoutColor = COLOR.red
+			elseif impactNumber < 0 then
+				readoutColor = COLOR.amber
+			end
+			local cost = label(choice, readout, 18, readoutColor, Enum.Font.GothamBold)
+			cost.Size = UDim2.new(0.42, 0, 0, 32)
+			cost.AnchorPoint = Vector2.new(1, 0)
+			cost.Position = UDim2.fromScale(1, 0)
 			cost.TextXAlignment = Enum.TextXAlignment.Right
+
+			local detailText = if typeof(response.detail) == "string" then response.detail else ""
+			if detailText ~= "" then
+				local detail =
+					label(choice, detailText, 13, if badge ~= "" then COLOR.amber else COLOR.muted, Enum.Font.Gotham)
+				detail.Position = UDim2.fromOffset(0, 34)
+				detail.Size = UDim2.new(1, 0, 0, 22)
+				detail.TextXAlignment = Enum.TextXAlignment.Left
+				detail.TextTruncate = Enum.TextTruncate.AtEnd
+			end
 
 			local scenarioId = alarm.id
 			local responseId = response.id

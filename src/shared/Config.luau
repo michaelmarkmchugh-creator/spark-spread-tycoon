@@ -187,14 +187,15 @@ local Config = {
 	-- Data-driven events. Add a weekly scenario by appending one entry.
 	-- Scope "Unit" hits one player's block. Scope "Market" is shared weather/price.
 	-- Effects: CapacityDerateFraction, AmbientTempF, PriceAdderPerMwh, Trip.
-	-- Responses are always free. Do not add a paid restart or a paid repair.
+	-- Cost is always 0. It is not Robux and it is not a cash button.
+	-- The number beside a choice is an in-game estimate from Decisions (below).
 	-- DurationHours is ignored when UntilResolved is true.
 	ScenarioList = {
 		{
 			Id = "CloggedFuelGasFilter",
 			Name = "Clogged fuel gas filter",
 			Scope = "Unit",
-			AlarmText = "ALARM: Fuel gas filter differential pressure high. The gas turbine is derated until you swap the filter. The swap is free.",
+			AlarmText = "ALARM: Fuel gas filter differential pressure high. The gas turbine is derated. Swap it and sit offline for an hour, or keep running short.",
 			Weight = 3,
 			EarliestHour = 3,
 			LatestHour = 18,
@@ -204,14 +205,27 @@ local Config = {
 				{ Kind = "CapacityDerateFraction", Amount = 0.18 },
 			},
 			Responses = {
-				{ Id = "SwapFilter", Label = "Swap filter", Cost = 0, Resolves = true },
+				{
+					Id = "SwapFilterNow",
+					Label = "Swap filter now",
+					Cost = 0,
+					Choice = "SwapFilterNow",
+					Detail = "Offline about 1 hour, then full output.",
+				},
+				{
+					Id = "RunDerated",
+					Label = "Run derated",
+					Cost = 0,
+					Choice = "RunDerated",
+					Detail = "Less MW and a worse heat rate. A trip follows if you wait.",
+				},
 			},
 		},
 		{
 			Id = "HeatWave",
 			Name = "Heat wave",
 			Scope = "Market",
-			AlarmText = "ALARM: Heat wave. Inlet air is hot, so the block is derated, and real-time prices are spiking. Acknowledge it, and trim offers if you are above what the unit can make.",
+			AlarmText = "ALARM: Heat wave. Inlet air is hot and the real-time price is up. Fog the inlet, or ride the derate.",
 			Weight = 2,
 			EarliestHour = 6,
 			LatestHour = 16,
@@ -222,15 +236,27 @@ local Config = {
 				{ Kind = "PriceAdderPerMwh", Amount = 95 },
 			},
 			Responses = {
-				{ Id = "AckHeatWave", Label = "Acknowledge", Cost = 0, AcknowledgeOnly = true },
-				{ Id = "TrimBids", Label = "Trim offers", Cost = 0, TrimBids = true },
+				{
+					Id = "InletFogging",
+					Label = "Inlet fogging",
+					Cost = 0,
+					Choice = "InletFogging",
+					Detail = "Recovers some MW. Water and O&M come out of the day.",
+				},
+				{
+					Id = "RideItOut",
+					Label = "Ride it out",
+					Cost = 0,
+					Choice = "RideItOut",
+					Detail = "Lower MW while the price is high. No extra O&M.",
+				},
 			},
 		},
 		{
 			Id = "UnitTrip",
 			Name = "Unit trip",
 			Scope = "Unit",
-			AlarmText = "ALARM: Unit trip. Output is 0 MW. Restart is free. The block stays offline for the startup window, then it ramps back toward your offer.",
+			AlarmText = "ALARM: Unit trip. Output is 0 MW. Restart it, check the cause, or bypass the trip.",
 			Weight = 2,
 			EarliestHour = 8,
 			LatestHour = 16,
@@ -240,9 +266,58 @@ local Config = {
 				{ Kind = "Trip", Amount = 1 },
 			},
 			Responses = {
-				{ Id = "Restart", Label = "Restart", Cost = 0, StartsStartup = true },
+				{
+					Id = "HotRestart",
+					Label = "Hot restart",
+					Cost = 0,
+					Choice = "HotRestart",
+					Detail = "Startup clock and startup fuel. Repeat trip if the cause wasn't checked.",
+				},
+				{
+					Id = "InvestigateFirst",
+					Label = "Investigate first",
+					Cost = 0,
+					Choice = "InvestigateFirst",
+					Detail = "Longer outage, then a clean start. No repeat trip.",
+				},
+				{
+					Id = "BypassTrip",
+					Label = "Bypass trip in DCS",
+					Cost = 0,
+					Choice = "BypassTrip",
+					Badge = "HIGH RISK",
+					Detail = "Protection trips exist for a reason.",
+				},
 			},
 		},
+	},
+
+	-- In-game consequences for the choices on each alarm. Cost on the response
+	-- stays 0 (no Robux, no paid button). These numbers drive the estimate and the plant.
+	Decisions = {
+		-- Swap the fuel-gas filter: GT at 0 MW for this many market hours, then the derate is gone.
+		FilterSwapOfflineHours = 1,
+		-- Running with the clog: extra heat-rate multiplier on top of the scenario derate.
+		FilterDerateHeatRateMultiplier = 1.08,
+		-- Still derated this many hours after the choice, then the unit trips. Deterministic.
+		FilterTripAfterHours = 4,
+		-- Evap cooler / inlet fogging. Flat in-game water and O&M, not Robux.
+		FoggingCostDollars = 4500,
+		-- A 102F inlet is pulled down toward this. Capacity and heat rate use it.
+		FoggingEffectiveAmbientF = 90,
+		-- Careful restart. Longer than Plant.StartupHours, smaller fuel bill, no repeat trip.
+		InvestigateHours = 4,
+		InvestigateFuelCostDollars = 900,
+		-- Hot restart can trip again for this many hours when the deterministic roll hits.
+		RepeatTripHours = 1,
+		-- Repeat when (startedHour * 17 + daySeed) % modulus == 0. About one trip in four.
+		RepeatTripModulus = 4,
+		-- Bypass the trip in the DCS. The unit comes back immediately. This often was a real trip.
+		-- 60% of the time the protection was right: a large repair, the rest of the day offline,
+		-- and a late start the next day. The expected value is worse than either real restart.
+		BypassDamagePercent = 60,
+		BypassRepairDollars = 250000,
+		BypassNextDayLateHours = 6,
 	},
 
 	-- Sanity rails for modifiers. A future battery or fuel blend cannot pay more

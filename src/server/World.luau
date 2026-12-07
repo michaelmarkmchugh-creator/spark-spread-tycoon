@@ -1,6 +1,5 @@
 --!strict
--- Simple part yard: 1x1 block, a price ticker, and a hint for first-time operators.
--- Art stays at primitive parts on purpose.
+-- Dusk yard: lighting, live plant state, and the shift lead in the control room.
 
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,267 +13,144 @@ local function loadModule(parent: Instance, name: string): any
 end
 
 local Config = loadModule(ReplicatedStorage:WaitForChild("Shared"), "Config")
+local Operator = loadModule(script.Parent, "Operator")
+local Yard = loadModule(script.Parent, "Yard")
 
 local World = {}
 
-local plant: Model? = nil
-local tickerLabel: TextLabel? = nil
-local stackLight: PointLight? = nil
-local captured = false
-local originalAmbient: Color3 = Lighting.Ambient
-local originalOutdoor: Color3 = Lighting.OutdoorAmbient
-local originalBrightness = Lighting.Brightness
-local originalClock = Lighting.ClockTime
-local lastUnit = ""
-local lastHeat = false
-local lastTicker = ""
+local handles: Yard.Handles? = nil
+local operator: Operator.Handle? = nil
+local lastKey = ""
 
-local function part(
-	parent: Instance,
-	name: string,
-	size: Vector3,
-	position: Vector3,
-	color: Color3,
-	material: Enum.Material
-): Part
-	local existing = parent:FindFirstChild(name)
-	local block = if existing and existing:IsA("Part") then existing else Instance.new("Part")
-	block.Name = name
-	block.Anchored = true
-	block.Size = size
-	block.Position = position
-	block.Color = color
-	block.Material = material
-	block.TopSurface = Enum.SurfaceType.Smooth
-	block.BottomSurface = Enum.SurfaceType.Smooth
-	block.Parent = parent
-	return block
+local function dusk()
+	Lighting.ClockTime = 18.85
+	Lighting.Brightness = 1.35
+	Lighting.Ambient = Color3.fromRGB(32, 40, 64)
+	Lighting.OutdoorAmbient = Color3.fromRGB(48, 58, 92)
+	Lighting.ColorShift_Top = Color3.fromRGB(18, 28, 62)
+	Lighting.ColorShift_Bottom = Color3.fromRGB(70, 48, 28)
+	Lighting.EnvironmentDiffuseScale = 0.4
+	Lighting.EnvironmentSpecularScale = 0.35
+	Lighting.GlobalShadows = true
+	Lighting.FogColor = Color3.fromRGB(16, 22, 40)
+	Lighting.FogStart = 90
+	Lighting.FogEnd = 420
+
+	local existing = Lighting:FindFirstChild("DuskAir")
+	local air = if existing and existing:IsA("Atmosphere") then existing else Instance.new("Atmosphere")
+	air.Name = "DuskAir"
+	air.Density = 0.32
+	air.Offset = 0.12
+	air.Color = Color3.fromRGB(46, 62, 102)
+	air.Decay = Color3.fromRGB(110, 78, 48)
+	air.Glare = 0.15
+	air.Haze = 1.4
+	air.Parent = Lighting
 end
 
-local function surface(parent: BasePart, text: string, height: number)
-	local existing = parent:FindFirstChild("SignGui")
-	if existing then
-		existing:Destroy()
+local function moodFor(unit: string, heat: boolean, ticker: string): string
+	if string.find(ticker, "COMPLETE", 1, true) then
+		return "summary"
 	end
-	local gui = Instance.new("SurfaceGui")
-	gui.Name = "SignGui"
-	gui.Face = Enum.NormalId.Front
-	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	gui.PixelsPerStud = 40
-	gui.LightInfluence = 0
-	gui.Parent = parent
-	local label = Instance.new("TextLabel")
-	label.BackgroundColor3 = Color3.fromRGB(14, 18, 24)
-	label.Size = UDim2.fromScale(1, 1)
-	label.Font = Enum.Font.GothamBold
-	label.TextSize = 28
-	label.TextWrapped = true
-	label.TextColor3 = Color3.fromRGB(236, 240, 245)
-	label.Text = text
-	label.Parent = gui
-	parent.Size = Vector3.new(parent.Size.X, height, parent.Size.Z)
-end
-
-local function ensurePlant(): Model
-	local existing = workspace:FindFirstChild("Plant")
-	local model = if existing and existing:IsA("Model") then existing else Instance.new("Model")
-	model.Name = "Plant"
-	model.Parent = workspace
-	part(
-		model,
-		"Plinth",
-		Vector3.new(84, 2, 52),
-		Vector3.new(0, 1, -64),
-		Color3.fromRGB(58, 60, 66),
-		Enum.Material.Concrete
-	)
-	part(
-		model,
-		"GasTurbine",
-		Vector3.new(22, 10, 12),
-		Vector3.new(-24, 7, -62),
-		Color3.fromRGB(176, 112, 72),
-		Enum.Material.Metal
-	)
-	part(
-		model,
-		"Hrsg",
-		Vector3.new(16, 22, 14),
-		Vector3.new(0, 13, -64),
-		Color3.fromRGB(120, 128, 136),
-		Enum.Material.DiamondPlate
-	)
-	part(
-		model,
-		"SteamTurbine",
-		Vector3.new(20, 8, 12),
-		Vector3.new(24, 6, -62),
-		Color3.fromRGB(86, 122, 148),
-		Enum.Material.Metal
-	)
-	part(
-		model,
-		"DuctGT",
-		Vector3.new(12, 3, 3),
-		Vector3.new(-12, 8, -62),
-		Color3.fromRGB(90, 94, 100),
-		Enum.Material.Metal
-	)
-	part(
-		model,
-		"DuctST",
-		Vector3.new(12, 3, 3),
-		Vector3.new(12, 7, -62),
-		Color3.fromRGB(90, 94, 100),
-		Enum.Material.Metal
-	)
-	local stack = part(
-		model,
-		"Stack",
-		Vector3.new(5, 34, 5),
-		Vector3.new(8, 20, -78),
-		Color3.fromRGB(70, 74, 78),
-		Enum.Material.Metal
-	)
-	stack.CanCollide = false
-	local light = stack:FindFirstChild("StackLight")
-	local point = if light and light:IsA("PointLight") then light else Instance.new("PointLight")
-	point.Name = "StackLight"
-	point.Color = Color3.fromRGB(255, 150, 70)
-	point.Range = 22
-	point.Brightness = 1.4
-	point.Enabled = false
-	point.Parent = stack
-	stackLight = point
-
-	local board = part(
-		model,
-		"Ticker",
-		Vector3.new(14, 4, 0.4),
-		Vector3.new(0, 8, -40),
-		Color3.fromRGB(20, 24, 30),
-		Enum.Material.Metal
-	)
-	board.CFrame = CFrame.lookAt(Vector3.new(0, 8, -40), Vector3.new(0, 6, 0))
-	local existingGui = board:FindFirstChild("TickerGui")
-	if existingGui then
-		existingGui:Destroy()
+	if unit == "trip" then
+		return "trip"
 	end
-	local gui = Instance.new("SurfaceGui")
-	gui.Name = "TickerGui"
-	gui.Face = Enum.NormalId.Front
-	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	gui.PixelsPerStud = 40
-	gui.LightInfluence = 0
-	gui.Parent = board
-	local label = Instance.new("TextLabel")
-	label.BackgroundColor3 = Color3.fromRGB(14, 18, 24)
-	label.Size = UDim2.fromScale(1, 1)
-	label.Font = Enum.Font.GothamBold
-	label.TextSize = 32
-	label.TextColor3 = Color3.fromRGB(255, 176, 46)
-	label.Text = "STARTING"
-	label.Parent = gui
-	tickerLabel = label
-
-	local hint = part(
-		workspace,
-		"HintSign",
-		Vector3.new(16, 5, 0.4),
-		Vector3.new(0, 4, -18),
-		Color3.fromRGB(20, 24, 30),
-		Enum.Material.Metal
-	)
-	hint.CFrame = CFrame.lookAt(Vector3.new(0, 4.2, -18), Vector3.new(0, 4, 0))
-	surface(hint, "Your HMI is on screen.\nDay-ahead first, then each hour clears a real-time price.", 5)
-
-	local plaque = part(
-		model,
-		"PlantSign",
-		Vector3.new(14, 4, 0.4),
-		Vector3.new(-34, 5, -48),
-		Color3.fromRGB(20, 24, 30),
-		Enum.Material.Metal
-	)
-	plaque.CFrame = CFrame.lookAt(Vector3.new(-34, 5, -48), Vector3.new(0, 4, 0))
-	surface(plaque, "1x1 COMBINED CYCLE\nGT  ·  HRSG  ·  ST", 4)
-	return model
-end
-
-local function paint(unit: string)
-	local model = plant
-	if model == nil then
-		return
-	end
-	local gas = model:FindFirstChild("GasTurbine")
-	local stack = model:FindFirstChild("Stack")
-	local gasColor = Color3.fromRGB(176, 112, 72)
-	local stackColor = Color3.fromRGB(70, 74, 78)
-	local lightOn = false
-	if unit == "online" then
-		gasColor = Color3.fromRGB(232, 122, 48)
-		stackColor = Color3.fromRGB(150, 90, 60)
-		lightOn = true
-	elseif unit == "derate" then
-		gasColor = Color3.fromRGB(232, 196, 64)
-		stackColor = Color3.fromRGB(170, 140, 60)
-		lightOn = true
-	elseif unit == "trip" then
-		gasColor = Color3.fromRGB(140, 52, 52)
-		stackColor = Color3.fromRGB(50, 46, 48)
-		lightOn = false
-	elseif unit == "offline" then
-		gasColor = Color3.fromRGB(90, 86, 84)
-		lightOn = false
-	end
-	if gas and gas:IsA("BasePart") then
-		gas.Color = gasColor
-	end
-	if stack and stack:IsA("BasePart") then
-		stack.Color = stackColor
-	end
-	if stackLight then
-		stackLight.Enabled = lightOn
-	end
-end
-
-local function applyHeat(heat: boolean)
-	if not captured then
-		originalAmbient = Lighting.Ambient
-		originalOutdoor = Lighting.OutdoorAmbient
-		originalBrightness = Lighting.Brightness
-		originalClock = Lighting.ClockTime
-		captured = true
+	if unit == "derate" then
+		return "filter"
 	end
 	if heat then
-		Lighting.Ambient = Color3.fromRGB(90, 62, 42)
-		Lighting.OutdoorAmbient = Color3.fromRGB(190, 130, 80)
-		Lighting.Brightness = 2.6
-		Lighting.ClockTime = 16.4
+		return "heat"
+	end
+	if string.find(ticker, "SPIKE", 1, true) then
+		return "spike"
+	end
+	if unit == "offline" then
+		return "offline"
+	end
+	if unit == "online" then
+		return "running"
+	end
+	return "idle"
+end
+
+local function apply(unit: string, heat: boolean, mood: string)
+	local yard = handles
+	if yard == nil then
+		return
+	end
+	local running = unit == "online" or unit == "derate" or unit == "idle"
+	local plumeTransparency = if running then 0 else 1
+	for _, child in yard.plume:GetChildren() do
+		if child:IsA("BasePart") then
+			local base = if child.Name == "PlumeA" then 0.35 elseif child.Name == "PlumeB" then 0.5 else 0.68
+			child.Transparency = if running then base else plumeTransparency
+		end
+	end
+	local windowColor = if running then Color3.fromRGB(255, 206, 150) else Color3.fromRGB(28, 32, 40)
+	for _, child in yard.windows:GetChildren() do
+		if child:IsA("BasePart") and child.Name ~= "ControlGlass" then
+			child.Color = windowColor
+		end
+	end
+	local screenColor = Color3.fromRGB(40, 48, 44)
+	if mood == "trip" or mood == "filter" or mood == "bypass" then
+		screenColor = Color3.fromRGB(196, 64, 48)
+	elseif mood == "heat" or mood == "spike" then
+		screenColor = Color3.fromRGB(232, 168, 64)
+	elseif running then
+		screenColor = Color3.fromRGB(84, 196, 120)
+	end
+	for _, child in yard.screens:GetChildren() do
+		if child:IsA("BasePart") then
+			child.Color = screenColor
+		end
+	end
+	local sodiumBrightness = if running then 1.3 else 0.35
+	for _, light in yard.sodium do
+		light.Brightness = sodiumBrightness
+	end
+	yard.stackWash.Brightness = if running then 1.6 else 0
+	yard.filterLight.Brightness = if mood == "filter" then 2.2 else 0
+	yard.filterLamp.Color = if mood == "filter" then Color3.fromRGB(255, 48, 40) else Color3.fromRGB(70, 24, 24)
+	if heat then
+		Lighting.OutdoorAmbient = Color3.fromRGB(92, 64, 48)
+		Lighting.FogColor = Color3.fromRGB(42, 28, 24)
 	else
-		Lighting.Ambient = originalAmbient
-		Lighting.OutdoorAmbient = originalOutdoor
-		Lighting.Brightness = originalBrightness
-		Lighting.ClockTime = originalClock
+		Lighting.OutdoorAmbient = Color3.fromRGB(48, 58, 92)
+		Lighting.FogColor = Color3.fromRGB(16, 22, 40)
+	end
+	if operator then
+		operator.setMood(mood)
 	end
 end
 
-function World.setScene(unit: string, heat: boolean, ticker: string)
-	if unit == lastUnit and heat == lastHeat and ticker == lastTicker then
+function World.setScene(unit: string, heat: boolean, ticker: string, bypassMood: string?)
+	local bypass = if typeof(bypassMood) == "string" then bypassMood else ""
+	local key = unit .. "|" .. (if heat then "1" else "0") .. "|" .. ticker .. "|" .. bypass
+	if key == lastKey then
 		return
 	end
-	lastUnit = unit
-	lastHeat = heat
-	lastTicker = ticker
-	paint(unit)
-	applyHeat(heat)
-	if tickerLabel then
-		tickerLabel.Text = ticker
+	lastKey = key
+	local yard = handles
+	if yard then
+		yard.ticker.Text = ticker
 	end
+	local mood = moodFor(unit, heat, ticker)
+	if bypass == "bad" then
+		mood = "bypass"
+	elseif bypass == "lucky" then
+		mood = "bypassLucky"
+	end
+	apply(unit, heat, mood)
 end
 
 function World.start()
-	plant = ensurePlant()
+	dusk()
+	handles = Yard.build()
+	if handles then
+		operator = Operator.build(handles.model)
+	end
+	lastKey = ""
 	World.setScene("idle", false, Config.GameName)
 end
 

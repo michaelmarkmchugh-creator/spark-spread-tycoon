@@ -42,6 +42,20 @@ function Format.repairCost(cost: number): string
 	return Format.money(cost)
 end
 
+-- In-game dollar effect of an alarm choice. Not Robux.
+-- Zero (or noise) is FREE. Losses are amber in the HMI, gains are green.
+function Format.impact(dollars: number): string
+	if typeof(dollars) ~= "number" or dollars ~= dollars or math.abs(dollars) < 500 then
+		return "FREE"
+	end
+	local sign = if dollars < 0 then "-" else "+"
+	local absDollars = math.abs(dollars)
+	local body = if absDollars >= 10000
+		then string.format("$%dk", math.floor(absDollars / 1000 + 0.5))
+		else Format.money(absDollars)
+	return sign .. body .. " est."
+end
+
 function Format.deltaMoney(value: number): string
 	if value >= 0 then
 		return "+" .. Format.money(value)

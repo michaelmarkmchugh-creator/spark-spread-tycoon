@@ -18,6 +18,7 @@ export type HourInput = {
 	pricePerMwh: number,
 	holdSetpoint: boolean,
 	modifiers: Modifiers.ModifierContext?,
+	startupFuelPerHour: number?,
 }
 
 export type HourResult = {
@@ -283,8 +284,12 @@ function PlantModel.simulateHour(input: HourInput): HourResult
 		startupLeft = 0
 	elseif startupLeft > 0 then
 		output = 0
-		local hours = math.max(1, plant.StartupHours)
-		fuel = (plant.StartupFuelCostDollars * mods.fuelPriceMultiplier) / hours
+		if input.startupFuelPerHour ~= nil then
+			fuel = input.startupFuelPerHour * mods.fuelPriceMultiplier
+		else
+			local hours = math.max(1, plant.StartupHours)
+			fuel = (plant.StartupFuelCostDollars * mods.fuelPriceMultiplier) / hours
+		end
 		startupLeft = startupLeft - 1
 		tripped = false
 	else
