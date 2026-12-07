@@ -33,7 +33,7 @@ rojo build -o test.rbxl
 
 A round is 15 minutes: one market day.
 
-1. **Day-ahead (90 seconds).** The grid shows a price forecast and a suggested MW offer for each hour. That schedule is already above fuel cost. Edit it if you want. `0` takes the unit offline and burns no fuel. Anything below minimum load runs at minimum load.
+1. **Day-ahead (90 seconds).** Four parts of the day — Overnight, Morning, Afternoon Peak, Evening — are already set from the forecast. Each is Off, Low, Medium, or Max. Press **Run this plan**. The hourly grid stays behind **Advanced bidding**, which opens after the first day.
 2. **Real-time (24 hours, 32.5 seconds each).** The market sets an actual price, which can drift and sometimes spike. Profit that hour is price × your MW, minus fuel. Fuel gets worse at low load and in the heat. Past hours lock. You can still change hours that have not cleared.
 3. **Summary.** Your best positive full day posts to the board. The next day-ahead starts on its own.
 

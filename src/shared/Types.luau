@@ -52,6 +52,9 @@ export type Snapshot = {
 	leaderboardNote: string,
 	fullDay: boolean,
 	hasClearedHour: boolean,
+	roundsCompleted: number,
+	simpleHud: boolean,
+	advancedUnlocked: boolean,
 }
 
 return {}

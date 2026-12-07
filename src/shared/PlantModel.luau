@@ -121,6 +121,140 @@ function PlantModel.presetSchedule(name: string): { number }?
 	return nil
 end
 
+export type DayBlock = {
+	id: string,
+	name: string,
+	hint: string,
+	firstHour: number,
+	lastHour: number,
+}
+
+local LEVEL_ORDER = { "Off", "Low", "Medium", "Max" }
+
+function PlantModel.levelOrder(): { string }
+	return LEVEL_ORDER
+end
+
+function PlantModel.levelMW(levelId: string): number?
+	local plant = Config.Plant
+	if levelId == "Off" then
+		return 0
+	end
+	if levelId == "Low" then
+		return plant.MinimumLoadMW
+	end
+	if levelId == "Medium" then
+		return plant.BlockMediumMW
+	end
+	if levelId == "Max" then
+		return plant.NameplateMW
+	end
+	return nil
+end
+
+function PlantModel.blocks(): { DayBlock }
+	local list: { DayBlock } = {}
+	local source = (Config :: any).DayBlocks
+	if typeof(source) ~= "table" then
+		return list
+	end
+	for _, raw in source do
+		if typeof(raw) == "table" and typeof(raw.Id) == "string" then
+			table.insert(list, {
+				id = raw.Id,
+				name = if typeof(raw.Name) == "string" then raw.Name else raw.Id,
+				hint = if typeof(raw.Hint) == "string" then raw.Hint else "",
+				firstHour = math.floor(if typeof(raw.FirstHour) == "number" then raw.FirstHour else 1),
+				lastHour = math.floor(if typeof(raw.LastHour) == "number" then raw.LastHour else 1),
+			})
+		end
+	end
+	return list
+end
+
+function PlantModel.recommendBlocks(prices: { number }): { [string]: string }
+	local levels: { [string]: string } = {}
+	local maxAt = Config.Market.BlockMaxAtOrAbove
+	local mediumAt = Config.Market.BlockMediumAtOrAbove
+	for _, block in PlantModel.blocks() do
+		local sum = 0
+		local count = 0
+		for hour = block.firstHour, block.lastHour do
+			local price = prices[hour]
+			if typeof(price) == "number" then
+				sum = sum + price
+				count = count + 1
+			end
+		end
+		local average = if count > 0 then sum / count else 0
+		local level = "Off"
+		if average >= maxAt then
+			level = "Max"
+		elseif average >= mediumAt then
+			level = "Medium"
+		elseif average >= Config.Market.PriceFloorPerMwh then
+			level = "Low"
+		end
+		levels[block.id] = level
+	end
+	return levels
+end
+
+function PlantModel.scheduleFromBlocks(levels: { [string]: string }): { number }
+	local hours = Config.Round.MarketHours
+	local schedule = table.create(hours, Config.Plant.BlockMediumMW)
+	for _, block in PlantModel.blocks() do
+		local level = levels[block.id]
+		local mw = if typeof(level) == "string" then PlantModel.levelMW(level) else nil
+		if mw == nil then
+			mw = Config.Plant.BlockMediumMW
+		end
+		for hour = block.firstHour, block.lastHour do
+			if hour >= 1 and hour <= hours then
+				schedule[hour] = mw
+			end
+		end
+	end
+	return schedule
+end
+
+function PlantModel.inferBlockLevel(schedule: { number }, firstHour: number, lastHour: number): string
+	local uniform = true
+	local sample: number? = nil
+	local sum = 0
+	local count = 0
+	for hour = firstHour, lastHour do
+		local mw = schedule[hour] or 0
+		sum = sum + mw
+		count = count + 1
+		if sample == nil then
+			sample = mw
+		elseif math.abs(mw - sample) > 0.5 then
+			uniform = false
+		end
+	end
+	if uniform and sample ~= nil then
+		for _, level in LEVEL_ORDER do
+			local target = PlantModel.levelMW(level)
+			if target ~= nil and math.abs(target - sample) < 0.5 then
+				return level
+			end
+		end
+	end
+	local average = if count > 0 then sum / count else 0
+	local nearest = "Medium"
+	local nearestDistance = math.huge
+	for _, level in LEVEL_ORDER do
+		local target = PlantModel.levelMW(level) or 0
+		local distance = math.abs(target - average)
+		if distance < nearestDistance then
+			nearestDistance = distance
+			nearest = level
+		end
+	end
+	return nearest
+end
+
 local function splitOutput(outputMW: number): (number, number)
 	local plant = Config.Plant
 	local nameplate = math.max(plant.NameplateMW, 1)

@@ -335,20 +335,114 @@ local function closeTutorial()
 end
 
 local function phaseCopy(snapshot: any): string
+	local simple = snapshot.simpleHud == true
 	if snapshot.phase == "DayAhead" then
-		return "DAY-AHEAD  ·  Set the MW you will offer each hour. These prices are a forecast. When the window ends, real-time pays the actual price, which can move and spike."
+		if simple then
+			return "DAY-AHEAD  ·  Pick how hard to run in each part of the day. This plan already follows the forecast."
+		end
+		return "DAY-AHEAD  ·  The four parts of the day are filled in. Run that plan, or open advanced bidding for each hour."
 	end
 	if snapshot.phase == "RealTime" then
+		if simple then
+			return string.format(
+				"REAL-TIME  ·  Hour %d of %d. Profit is the price times your megawatts, minus fuel.",
+				snapshot.hourIndex,
+				snapshot.marketHours
+			)
+		end
 		return string.format(
-			"REAL-TIME  ·  Hour %d of %d is clearing now. Profit this hour is price × actual MW, minus fuel. Past hours are locked. You can still edit the rest.",
+			"REAL-TIME  ·  Hour %d of %d is clearing now. Profit this hour is price × actual MW, minus fuel. Past hours are locked.",
 			snapshot.hourIndex,
 			snapshot.marketHours
 		)
 	end
 	if snapshot.phase == "Summary" then
-		return "MARKET DAY COMPLETE  ·  The next day-ahead starts when the timer ends. A positive personal best can post to the leaderboard."
+		return "MARKET DAY COMPLETE  ·  Next day-ahead starts when the timer ends."
 	end
 	return "Starting the market day."
+end
+
+local advancedOpen = false
+local chosenLevels: { [string]: string } = {}
+
+local function sendPlan()
+	if setEvent == nil or lastSnapshot == nil then
+		return
+	end
+	local levels: { [string]: string } = {}
+	for _, block in PlantModel.blocks() do
+		local chosen = chosenLevels[block.id]
+		if chosen == nil or PlantModel.levelMW(chosen) == nil then
+			chosen = PlantModel.inferBlockLevel(schedule, block.firstHour, block.lastHour)
+		end
+		levels[block.id] = chosen
+	end
+	setEvent:FireServer({
+		kind = "blocks",
+		levels = levels,
+	})
+end
+
+local function paintPlan(snapshot: any)
+	for _, block in PlantModel.blocks() do
+		local inferred = PlantModel.inferBlockLevel(schedule, block.firstHour, block.lastHour)
+		local chosen = chosenLevels[block.id]
+		local chosenMW = if chosen ~= nil then PlantModel.levelMW(chosen) else nil
+		local matches = chosenMW ~= nil
+		local sawEditable = false
+		for hour = block.firstHour, block.lastHour do
+			if not isLocked(snapshot, hour) then
+				sawEditable = true
+				if schedule[hour] ~= chosenMW then
+					matches = false
+				end
+			end
+		end
+		if not matches or not sawEditable then
+			chosen = inferred
+		end
+		chosenLevels[block.id] = chosen
+		local priceSum = 0
+		local priceCount = 0
+		local locked = true
+		for hour = block.firstHour, block.lastHour do
+			priceSum = priceSum + (snapshot.forecast[hour] or 0)
+			priceCount = priceCount + 1
+			if not isLocked(snapshot, hour) then
+				locked = false
+			end
+		end
+		local forecastLabel = gui.blockForecast[block.id]
+		if forecastLabel then
+			local average = if priceCount > 0 then priceSum / priceCount else 0
+			forecastLabel.Text = block.hint .. "  ·  forecast about " .. Format.price(average)
+		end
+		local buttons = gui.blockButtons[block.id]
+		if buttons then
+			for _, levelId in PlantModel.levelOrder() do
+				local pill = buttons[levelId]
+				if pill then
+					local on = levelId == chosen
+					pill.BackgroundColor3 = if on then COLOR.amber else COLOR.raised
+					pill.TextColor3 = if on then COLOR.ink else COLOR.text
+					pill.Active = not locked
+					pill.AutoButtonColor = not locked
+					pill.TextTransparency = if locked then 0.45 else 0
+				end
+			end
+		end
+	end
+	if snapshot.phase == "DayAhead" then
+		gui.runPlan.Text = "Run this plan"
+	elseif snapshot.phase == "RealTime" then
+		gui.runPlan.Text = "Update remaining hours"
+	else
+		gui.runPlan.Text = "Offers are closed"
+	end
+	local canRun = snapshot.phase == "DayAhead" or snapshot.phase == "RealTime"
+	gui.runPlan.Active = canRun
+	gui.runPlan.AutoButtonColor = canRun
+	gui.runPlan.BackgroundTransparency = if canRun then 0 else 0.4
 end
 
 local function apply(raw: any)
@@ -379,9 +473,11 @@ local function apply(raw: any)
 	end
 	gui.phaseClock.Text = string.format("%s  %s", Format.clock(snapshot.phaseSecondsLeft or 0), phaseLabel)
 	local scale = snapshot.timeScale or 1
-	gui.scaleLabel.Visible = scale > 1.01
+	gui.scaleLabel.Visible = snapshot.debug == true and scale > 1.01
 	gui.scaleLabel.Text = string.format("DEBUG %g×", scale)
 
+	local simple = snapshot.simpleHud == true
+	gui.mascotFrame.Visible = not simple
 	gui.mascot.Text = if typeof(snapshot.mascotText) == "string" then snapshot.mascotText else Config.Ui.MascotCalm
 	gui.mascotFrame.BackgroundColor3 = if snapshot.mascot == "alert" then COLOR.redDeep else COLOR.calm
 
@@ -422,6 +518,13 @@ local function apply(raw: any)
 	gui.price.TextColor3 = if snapshot.priceSpiked then COLOR.amber else COLOR.text
 	gui.spike.Visible = snapshot.priceSpiked == true
 	gui.ambient.Text = string.format("%d°F ambient", math.floor((snapshot.ambientF or 0) + 0.5))
+	gui.split.Visible = not simple
+	gui.heat.Visible = not simple
+	gui.lastHour.Visible = not simple
+	gui.best.Visible = not simple
+	gui.ambient.Visible = not simple
+	gui.status.Visible = not simple
+	gui.meter.Size = UDim2.new(1, 0, 0, if simple then 158 else 206)
 
 	gui.status.Text = if typeof(snapshot.statusLine) == "string" then snapshot.statusLine else ""
 
@@ -443,6 +546,15 @@ local function apply(raw: any)
 		offerHint = "Offers are closed until the next day-ahead window."
 	end
 	gui.offerHint.Text = offerHint
+	paintPlan(snapshot)
+
+	local showPlan = snapshot.phase == "DayAhead" or (snapshot.phase == "RealTime" and not simple)
+	gui.plan.Visible = showPlan
+	local advancedUnlocked = snapshot.advancedUnlocked == true
+	gui.advancedToggle.Visible = advancedUnlocked
+	gui.advancedHint.Visible = advancedUnlocked and not advancedOpen
+	gui.offers.Visible = advancedUnlocked and advancedOpen
+	gui.advancedToggle.Text = if advancedOpen then "Hide hourly grid" else "Advanced bidding"
 
 	gui.debugRow.Visible = snapshot.debug == true
 
@@ -629,6 +741,7 @@ local function build(playerGui: PlayerGui)
 	meter.Size = UDim2.new(1, 0, 0, 206)
 	meter.LayoutOrder = 1
 	meter.Parent = content
+	gui.meter = meter
 	corner(meter, 10)
 	stroke(meter, COLOR.line)
 
@@ -690,12 +803,147 @@ local function build(playerGui: PlayerGui)
 	gui.status.TextWrapped = true
 	gui.status.TextYAlignment = Enum.TextYAlignment.Top
 
+	local plan = Instance.new("Frame")
+	plan.Name = "DayPlan"
+	plan.BackgroundColor3 = COLOR.panel
+	plan.Size = UDim2.fromScale(1, 0)
+	plan.AutomaticSize = Enum.AutomaticSize.Y
+	plan.LayoutOrder = 2
+	plan.Parent = content
+	corner(plan, 10)
+	stroke(plan, COLOR.line)
+	gui.plan = plan
+	local planLayout = Instance.new("UIListLayout")
+	planLayout.Padding = UDim.new(0, 8)
+	planLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	planLayout.Parent = plan
+	local planPad = Instance.new("UIPadding")
+	planPad.PaddingTop = UDim.new(0, 12)
+	planPad.PaddingBottom = UDim.new(0, 12)
+	planPad.PaddingLeft = UDim.new(0, 12)
+	planPad.PaddingRight = UDim.new(0, 12)
+	planPad.Parent = plan
+
+	local planTitle = label(plan, "Today's plan", 18, COLOR.text, Enum.Font.GothamBold)
+	planTitle.Size = UDim2.new(1, 0, 0, 24)
+	planTitle.LayoutOrder = 1
+	local planHint = label(
+		plan,
+		"Four parts of the day. Off, Low, Medium, or Max. Press Run this plan when it looks right.",
+		14,
+		COLOR.muted,
+		Enum.Font.Gotham
+	)
+	planHint.Size = UDim2.new(1, 0, 0, 36)
+	planHint.TextWrapped = true
+	planHint.LayoutOrder = 2
+
+	gui.blockButtons = {}
+	gui.blockForecast = {}
+	local order = 3
+	for _, block in PlantModel.blocks() do
+		local row = Instance.new("Frame")
+		row.BackgroundTransparency = 1
+		row.Size = UDim2.new(1, 0, 0, 64)
+		row.LayoutOrder = order
+		row.Parent = plan
+		order = order + 1
+
+		local nameLabel = label(row, block.name, 16, COLOR.text, Enum.Font.GothamBold)
+		nameLabel.Size = UDim2.new(0.42, 0, 0, 24)
+		local forecastLabel = label(row, block.hint, 13, COLOR.muted, Enum.Font.Gotham)
+		forecastLabel.Position = UDim2.fromOffset(0, 26)
+		forecastLabel.Size = UDim2.new(0.42, 0, 0, 20)
+		gui.blockForecast[block.id] = forecastLabel
+
+		local pills = Instance.new("Frame")
+		pills.BackgroundTransparency = 1
+		pills.Position = UDim2.new(0.42, 0, 0, 14)
+		pills.Size = UDim2.new(0.58, 0, 0, 36)
+		pills.Parent = row
+		local pillLayout = Instance.new("UIListLayout")
+		pillLayout.FillDirection = Enum.FillDirection.Horizontal
+		pillLayout.Padding = UDim.new(0, 6)
+		pillLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+		pillLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+		pillLayout.Parent = pills
+
+		gui.blockButtons[block.id] = {}
+		for _, levelId in PlantModel.levelOrder() do
+			local pill = button(pills, levelId, 72)
+			gui.blockButtons[block.id][levelId] = pill
+			local capturedBlock = block
+			local capturedLevel = levelId
+			pill.MouseButton1Click:Connect(function()
+				if lastSnapshot == nil then
+					return
+				end
+				local mw = PlantModel.levelMW(capturedLevel)
+				if mw == nil then
+					return
+				end
+				local changed = false
+				for hour = capturedBlock.firstHour, capturedBlock.lastHour do
+					if not isLocked(lastSnapshot, hour) then
+						schedule[hour] = mw
+						changed = true
+					end
+				end
+				if not changed then
+					return
+				end
+				chosenLevels[capturedBlock.id] = capturedLevel
+				paintPlan(lastSnapshot)
+				paintCells(lastSnapshot)
+				sendPlan()
+			end)
+		end
+	end
+
+	local runPlan = Instance.new("TextButton")
+	runPlan.Size = UDim2.new(1, 0, 0, 48)
+	runPlan.BackgroundColor3 = COLOR.amber
+	runPlan.Font = Enum.Font.GothamBold
+	runPlan.TextSize = 20
+	runPlan.TextColor3 = COLOR.ink
+	runPlan.Text = "Run this plan"
+	runPlan.AutoButtonColor = true
+	runPlan.LayoutOrder = order
+	runPlan.Parent = plan
+	corner(runPlan, 8)
+	gui.runPlan = runPlan
+	runPlan.MouseButton1Click:Connect(sendPlan)
+	order = order + 1
+
+	local advancedToggle = button(plan, "Advanced bidding", 180)
+	advancedToggle.LayoutOrder = order
+	advancedToggle.Visible = false
+	gui.advancedToggle = advancedToggle
+	advancedToggle.MouseButton1Click:Connect(function()
+		if lastSnapshot == nil or lastSnapshot.advancedUnlocked ~= true then
+			return
+		end
+		advancedOpen = not advancedOpen
+		apply(lastSnapshot)
+	end)
+	order = order + 1
+
+	local advancedHint =
+		label(plan, "You finished a day. Hour-by-hour offers are optional.", 13, COLOR.muted, Enum.Font.Gotham)
+	advancedHint.Size = UDim2.new(1, 0, 0, 18)
+	advancedHint.LayoutOrder = order
+	advancedHint.Visible = false
+	gui.advancedHint = advancedHint
+
 	local offers = Instance.new("Frame")
+	offers.Name = "AdvancedOffers"
 	offers.BackgroundColor3 = COLOR.panel
 	offers.Size = UDim2.fromScale(1, 0)
 	offers.AutomaticSize = Enum.AutomaticSize.Y
-	offers.LayoutOrder = 2
+	offers.LayoutOrder = 3
+	offers.Visible = false
 	offers.Parent = content
+	gui.offers = offers
 	corner(offers, 10)
 	stroke(offers, COLOR.line)
 	local offersLayout = Instance.new("UIListLayout")
@@ -868,7 +1116,8 @@ local function build(playerGui: PlayerGui)
 	debugRow.Size = UDim2.new(1, 0, 0, 30)
 	debugRow.Visible = false
 	debugRow.LayoutOrder = 6
-	debugRow.Parent = offers
+	debugRow.LayoutOrder = 4
+	debugRow.Parent = content
 	gui.debugRow = debugRow
 	local debugLayout = Instance.new("UIListLayout")
 	debugLayout.FillDirection = Enum.FillDirection.Horizontal
@@ -946,7 +1195,7 @@ local function build(playerGui: PlayerGui)
 	local tutorial = Instance.new("Frame")
 	tutorial.AnchorPoint = Vector2.new(0.5, 0)
 	tutorial.Position = UDim2.new(0.5, 0, 0, 150)
-	tutorial.Size = UDim2.fromOffset(480, 230)
+	tutorial.Size = UDim2.fromOffset(440, 168)
 	tutorial.BackgroundColor3 = Color3.fromRGB(28, 34, 46)
 	tutorial.Visible = false
 	tutorial.ZIndex = 12
@@ -965,14 +1214,15 @@ local function build(playerGui: PlayerGui)
 	gui.tutorialCount.TextXAlignment = Enum.TextXAlignment.Right
 	gui.tutorialCount.ZIndex = 12
 	gui.tutorialBody = label(tutorial, "", 15, COLOR.text, Enum.Font.Gotham)
-	gui.tutorialBody.Position = UDim2.fromOffset(16, 48)
-	gui.tutorialBody.Size = UDim2.new(1, -32, 0, 120)
+	gui.tutorialBody.Position = UDim2.fromOffset(16, 46)
+	gui.tutorialBody.Size = UDim2.new(1, -32, 0, 64)
+	gui.tutorialBody.TextSize = 20
 	gui.tutorialBody.TextWrapped = true
 	gui.tutorialBody.TextYAlignment = Enum.TextYAlignment.Top
 	gui.tutorialBody.ZIndex = 12
 
 	local back = button(tutorial, "Back", 80)
-	back.Position = UDim2.fromOffset(16, 184)
+	back.Position = UDim2.fromOffset(16, 122)
 	back.ZIndex = 12
 	back.MouseButton1Click:Connect(function()
 		if gui.pageIndex > 1 then
@@ -981,11 +1231,11 @@ local function build(playerGui: PlayerGui)
 		end
 	end)
 	local skip = button(tutorial, "Skip", 80)
-	skip.Position = UDim2.fromOffset(104, 184)
+	skip.Position = UDim2.fromOffset(104, 122)
 	skip.ZIndex = 12
 	skip.MouseButton1Click:Connect(closeTutorial)
 	gui.tutorialNext = button(tutorial, "Next", 90)
-	gui.tutorialNext.Position = UDim2.fromOffset(370, 184)
+	gui.tutorialNext.Position = UDim2.fromOffset(330, 122)
 	gui.tutorialNext.BackgroundColor3 = COLOR.amber
 	gui.tutorialNext.TextColor3 = COLOR.ink
 	gui.tutorialNext.ZIndex = 12

@@ -92,6 +92,8 @@ local Config = {
 		},
 		EcoOfferMW = 230,
 		OvernightOfflineHours = 6,
+		-- "Medium" on the four day-part buttons. Between minimum load and full output.
+		BlockMediumMW = 210,
 	},
 
 	Market = {
@@ -131,6 +133,44 @@ local Config = {
 		SpikeChancePerHour = 0.05,
 		SpikeMinPerMwh = 70,
 		SpikeMaxPerMwh = 180,
+		-- Average forecast in a day-part picks Off / Low / Medium / Max.
+		-- Tuned so the base forecast pre-fills Overnight Medium, Morning Max,
+		-- Afternoon Peak Max, Evening Medium.
+		BlockMaxAtOrAbove = 60,
+		BlockMediumAtOrAbove = 36,
+	},
+
+	-- First-time bidding. Each block expands to the same MW every hour in the range.
+	-- Off = 0, Low = minimum load, Medium = BlockMediumMW, Max = nameplate.
+	DayBlocks = {
+		{
+			Id = "Overnight",
+			Name = "Overnight",
+			Hint = "12am–6am",
+			FirstHour = 1,
+			LastHour = 6,
+		},
+		{
+			Id = "Morning",
+			Name = "Morning",
+			Hint = "6am–12pm",
+			FirstHour = 7,
+			LastHour = 12,
+		},
+		{
+			Id = "Afternoon",
+			Name = "Afternoon Peak",
+			Hint = "12pm–6pm",
+			FirstHour = 13,
+			LastHour = 18,
+		},
+		{
+			Id = "Evening",
+			Name = "Evening",
+			Hint = "6pm–12am",
+			FirstHour = 19,
+			LastHour = 24,
+		},
 	},
 
 	Scenarios = {
@@ -265,20 +305,16 @@ local Config = {
 
 	Tutorial = {
 		{
-			Title = "Your plant",
-			Body = "You own one combined-cycle block: a gas turbine, a heat-recovery boiler (HRSG), and a steam turbine. Together they can put about 300 MW on the grid. The shift lead in the corner is a stand-in for an operator mascot.",
+			Title = "Your plan",
+			Body = "Pick how hard to run in each part of the day.",
 		},
 		{
-			Title = "Day-ahead",
-			Body = "Before the day starts, set how many megawatts you will offer each hour. The prices on the grid right now are a forecast, not a promise. The suggested schedule is already above the cost of fuel — leave it, or edit any hour. 0 MW takes the unit offline and burns nothing.",
+			Title = "The market",
+			Body = "Prices can spike, and alarms can hit.",
 		},
 		{
-			Title = "Real-time",
-			Body = "Each hour the market clears an actual price. It can drift from the forecast and sometimes spike. That hour's profit is price times your actual MW, minus fuel. Fuel gets worse at low load and in hot weather. The unit can only ramp so fast, and it will not hold a load between 0 and minimum.",
-		},
-		{
-			Title = "Alarms are free",
-			Body = "A clogged fuel filter, a heat wave, or a trip can show on the banner. Swap the filter, acknowledge the heat wave, or restart — all free. A restart takes time. Nothing in this Early Access build asks for Robux to keep the plant online.",
+			Title = "Your score",
+			Body = "Fix alarms for free and beat your best day.",
 		},
 	},
 }

@@ -554,6 +554,112 @@ test("money and clock formatting", function()
 	end
 end)
 
+test("day blocks cover the day and follow the forecast", function()
+	local seen = {}
+	for hour = 1, HOURS do
+		seen[hour] = 0
+	end
+	local blocks = PlantModel.blocks()
+	if #blocks ~= 4 then
+		error("expected 4 day blocks")
+	end
+	for _, block in blocks do
+		if block.firstHour > block.lastHour then
+			error(block.id)
+		end
+		for hour = block.firstHour, block.lastHour do
+			seen[hour] = (seen[hour] or 0) + 1
+		end
+	end
+	for hour = 1, HOURS do
+		if seen[hour] ~= 1 then
+			error("hour " .. tostring(hour) .. " is in " .. tostring(seen[hour]) .. " blocks")
+		end
+	end
+	local medium = PlantModel.levelMW("Medium")
+	local low = PlantModel.levelMW("Low")
+	local maxMW = PlantModel.levelMW("Max")
+	if medium == nil or low == nil or maxMW == nil then
+		error("levels")
+	end
+	if not (low < medium and medium < maxMW) then
+		error("level order")
+	end
+	if PlantModel.levelMW("Nope") ~= nil then
+		error("unknown level")
+	end
+
+	local recommended = PlantModel.recommendBlocks(Config.Market.ForecastPricePerMwh)
+	if recommended.Overnight ~= "Medium" or recommended.Morning ~= "Max" then
+		error("morning plan")
+	end
+	if recommended.Afternoon ~= "Max" or recommended.Evening ~= "Medium" then
+		error("evening plan")
+	end
+
+	local dipped = table.clone(Config.Market.ForecastPricePerMwh)
+	for hour = 1, HOURS do
+		dipped[hour] = dipped[hour] * 0.97
+	end
+	local still = PlantModel.recommendBlocks(dipped)
+	for _, block in blocks do
+		if still[block.id] ~= recommended[block.id] then
+			error("forecast wobble changed " .. block.id)
+		end
+	end
+
+	local planned = PlantModel.scheduleFromBlocks(recommended)
+	if #planned ~= HOURS then
+		error("plan length")
+	end
+	for hour = 1, HOURS do
+		local allowed = false
+		for _, level in PlantModel.levelOrder() do
+			if planned[hour] == PlantModel.levelMW(level) then
+				allowed = true
+			end
+		end
+		if not allowed then
+			error("hour " .. tostring(hour) .. " is not a block level")
+		end
+	end
+	for _, block in blocks do
+		if PlantModel.inferBlockLevel(planned, block.firstHour, block.lastHour) ~= recommended[block.id] then
+			error("infer " .. block.id)
+		end
+	end
+
+	local total, hours = playDay({
+		schedule = planned,
+		prices = basePrices(),
+	})
+	for hour = 1, HOURS do
+		if hours[hour].profit < -0.05 then
+			error(string.format("block plan hour %d profit %.2f", hour, hours[hour].profit))
+		end
+	end
+	if total < 12000 then
+		error(string.format("block plan profit too low: %.0f", total))
+	end
+	print(string.format("  block-plan profit %s", Format.money(total)))
+end)
+
+test("tutorial is three short steps", function()
+	if #Config.Tutorial ~= 3 then
+		error("tutorial length")
+	end
+	local expected = {
+		"Pick how hard to run in each part of the day.",
+		"Prices can spike, and alarms can hit.",
+		"Fix alarms for free and beat your best day.",
+	}
+	for index, sentence in expected do
+		if Config.Tutorial[index].Body ~= sentence then
+			error(Config.Tutorial[index].Body)
+		end
+	end
+end)
+
 test("presets stay inside plant limits", function()
 	for _, name in { "Recommended", "FullLoad", "Eco", "OfflineOvernight" } do
 		local schedule = PlantModel.presetSchedule(name)

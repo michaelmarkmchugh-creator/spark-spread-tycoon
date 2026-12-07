@@ -109,18 +109,14 @@ local function finite(value: number): number
 	return value
 end
 
-local function copySchedule(): { number }
-	local schedule = table.create(HOURS, 0)
-	for hour = 1, HOURS do
-		local offer = Config.Plant.DefaultOfferMW[hour]
-		schedule[hour] = if typeof(offer) == "number" then offer else 0
-	end
-	return schedule
+local function startingSchedule(): { number }
+	local prices = if #forecast >= HOURS then forecast else Config.Market.ForecastPricePerMwh
+	return PlantModel.scheduleFromBlocks(PlantModel.recommendBlocks(prices))
 end
 
 local function blankRun(player: Player, fullDay: boolean): Run
 	return {
-		schedule = copySchedule(),
+		schedule = startingSchedule(),
 		previousMW = 0,
 		outputMW = 0,
 		gtMW = 0,
@@ -501,6 +497,9 @@ local function buildSnapshot(player: Player, run: Run)
 		leaderboardNote = if phase == "Summary" then run.summaryNote else "",
 		fullDay = run.fullDay,
 		hasClearedHour = hourIndex >= 1 and phase ~= "DayAhead" and phase ~= "Boot",
+		roundsCompleted = run.roundsCompleted,
+		simpleHud = (not run.profileReady) or run.roundsCompleted <= 0,
+		advancedUnlocked = run.profileReady and run.roundsCompleted > 0,
 	}
 end
 
@@ -602,6 +601,30 @@ local function onSetSchedule(player: Player, payload: any)
 	end
 	if phase == "Summary" or phase == "Boot" then
 		setNotice(run, "The market day is not taking offers right now.")
+		broadcast()
+		return
+	end
+	if payload.kind == "blocks" then
+		if typeof(payload.levels) ~= "table" then
+			return
+		end
+		local levels: { [string]: string } = {}
+		for _, block in PlantModel.blocks() do
+			local level = payload.levels[block.id]
+			if typeof(level) ~= "string" or PlantModel.levelMW(level) == nil then
+				setNotice(run, "Pick Off, Low, Medium, or Max for each part of the day.")
+				broadcast()
+				return
+			end
+			levels[block.id] = level
+		end
+		local planned = PlantModel.scheduleFromBlocks(levels)
+		for hour = 1, HOURS do
+			if editable(hour) then
+				run.schedule[hour] = planned[hour]
+			end
+		end
+		setNotice(run, "Plan applied. Hours that already cleared stay put.")
 		broadcast()
 		return
 	end

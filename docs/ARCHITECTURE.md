@@ -25,6 +25,8 @@ Clients never send profit, MW output, or prices. They send:
 
 The server pushes a snapshot on `State` about four times a second. Offers are clamped with `PlantModel.sanitizeOffer`: `0` is offline, anything between 1 and minimum load runs at minimum load, anything above nameplate caps.
 
+The first screen does not show 24 hours. `Config.DayBlocks` maps four parts of the day (Overnight, Morning, Afternoon Peak, Evening) to Off, Low, Medium, or Max. `PlantModel.recommendBlocks` pre-fills those from the forecast. `scheduleFromBlocks` expands them to the hourly offers the plant model already understands. The hourly grid is an advanced toggle, off by default, and the server only tells the client it is unlocked after `roundsCompleted > 0`. Round 1 (`simpleHud`) shows output, price, the profit meter, the timer, the alarm banner, and the four-part plan during day-ahead. Studio debug buttons are sent only when `debug` is true, which is Studio (or `Debug.AllowOutsideStudio`).
+
 ## Modules
 
 | Path | Role |
