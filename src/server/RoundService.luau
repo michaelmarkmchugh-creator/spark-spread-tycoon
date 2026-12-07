@@ -526,52 +526,41 @@ end
 local function collectAlarms(run: Run)
 	local list = {}
 	local function push(active: any)
-		if active.resolved then
+		-- A choice closes the banner. Later hours must not put it back.
+		if active.resolved or active.recovering or alreadyChose(run, active.id) then
 			return
 		end
 		local def = Scenarios.get(active.id)
 		if def == nil then
 			return
 		end
-		local text = def.alarmText
 		local responses = {}
-		local urgent = true
-		if active.recovering and run.startupHoursRemaining <= 0 then
-			text = "RESTARTING: Startup fuel is done. The unit ramps toward your offer next hour."
-		elseif active.recovering then
-			text = string.format(
-				"RESTARTING: %s. Offline for %d more market hour(s). This does not cost Robux.",
-				def.name,
-				run.startupHoursRemaining
-			)
-		elseif alreadyChose(run, def.id) and not active.recovering then
-			text = text .. " Choice locked in."
-			urgent = def.id ~= "HeatWave"
-		else
-			for _, response in def.responses do
-				if response.startsStartup and run.startupHoursRemaining > 0 then
-					continue
-				end
-				if response.choice == "" and response.acknowledgeOnly then
-					continue
-				end
-				table.insert(responses, {
-					id = response.id,
-					label = response.label,
-					cost = response.cost,
-					detail = response.detail,
-					badge = response.badge,
-					impact = if response.choice ~= "" and response.badge == ""
-						then choiceImpact(run, response.choice, active.startedHour, active.endsHour)
-						else 0,
-				})
+		for _, response in def.responses do
+			if response.startsStartup and run.startupHoursRemaining > 0 then
+				continue
 			end
+			if response.choice == "" and response.acknowledgeOnly then
+				continue
+			end
+			table.insert(responses, {
+				id = response.id,
+				label = response.label,
+				cost = response.cost,
+				detail = response.detail,
+				badge = response.badge,
+				impact = if response.choice ~= "" and response.badge == ""
+					then choiceImpact(run, response.choice, active.startedHour, active.endsHour)
+					else 0,
+			})
+		end
+		if #responses == 0 then
+			return
 		end
 		table.insert(list, {
 			id = active.id,
-			text = text,
+			text = def.alarmText,
 			responses = responses,
-			urgent = urgent,
+			urgent = true,
 		})
 	end
 	for _, active in marketActives do

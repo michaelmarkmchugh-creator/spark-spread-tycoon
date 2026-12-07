@@ -5,6 +5,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterGui = game:GetService("StarterGui")
+local UserInputService = game:GetService("UserInputService")
 
 local function loadModule(parent: Instance, name: string): any
 	local child = parent:WaitForChild(name)
@@ -17,6 +18,7 @@ end
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = loadModule(Shared, "Config")
 local Format = loadModule(Shared, "Format")
+local HudPolicy = loadModule(Shared, "HudPolicy")
 local Net = loadModule(Shared, "Net")
 local PlantModel = loadModule(Shared, "PlantModel")
 
@@ -39,6 +41,8 @@ local COLOR = {
 
 local HEADER_H = 78
 local PHASE_H = 56
+local COMPACT_H = 56
+local THUMB_GAP = 150
 local HOURS = Config.Round.MarketHours
 
 local selectedHour = 1
@@ -47,8 +51,11 @@ local cardOpen = false
 local autoOpened = false
 local dismissedSent = false
 local lastAlarmSig = ""
+local alarmMinimizedSig = ""
+local dismissedAlarms: { [string]: boolean } = {}
 local updateWarned = false
 local lastSnapshot: any = nil
+local hud = HudPolicy.initial()
 
 local gui: { [string]: any } = {}
 
@@ -114,24 +121,56 @@ local function isLocked(snapshot: any, hour: number): boolean
 end
 
 local function placeChrome()
+	local open = hud.panelOpen
+	gui.header.Visible = open
+	gui.phase.Visible = open
+	gui.scroll.Visible = open
+	gui.scroll.Active = open
+	gui.compact.Visible = not open
 	local y = 8
-	gui.header.Position = UDim2.fromOffset(8, y)
-	gui.header.Size = UDim2.new(1, -16, 0, HEADER_H)
-	y = y + HEADER_H + 6
-	gui.phase.Position = UDim2.fromOffset(8, y)
-	gui.phase.Size = UDim2.new(1, -16, 0, PHASE_H)
-	y = y + PHASE_H + 6
+	if open then
+		gui.header.Position = UDim2.fromOffset(8, y)
+		gui.header.Size = UDim2.new(1, -16, 0, HEADER_H)
+		y = y + HEADER_H + 6
+		gui.phase.Position = UDim2.fromOffset(8, y)
+		gui.phase.Size = UDim2.new(1, -16, 0, PHASE_H)
+		y = y + PHASE_H + 6
+	else
+		gui.compact.Position = UDim2.fromOffset(8, y)
+		gui.compact.Size = UDim2.new(1, -16, 0, COMPACT_H)
+		y = y + COMPACT_H + 6
+	end
 	if gui.notice.Visible then
 		gui.notice.Position = UDim2.fromOffset(8, y)
 		gui.notice.Size = UDim2.new(1, -16, 0, 28)
+		y = y + 34
+	end
+	if gui.alarmChip.Visible then
+		gui.alarmChip.Position = UDim2.fromOffset(8, y)
 		y = y + 34
 	end
 	if gui.alarm.Visible then
 		gui.alarm.Position = UDim2.fromOffset(8, y)
 		y = y + gui.alarm.Size.Y.Offset + 6
 	end
-	gui.scroll.Position = UDim2.fromOffset(8, y)
-	gui.scroll.Size = UDim2.new(1, -16, 1, -(y + 8))
+	if open then
+		gui.scroll.Position = UDim2.fromOffset(8, y)
+		gui.scroll.Size = UDim2.new(1, -16, 1, -(y + THUMB_GAP))
+	end
+end
+
+local function refreshOverlay()
+	local showSummary = hud.phase == "Summary" and not hud.summaryDismissed
+	gui.summary.Visible = showSummary
+	gui.dimmer.Visible = false
+	gui.dimmer.Active = false
+	gui.dimmer.Modal = false
+	placeChrome()
+end
+
+local function togglePanel()
+	hud = HudPolicy.reduce(hud, { kind = "toggle" })
+	refreshOverlay()
 end
 
 local function paintCells(snapshot: any)
@@ -241,24 +280,46 @@ local function alarmSignature(alarms: { any }): string
 	return table.concat(chunks, "\n")
 end
 
+local apply: (raw: any) -> ()
+
 local function rebuildAlarms(alarms: { any })
-	local signature = alarmSignature(alarms)
-	local urgent = false
+	local pending = {}
 	for _, alarm in alarms do
+		if typeof(alarm) == "table" and dismissedAlarms[alarm.id] ~= true then
+			table.insert(pending, alarm)
+		end
+	end
+	local signature = alarmSignature(pending)
+	local urgent = false
+	for _, alarm in pending do
 		if alarm.urgent then
 			urgent = true
 		end
 	end
-	if #alarms == 0 then
+	if #pending == 0 then
 		gui.alarm.Visible = false
+		gui.alarmChip.Visible = false
 		lastAlarmSig = ""
+		alarmMinimizedSig = ""
 		return
 	end
+	if alarmMinimizedSig ~= "" and signature ~= alarmMinimizedSig then
+		alarmMinimizedSig = ""
+	end
+	local minimized = signature == alarmMinimizedSig
+	if not HudPolicy.showAlarm(false, minimized) then
+		gui.alarm.Visible = false
+		gui.alarmChip.Visible = true
+		lastAlarmSig = signature
+		return
+	end
+	gui.alarmChip.Visible = false
 	gui.alarm.Visible = true
 	gui.alarm.BackgroundColor3 = if urgent then COLOR.redDeep else Color3.fromRGB(72, 48, 16)
 	if signature == lastAlarmSig then
 		return
 	end
+	alarms = pending
 	lastAlarmSig = signature
 	for _, child in gui.alarm:GetChildren() do
 		if child:IsA("Frame") then
@@ -288,9 +349,19 @@ local function rebuildAlarms(alarms: { any })
 		y = y + rowHeight + 6
 
 		local text = label(row, alarm.text, 15, COLOR.text, Enum.Font.GothamMedium)
-		text.Size = UDim2.new(1, 0, 0, 36)
+		text.Size = UDim2.new(1, -64, 0, 36)
 		text.TextWrapped = true
 		text.TextYAlignment = Enum.TextYAlignment.Top
+		local hide = button(row, "Hide", 56)
+		hide.AnchorPoint = Vector2.new(1, 0)
+		hide.Position = UDim2.fromScale(1, 0)
+		hide.Size = UDim2.fromOffset(56, 24)
+		hide.MouseButton1Click:Connect(function()
+			alarmMinimizedSig = signature
+			gui.alarm.Visible = false
+			gui.alarmChip.Visible = true
+			refreshOverlay()
+		end)
 
 		for index, response in choices do
 			local choice = Instance.new("Frame")
@@ -339,10 +410,16 @@ local function rebuildAlarms(alarms: { any })
 			local scenarioId = alarm.id
 			local responseId = response.id
 			action.MouseButton1Click:Connect(function()
-				responseEvent:FireServer({
-					scenarioId = scenarioId,
-					responseId = responseId,
-				})
+				dismissedAlarms[scenarioId] = true
+				if responseEvent ~= nil then
+					responseEvent:FireServer({
+						scenarioId = scenarioId,
+						responseId = responseId,
+					})
+				end
+				if lastSnapshot ~= nil then
+					apply(lastSnapshot)
+				end
 			end)
 		end
 	end
@@ -483,7 +560,7 @@ local function paintPlan(snapshot: any)
 	gui.runPlan.BackgroundTransparency = if canRun then 0 else 0.4
 end
 
-local function apply(raw: any)
+apply = function(raw: any)
 	if typeof(raw) ~= "table" or typeof(raw.phase) ~= "string" then
 		return
 	end
@@ -572,7 +649,6 @@ local function apply(raw: any)
 
 	local alarms = if typeof(snapshot.alarms) == "table" then snapshot.alarms else {}
 	rebuildAlarms(alarms)
-	placeChrome()
 	paintCells(snapshot)
 	refreshEditor(snapshot)
 
@@ -604,20 +680,22 @@ local function apply(raw: any)
 	end
 	gui.tutorial.Visible = cardOpen and snapshot.phase ~= "Summary"
 
-	local showingSummary = snapshot.phase == "Summary"
-	gui.dimmer.Visible = showingSummary
-	gui.summary.Visible = showingSummary
-	if showingSummary then
-		gui.summaryProfit.Text = Format.money(profit)
-		gui.summaryProfit.TextColor3 = if profit >= 0 then COLOR.green else COLOR.red
-		gui.summaryDetail.Text = string.format(
-			"Revenue %s    ·    Fuel %s",
-			Format.money(snapshot.revenueTotal or 0),
-			Format.money(snapshot.fuelTotal or 0)
-		)
-		gui.summaryNote.Text = if typeof(snapshot.leaderboardNote) == "string" then snapshot.leaderboardNote else ""
-		gui.summaryTimer.Text = "Next day-ahead in  " .. Format.clock(snapshot.phaseSecondsLeft or 0)
-	end
+	hud = HudPolicy.reduce(hud, { kind = "phase", phase = snapshot.phase })
+	gui.summaryProfit.Text = Format.money(profit)
+	gui.summaryProfit.TextColor3 = if profit >= 0 then COLOR.green else COLOR.red
+	gui.summaryDetail.Text = string.format(
+		"Revenue %s    ·    Fuel %s",
+		Format.money(snapshot.revenueTotal or 0),
+		Format.money(snapshot.fuelTotal or 0)
+	)
+	gui.summaryNote.Text = if typeof(snapshot.leaderboardNote) == "string" then snapshot.leaderboardNote else ""
+	gui.summaryTimer.Text = "Next day-ahead in  " .. Format.clock(snapshot.phaseSecondsLeft or 0)
+	gui.compactProfit.Text = Format.money(profit)
+	gui.compactProfit.TextColor3 = if profit >= 0 then COLOR.green else COLOR.red
+	gui.compactOutput.Text = Format.mw(snapshot.outputMW or 0)
+	gui.compactPrice.Text = Format.price(snapshot.price or 0)
+	gui.compactClock.Text = Format.clock(snapshot.roundSecondsLeft or 0)
+	refreshOverlay()
 end
 
 local function build(playerGui: PlayerGui)
@@ -639,11 +717,42 @@ local function build(playerGui: PlayerGui)
 	root.Name = "Root"
 	root.Size = UDim2.fromScale(1, 1)
 	root.BackgroundTransparency = 1
+	root.Active = false
 	root.Parent = screen
+	gui.root = root
+
+	local compact = Instance.new("Frame")
+	compact.Name = "CompactHud"
+	compact.BackgroundColor3 = COLOR.panel
+	compact.BorderSizePixel = 0
+	compact.Active = false
+	compact.Visible = false
+	compact.Parent = root
+	corner(compact, 10)
+	stroke(compact, COLOR.line)
+	gui.compact = compact
+	gui.compactProfit = label(compact, "$0", 20, COLOR.green, Enum.Font.GothamBold)
+	gui.compactProfit.Position = UDim2.fromOffset(10, 0)
+	gui.compactProfit.Size = UDim2.new(0.3, -8, 1, 0)
+	gui.compactOutput = label(compact, "0 MW", 16, COLOR.text, Enum.Font.GothamBold)
+	gui.compactOutput.Position = UDim2.fromScale(0.3, 0)
+	gui.compactOutput.Size = UDim2.fromScale(0.18, 1)
+	gui.compactPrice = label(compact, "$0.00", 16, COLOR.text, Enum.Font.GothamMedium)
+	gui.compactPrice.Position = UDim2.fromScale(0.48, 0)
+	gui.compactPrice.Size = UDim2.fromScale(0.2, 1)
+	gui.compactClock = label(compact, "15:00", 16, COLOR.amber, Enum.Font.GothamBold)
+	gui.compactClock.Position = UDim2.fromScale(0.68, 0)
+	gui.compactClock.Size = UDim2.fromScale(0.14, 1)
+	gui.compactClock.TextXAlignment = Enum.TextXAlignment.Right
+	local hmiButton = button(compact, "HMI", 52)
+	hmiButton.AnchorPoint = Vector2.new(1, 0.5)
+	hmiButton.Position = UDim2.new(1, -8, 0.5, 0)
+	hmiButton.MouseButton1Click:Connect(togglePanel)
 
 	local header = Instance.new("Frame")
 	header.BackgroundColor3 = COLOR.panel
 	header.BorderSizePixel = 0
+	header.Active = false
 	header.Parent = root
 	corner(header, 10)
 	stroke(header, COLOR.line)
@@ -730,18 +839,28 @@ local function build(playerGui: PlayerGui)
 	phaseBar.BackgroundTransparency = 0
 	phaseBar.TextWrapped = true
 	phaseBar.TextXAlignment = Enum.TextXAlignment.Left
+	phaseBar.Active = false
 	phaseBar.TextYAlignment = Enum.TextYAlignment.Center
 	local phasePad = Instance.new("UIPadding")
 	phasePad.PaddingLeft = UDim.new(0, 12)
-	phasePad.PaddingRight = UDim.new(0, 12)
+	phasePad.PaddingRight = UDim.new(0, 80)
 	phasePad.Parent = phaseBar
 	corner(phaseBar, 8)
 	gui.phase = phaseBar
+	local closePanel = button(phaseBar, "Close", 64)
+	closePanel.AnchorPoint = Vector2.new(1, 0.5)
+	closePanel.Position = UDim2.new(1, -8, 0.5, 0)
+	closePanel.ZIndex = 2
+	closePanel.MouseButton1Click:Connect(function()
+		hud = HudPolicy.reduce(hud, { kind = "close" })
+		refreshOverlay()
+	end)
 
 	local notice = label(root, "", 14, COLOR.amber, Enum.Font.GothamMedium)
 	notice.BackgroundColor3 = Color3.fromRGB(48, 36, 16)
 	notice.BackgroundTransparency = 0
 	notice.Visible = false
+	notice.Active = false
 	notice.TextTruncate = Enum.TextTruncate.AtEnd
 	corner(notice, 6)
 	gui.notice = notice
@@ -750,9 +869,22 @@ local function build(playerGui: PlayerGui)
 	alarm.BackgroundColor3 = COLOR.redDeep
 	alarm.BorderSizePixel = 0
 	alarm.Visible = false
+	alarm.Active = false
 	alarm.Parent = root
 	corner(alarm, 8)
 	gui.alarm = alarm
+
+	local alarmChip = button(root, "Alarm", 72)
+	alarmChip.Visible = false
+	alarmChip.BackgroundColor3 = COLOR.redDeep
+	alarmChip.TextColor3 = COLOR.text
+	alarmChip.MouseButton1Click:Connect(function()
+		alarmMinimizedSig = ""
+		if lastSnapshot ~= nil then
+			apply(lastSnapshot)
+		end
+	end)
+	gui.alarmChip = alarmChip
 
 	local scroll = Instance.new("ScrollingFrame")
 	scroll.BackgroundTransparency = 1
@@ -761,6 +893,8 @@ local function build(playerGui: PlayerGui)
 	scroll.ScrollBarImageColor3 = COLOR.line
 	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	scroll.CanvasSize = UDim2.new()
+	scroll.Active = false
+	scroll.Visible = false
 	scroll.Parent = root
 	gui.scroll = scroll
 
@@ -963,7 +1097,11 @@ local function build(playerGui: PlayerGui)
 	runPlan.Parent = plan
 	corner(runPlan, 8)
 	gui.runPlan = runPlan
-	runPlan.MouseButton1Click:Connect(sendPlan)
+	runPlan.MouseButton1Click:Connect(function()
+		sendPlan()
+		hud = HudPolicy.reduce(hud, { kind = "runPlan" })
+		refreshOverlay()
+	end)
 	order = order + 1
 
 	local advancedToggle = button(plan, "Advanced bidding", 180)
@@ -1231,6 +1369,8 @@ local function build(playerGui: PlayerGui)
 	dimmer.Text = ""
 	dimmer.AutoButtonColor = false
 	dimmer.Visible = false
+	dimmer.Active = false
+	dimmer.Modal = false
 	dimmer.ZIndex = 8
 	dimmer.Parent = root
 	gui.dimmer = dimmer
@@ -1241,6 +1381,7 @@ local function build(playerGui: PlayerGui)
 	summary.Size = UDim2.fromOffset(460, 280)
 	summary.BackgroundColor3 = COLOR.panel
 	summary.Visible = false
+	summary.Active = false
 	summary.ZIndex = 9
 	summary.Parent = root
 	corner(summary, 12)
@@ -1265,9 +1406,20 @@ local function build(playerGui: PlayerGui)
 	gui.summaryNote.TextYAlignment = Enum.TextYAlignment.Top
 	gui.summaryNote.ZIndex = 9
 	gui.summaryTimer = label(summary, "", 16, COLOR.amber, Enum.Font.GothamBold)
-	gui.summaryTimer.Position = UDim2.fromOffset(20, 224)
-	gui.summaryTimer.Size = UDim2.new(1, -40, 0, 28)
+	gui.summaryTimer.Position = UDim2.fromOffset(20, 216)
+	gui.summaryTimer.Size = UDim2.new(1, -40, 0, 24)
 	gui.summaryTimer.ZIndex = 9
+	summary.Size = UDim2.fromOffset(460, 312)
+	local continueDay = button(summary, "Continue", 120)
+	continueDay.Position = UDim2.fromOffset(20, 258)
+	continueDay.Size = UDim2.fromOffset(140, 32)
+	continueDay.BackgroundColor3 = COLOR.amber
+	continueDay.TextColor3 = COLOR.ink
+	continueDay.ZIndex = 9
+	continueDay.MouseButton1Click:Connect(function()
+		hud = HudPolicy.reduce(hud, { kind = "dismissSummary" })
+		refreshOverlay()
+	end)
 
 	local tutorial = Instance.new("Frame")
 	tutorial.AnchorPoint = Vector2.new(0.5, 0)
@@ -1275,6 +1427,7 @@ local function build(playerGui: PlayerGui)
 	tutorial.Size = UDim2.fromOffset(440, 168)
 	tutorial.BackgroundColor3 = Color3.fromRGB(28, 34, 46)
 	tutorial.Visible = false
+	tutorial.Active = false
 	tutorial.ZIndex = 12
 	tutorial.Parent = root
 	corner(tutorial, 12)
@@ -1373,6 +1526,18 @@ function Hmi.start()
 		if not ok and not updateWarned then
 			updateWarned = true
 			warn("[Spark Spread] HMI update failed: " .. tostring(err))
+		end
+	end)
+
+	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+		if processed then
+			return
+		end
+		if input.UserInputType ~= Enum.UserInputType.Keyboard then
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.H or input.KeyCode == Enum.KeyCode.Tab then
+			togglePanel()
 		end
 	end)
 end

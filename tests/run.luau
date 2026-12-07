@@ -9,6 +9,7 @@ local Format = loadShared("Format")
 local MarketModel = loadShared("MarketModel")
 local Modifiers = loadShared("Modifiers")
 local Decisions = loadShared("Decisions")
+local HudPolicy = loadShared("HudPolicy")
 local PlantModel = loadShared("PlantModel")
 local Rng = loadShared("Rng")
 local Scenarios = loadShared("Scenarios")
@@ -799,6 +800,76 @@ test("bypassing a trip is a worse bet than either restart", function()
 	local repeated = Decisions.repeatTrip(4, 0)
 	if repeated ~= Decisions.repeatTrip(4, 0) then
 		error("repeat trip roll")
+	end
+end)
+
+test("run this plan dismisses the HMI and later ticks do not reopen it", function()
+	local function phase(state, name)
+		return HudPolicy.reduce(state, { kind = "phase", phase = name })
+	end
+	local planning = phase(HudPolicy.initial(), "DayAhead")
+	if not planning.panelOpen or not HudPolicy.blocksWorld(planning) then
+		error("day-ahead opens the plan over the yard")
+	end
+	local ran = HudPolicy.reduce(planning, { kind = "runPlan" })
+	if ran.panelOpen or HudPolicy.blocksWorld(ran) then
+		error("Run this plan must close the panel")
+	end
+	local stillPlanning = phase(ran, "DayAhead")
+	if stillPlanning.panelOpen then
+		error("a day-ahead refresh after Run this plan must not reopen the panel")
+	end
+	local realtime = phase(stillPlanning, "RealTime")
+	if realtime.panelOpen then
+		error("real-time start must leave the panel closed")
+	end
+	local nextHour = phase(realtime, "RealTime")
+	if nextHour.panelOpen then
+		error("an hour tick must not reopen the panel")
+	end
+	local afterAlarm = HudPolicy.reduce(nextHour, { kind = "alarm" })
+	if afterAlarm.panelOpen or afterAlarm.phase ~= "RealTime" then
+		error("an alarm ending must not reopen the panel")
+	end
+
+	local expired = phase(phase(HudPolicy.initial(), "DayAhead"), "RealTime")
+	if expired.panelOpen then
+		error("the day-ahead timer ending must close the panel with no click")
+	end
+	if phase(expired, "RealTime").panelOpen then
+		error("hours after the timer must stay on the compact HUD")
+	end
+
+	local opened = HudPolicy.reduce(expired, { kind = "toggle" })
+	if not opened.panelOpen then
+		error("H should open the panel")
+	end
+	if not phase(opened, "RealTime").panelOpen then
+		error("an hour tick must not close a panel the player opened")
+	end
+	local closed = HudPolicy.reduce(opened, { kind = "close" })
+	if closed.panelOpen then
+		error("Close should dismiss the panel")
+	end
+
+	local summary = phase(closed, "Summary")
+	if summary.panelOpen or summary.summaryDismissed then
+		error("summary starts as a card, not the full panel")
+	end
+	local walking = HudPolicy.reduce(summary, { kind = "dismissSummary" })
+	if not walking.summaryDismissed or walking.panelOpen then
+		error("Continue returns to free movement")
+	end
+	local nextDay = phase(walking, "DayAhead")
+	if not nextDay.panelOpen or nextDay.summaryDismissed then
+		error("the next day-ahead opens a fresh plan")
+	end
+
+	if HudPolicy.showAlarm(true, false) or HudPolicy.showAlarm(false, true) then
+		error("a choice or Hide closes the alarm banner")
+	end
+	if not HudPolicy.showAlarm(false, false) then
+		error("an unanswered alarm stays up")
 	end
 end)
 
