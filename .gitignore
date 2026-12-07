@@ -1,0 +1,13 @@
+sourcemap.json
+*.rbxl
+*.rbxlx
+
+*.rbxm
+*.rbxmx
+*.rbxl.lock
+*.rbxlx.lock
+out/
+*.bak*
+*_backup*/
+Thumbs.db
+desktop.ini
