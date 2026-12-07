@@ -74,7 +74,7 @@ Add a weekly event by appending one object to `Config.ScenarioList`. No other fi
 - `PriceAdderPerMwh` — added at the real-time clear (use `Scope = "Market"` so every player sees the same price)
 - `Trip` — output forced to 0 until a `StartsStartup` response
 
-`Scope` is `Unit` (this player's block) or `Market` (shared weather). `UntilResolved` ignores `DurationHours`. Every response is free. Do not add a response that spends Robux, and do not add a paid restart or a paid repair.
+`Scope` is `Unit` (this player's block) or `Market` (shared weather). `UntilResolved` ignores `DurationHours`. Each response `Label` is only the action. `Cost` is a dollar amount shown beside the button (`FREE` when it is 0, otherwise the dollars). The three shipped events are `Cost = 0`. Do not hide that number inside the button text, and do not add a paid restart that skips the startup clock.
 
 The first completed day queues `FirstRoundUnitEvents` (1) unit event. Later days roll `MinUnitEvents`–`MaxUnitEvents`. A market event is queued with `MarketEventChance`.
 

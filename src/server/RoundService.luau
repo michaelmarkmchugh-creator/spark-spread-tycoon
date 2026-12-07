@@ -380,7 +380,7 @@ local function collectAlarms(run: Run, env: Env)
 			local kept = {}
 			for _, response in def.responses do
 				if response.trimBids then
-					table.insert(kept, { id = response.id, label = response.label })
+					table.insert(kept, { id = response.id, label = response.label, cost = response.cost })
 				end
 			end
 			if #kept == 0 then
@@ -403,7 +403,7 @@ local function collectAlarms(run: Run, env: Env)
 				if response.startsStartup and run.startupHoursRemaining > 0 then
 					continue
 				end
-				table.insert(responses, { id = response.id, label = response.label })
+				table.insert(responses, { id = response.id, label = response.label, cost = response.cost })
 			end
 		end
 		table.insert(list, {

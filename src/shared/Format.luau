@@ -34,6 +34,14 @@ function Format.money(value: number): string
 	return body
 end
 
+-- Shown beside an alarm action. Zero is free. A positive number is what that choice costs.
+function Format.repairCost(cost: number): string
+	if typeof(cost) ~= "number" or cost ~= cost or cost <= 0 then
+		return "FREE"
+	end
+	return Format.money(cost)
+end
+
 function Format.deltaMoney(value: number): string
 	if value >= 0 then
 		return "+" .. Format.money(value)

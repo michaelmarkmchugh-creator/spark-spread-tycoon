@@ -231,6 +231,7 @@ local function alarmSignature(alarms: { any }): string
 			if typeof(response) == "table" then
 				table.insert(chunks, tostring(response.id))
 				table.insert(chunks, tostring(response.label))
+				table.insert(chunks, tostring(response.cost))
 			end
 		end
 	end
@@ -252,7 +253,6 @@ local function rebuildAlarms(alarms: { any })
 	end
 	gui.alarm.Visible = true
 	gui.alarm.BackgroundColor3 = if urgent then COLOR.redDeep else Color3.fromRGB(72, 48, 16)
-	gui.alarm.Size = UDim2.new(1, -16, 0, 12 + #alarms * 76)
 	if signature == lastAlarmSig then
 		return
 	end
@@ -262,43 +262,65 @@ local function rebuildAlarms(alarms: { any })
 			child:Destroy()
 		end
 	end
-	for index, alarm in alarms do
+	local y = 8
+	for _, alarm in alarms do
+		local responses = if typeof(alarm.responses) == "table" then alarm.responses else {}
+		local choices = {}
+		for _, response in responses do
+			if
+				typeof(response) == "table"
+				and typeof(response.id) == "string"
+				and typeof(response.label) == "string"
+			then
+				table.insert(choices, response)
+			end
+		end
+		local rowHeight = 40 + math.max(#choices, 1) * 44
 		local row = Instance.new("Frame")
 		row.Name = "AlarmRow"
 		row.BackgroundTransparency = 1
-		row.Size = UDim2.new(1, -16, 0, 70)
-		row.Position = UDim2.fromOffset(8, 6 + (index - 1) * 76)
+		row.Size = UDim2.new(1, -16, 0, rowHeight)
+		row.Position = UDim2.fromOffset(8, y)
 		row.Parent = gui.alarm
+		y = y + rowHeight + 6
 
 		local text = label(row, alarm.text, 15, COLOR.text, Enum.Font.GothamMedium)
-		text.Size = UDim2.new(1, 0, 0, 34)
+		text.Size = UDim2.new(1, 0, 0, 36)
 		text.TextWrapped = true
 		text.TextYAlignment = Enum.TextYAlignment.Top
 
-		local rowButtons = Instance.new("Frame")
-		rowButtons.BackgroundTransparency = 1
-		rowButtons.Position = UDim2.fromOffset(0, 36)
-		rowButtons.Size = UDim2.new(1, 0, 0, 30)
-		rowButtons.Parent = row
-		local layout = Instance.new("UIListLayout")
-		layout.FillDirection = Enum.FillDirection.Horizontal
-		layout.Padding = UDim.new(0, 8)
-		layout.Parent = rowButtons
+		for index, response in choices do
+			local choice = Instance.new("Frame")
+			choice.BackgroundTransparency = 1
+			choice.Position = UDim2.fromOffset(0, 38 + (index - 1) * 44)
+			choice.Size = UDim2.new(1, 0, 0, 40)
+			choice.Parent = row
 
-		local responses = if typeof(alarm.responses) == "table" then alarm.responses else {}
-		for _, response in responses do
-			if typeof(response) ~= "table" or typeof(response.id) ~= "string" or typeof(response.label) ~= "string" then
-				continue
-			end
-			local action = button(rowButtons, response.label, 10)
-			action.AutomaticSize = Enum.AutomaticSize.X
-			action.Size = UDim2.fromOffset(0, 28)
+			local action = button(choice, response.label, 10)
+			action.Size = UDim2.new(0.58, -6, 0, 36)
+			action.Position = UDim2.fromOffset(0, 2)
+			action.TextSize = 16
+			action.TextTruncate = Enum.TextTruncate.AtEnd
 			action.BackgroundColor3 = COLOR.text
 			action.TextColor3 = if urgent then COLOR.redDeep else COLOR.ink
 			local pad = Instance.new("UIPadding")
-			pad.PaddingLeft = UDim.new(0, 10)
-			pad.PaddingRight = UDim.new(0, 10)
+			pad.PaddingLeft = UDim.new(0, 12)
+			pad.PaddingRight = UDim.new(0, 12)
 			pad.Parent = action
+
+			local costNumber = if typeof(response.cost) == "number" then response.cost else 0
+			local cost = label(
+				choice,
+				Format.repairCost(costNumber),
+				22,
+				if costNumber > 0 then COLOR.amber else COLOR.green,
+				Enum.Font.GothamBold
+			)
+			cost.AnchorPoint = Vector2.new(1, 0.5)
+			cost.Position = UDim2.fromScale(1, 0.5)
+			cost.Size = UDim2.fromScale(0.4, 1)
+			cost.TextXAlignment = Enum.TextXAlignment.Right
+
 			local scenarioId = alarm.id
 			local responseId = response.id
 			action.MouseButton1Click:Connect(function()
@@ -309,6 +331,7 @@ local function rebuildAlarms(alarms: { any })
 			end)
 		end
 	end
+	gui.alarm.Size = UDim2.new(1, -16, 0, math.max(y, 8))
 end
 
 local function showTutorialPage()

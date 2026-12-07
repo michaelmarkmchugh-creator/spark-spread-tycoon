@@ -204,7 +204,7 @@ local Config = {
 				{ Kind = "CapacityDerateFraction", Amount = 0.18 },
 			},
 			Responses = {
-				{ Id = "SwapFilter", Label = "Swap fuel gas filter (free)", Resolves = true },
+				{ Id = "SwapFilter", Label = "Swap filter", Cost = 0, Resolves = true },
 			},
 		},
 		{
@@ -222,8 +222,8 @@ local Config = {
 				{ Kind = "PriceAdderPerMwh", Amount = 95 },
 			},
 			Responses = {
-				{ Id = "AckHeatWave", Label = "Acknowledge", AcknowledgeOnly = true },
-				{ Id = "TrimBids", Label = "Trim offers to available MW", TrimBids = true },
+				{ Id = "AckHeatWave", Label = "Acknowledge", Cost = 0, AcknowledgeOnly = true },
+				{ Id = "TrimBids", Label = "Trim offers", Cost = 0, TrimBids = true },
 			},
 		},
 		{
@@ -240,7 +240,7 @@ local Config = {
 				{ Kind = "Trip", Amount = 1 },
 			},
 			Responses = {
-				{ Id = "Restart", Label = "Restart unit (free)", StartsStartup = true },
+				{ Id = "Restart", Label = "Restart", Cost = 0, StartsStartup = true },
 			},
 		},
 	},

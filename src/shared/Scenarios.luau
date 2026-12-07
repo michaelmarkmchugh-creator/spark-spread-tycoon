@@ -15,6 +15,7 @@ export type Effect = {
 export type Response = {
 	id: string,
 	label: string,
+	cost: number,
 	resolves: boolean,
 	acknowledgeOnly: boolean,
 	trimBids: boolean,
@@ -115,6 +116,7 @@ local function normalize(raw: any): Scenario?
 					table.insert(responses, {
 						id = responseId,
 						label = label,
+						cost = math.max(0, asNumber(responseRaw.Cost, 0)),
 						resolves = responseRaw.Resolves == true,
 						acknowledgeOnly = responseRaw.AcknowledgeOnly == true,
 						trimBids = responseRaw.TrimBids == true,

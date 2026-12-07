@@ -461,6 +461,25 @@ test("scenario list is data-driven and every response is free", function()
 	if filter == nil or heat == nil or trip == nil then
 		error("missing a required scenario")
 	end
+	for _, scenario in Scenarios.all() do
+		for _, response in scenario.responses do
+			local lower = string.lower(response.label)
+			if string.find(lower, "(free)", 1, true) or string.find(lower, "robux", 1, true) then
+				error("cost belongs beside the button, not in the label: " .. response.label)
+			end
+			if response.cost < 0 then
+				error("negative repair cost")
+			end
+		end
+	end
+	if filter.responses[1].cost ~= 0 or trip.responses[1].cost ~= 0 then
+		error("shipped repairs are free")
+	end
+	for _, response in heat.responses do
+		if response.cost ~= 0 then
+			error("heat wave choices are free")
+		end
+	end
 	if filter.scope ~= "Unit" or trip.scope ~= "Unit" or heat.scope ~= "Market" then
 		error("scenario scope")
 	end
@@ -551,6 +570,12 @@ test("money and clock formatting", function()
 	end
 	if Format.hourName(1) ~= "12am" or Format.hourName(13) ~= "12pm" or Format.hourName(24) ~= "11pm" then
 		error("hour labels")
+	end
+	if Format.repairCost(0) ~= "FREE" or Format.repairCost(-5) ~= "FREE" then
+		error(Format.repairCost(0))
+	end
+	if Format.repairCost(12000) ~= "$12,000" then
+		error(Format.repairCost(12000))
 	end
 end)
 

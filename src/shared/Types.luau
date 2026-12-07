@@ -5,6 +5,7 @@
 export type AlarmResponseView = {
 	id: string,
 	label: string,
+	cost: number,
 }
 
 export type AlarmView = {

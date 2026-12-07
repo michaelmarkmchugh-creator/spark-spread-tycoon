@@ -39,6 +39,8 @@ A round is 15 minutes: one market day.
 
 The gold tag on the HMI says **EARLY ACCESS**. The shift-lead line is a stand-in for an operator mascot: calm when the board is clear, alert when an alarm is up.
 
+Alarm buttons are the action only (`Swap filter`, `Restart`). The cost sits beside the button in big type: **FREE** in green today, or a dollar amount if a later choice has a price.
+
 Alarms are free:
 
 - **Clogged fuel gas filter** — the gas turbine is derated until you swap the filter.
