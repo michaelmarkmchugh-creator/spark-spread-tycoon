@@ -847,9 +847,17 @@ local function build(playerGui: PlayerGui)
 	planPad.PaddingRight = UDim.new(0, 12)
 	planPad.Parent = plan
 
-	local planTitle = label(plan, "Today's plan", 18, COLOR.text, Enum.Font.GothamBold)
-	planTitle.Size = UDim2.new(1, 0, 0, 24)
-	planTitle.LayoutOrder = 1
+	local titleRow = Instance.new("Frame")
+	titleRow.BackgroundTransparency = 1
+	titleRow.Size = UDim2.new(1, 0, 0, 22)
+	titleRow.LayoutOrder = 1
+	titleRow.Parent = plan
+	local planTitle = label(titleRow, "Today's plan", 18, COLOR.text, Enum.Font.GothamBold)
+	planTitle.Size = UDim2.fromScale(0.38, 1)
+	local outputLevel = label(titleRow, "OUTPUT LEVEL", 12, COLOR.muted, Enum.Font.GothamBold)
+	outputLevel.Position = UDim2.fromScale(0.38, 0)
+	outputLevel.Size = UDim2.fromScale(0.62, 1)
+	outputLevel.TextXAlignment = Enum.TextXAlignment.Right
 	local planHint = label(
 		plan,
 		"Four parts of the day. Off, Low, Medium, or Max. Press Run this plan when it looks right.",
@@ -873,16 +881,18 @@ local function build(playerGui: PlayerGui)
 		order = order + 1
 
 		local nameLabel = label(row, block.name, 16, COLOR.text, Enum.Font.GothamBold)
-		nameLabel.Size = UDim2.new(0.42, 0, 0, 24)
+		nameLabel.Size = UDim2.new(0.38, -6, 0, 24)
 		local forecastLabel = label(row, block.hint, 13, COLOR.muted, Enum.Font.Gotham)
 		forecastLabel.Position = UDim2.fromOffset(0, 26)
-		forecastLabel.Size = UDim2.new(0.42, 0, 0, 20)
+		forecastLabel.Size = UDim2.new(0.38, -6, 0, 20)
+		forecastLabel.TextTruncate = Enum.TextTruncate.AtEnd
 		gui.blockForecast[block.id] = forecastLabel
 
 		local pills = Instance.new("Frame")
 		pills.BackgroundTransparency = 1
-		pills.Position = UDim2.new(0.42, 0, 0, 14)
-		pills.Size = UDim2.new(0.58, 0, 0, 36)
+		pills.Position = UDim2.fromScale(0.38, 0.5)
+		pills.AnchorPoint = Vector2.new(0, 0.5)
+		pills.Size = UDim2.fromScale(0.62, 0.56)
 		pills.Parent = row
 		local pillLayout = Instance.new("UIListLayout")
 		pillLayout.FillDirection = Enum.FillDirection.Horizontal
@@ -894,6 +904,9 @@ local function build(playerGui: PlayerGui)
 		gui.blockButtons[block.id] = {}
 		for _, levelId in PlantModel.levelOrder() do
 			local pill = button(pills, levelId, 72)
+			pill.Size = UDim2.new(0.25, -5, 1, 0)
+			pill.TextSize = 13
+			pill.TextTruncate = Enum.TextTruncate.AtEnd
 			gui.blockButtons[block.id][levelId] = pill
 			local capturedBlock = block
 			local capturedLevel = levelId
@@ -1068,13 +1081,21 @@ local function build(playerGui: PlayerGui)
 	editor.Size = UDim2.new(1, 0, 0, 78)
 	editor.LayoutOrder = 5
 	editor.Parent = offers
-	gui.editorTitle = label(editor, "Hour offer", 14, COLOR.text, Enum.Font.GothamBold)
-	gui.editorTitle.Size = UDim2.new(1, 0, 0, 18)
+	local editorTitleRow = Instance.new("Frame")
+	editorTitleRow.BackgroundTransparency = 1
+	editorTitleRow.Size = UDim2.new(1, 0, 0, 18)
+	editorTitleRow.Parent = editor
+	gui.editorTitle = label(editorTitleRow, "Hour offer", 14, COLOR.text, Enum.Font.GothamBold)
+	gui.editorTitle.Size = UDim2.fromScale(0.55, 1)
+	local editorLevel = label(editorTitleRow, "OUTPUT LEVEL", 12, COLOR.muted, Enum.Font.GothamBold)
+	editorLevel.Position = UDim2.fromScale(0.55, 0)
+	editorLevel.Size = UDim2.fromScale(0.45, 1)
+	editorLevel.TextXAlignment = Enum.TextXAlignment.Right
 
 	local controls = Instance.new("Frame")
 	controls.BackgroundTransparency = 1
 	controls.Position = UDim2.fromOffset(0, 22)
-	controls.Size = UDim2.new(1, 0, 0, 30)
+	controls.Size = UDim2.new(0.55, -6, 0, 30)
 	controls.Parent = editor
 	local controlLayout = Instance.new("UIListLayout")
 	controlLayout.FillDirection = Enum.FillDirection.Horizontal
@@ -1082,9 +1103,27 @@ local function build(playerGui: PlayerGui)
 	controlLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 	controlLayout.Parent = controls
 
+	local levelGroup = Instance.new("Frame")
+	levelGroup.BackgroundTransparency = 1
+	levelGroup.Position = UDim2.new(0.55, 0, 0, 22)
+	levelGroup.Size = UDim2.new(0.45, 0, 0, 30)
+	levelGroup.Parent = editor
+	local levelLayout = Instance.new("UIListLayout")
+	levelLayout.FillDirection = Enum.FillDirection.Horizontal
+	levelLayout.Padding = UDim.new(0, 6)
+	levelLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+	levelLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	levelLayout.Parent = levelGroup
+
 	gui.nudges = {}
 	local function addNudge(text: string, delta: number?, special: string?)
-		local nudge = button(controls, text, if special then 72 else 44)
+		local host = if special then levelGroup else controls
+		local nudge = button(host, text, if special then 72 else 44)
+		if special then
+			nudge.Size = UDim2.new(0.33, -4, 1, 0)
+			nudge.TextSize = 13
+			nudge.TextTruncate = Enum.TextTruncate.AtEnd
+		end
 		table.insert(gui.nudges, nudge)
 		nudge.MouseButton1Click:Connect(function()
 			if special == "zero" then
