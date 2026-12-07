@@ -1,7 +1,286 @@
-﻿-- Shared game constants for Spark Spread Tycoon.
+--!strict
+-- Spark Spread Tycoon tunables.
+-- Every gameplay number lives here. Systems read this module and do not hardcode balance.
+--
+-- Look here first when a day feels too easy, too harsh, or too long:
+--   Market.PriceFloorPerMwh, Market.ForecastPricePerMwh
+--   Plant.DefaultOfferMW, Plant.FuelPriceDollarsPerMmBtu, Plant.StartupHours
+--   Round.DayAheadSeconds, Round.HourSeconds
+--   ScenarioList (weights, derate, heat-wave adder)
+--   GamePassIds.Supporter (0 disables the cosmetic pass check)
+
 local Config = {
 	GameName = "Spark Spread Tycoon",
-	RoundSeconds = 15 * 60,
-	StarterPlant = "1x1", -- one gas turbine + HRSG + one steam turbine
+	GameSubtitle = "Every megawatt counts",
+
+	-- 90 + 24 * 32.5 + 30 = 900 seconds. One round is one market day.
+	Round = {
+		DayAheadSeconds = 90,
+		HourSeconds = 32.5,
+		MarketHours = 24,
+		SummarySeconds = 30,
+	},
+
+	Plant = {
+		-- 1x1 combined cycle: one gas turbine, HRSG, one steam turbine.
+		NameplateMW = 300,
+		GasTurbineNameplateMW = 200,
+		SteamTurbineNameplateMW = 100,
+		-- Below this, an offer is raised to minimum load. 0 MW is offline and burns no fuel.
+		MinimumLoadMW = 120,
+		-- How far output can move in one market hour once the unit is online.
+		-- Hour 1 of a normal day is already at its offer (the plant was in service).
+		-- Ramp binds when the offer changes, when the unit comes back from offline,
+		-- and after a restart.
+		RampRateMWPerHour = 160,
+		-- Shutting down to a 0 MW offer is immediate so a new player is not stuck
+		-- ramping through a part-load hour they did not ask for.
+		InstantOffline = true,
+
+		-- Net plant heat rate at full load, ISO-style reference (Btu/kWh).
+		FullLoadHeatRateBtuPerKwh = 6800,
+		-- At minimum load the heat rate is this many times the full-load rate
+		-- (before ambient). 1.3 means part-load fuel use is 30% worse per MWh.
+		PartLoadHeatRateMultiplier = 1.3,
+		AmbientReferenceF = 59,
+		-- No capacity derate at or below this temperature.
+		AmbientDerateStartF = 85,
+		-- Fraction of nameplate lost per degree F above AmbientDerateStartF.
+		AmbientCapacityLossPerDegreeF = 0.006,
+		-- Fractional heat-rate increase per degree F above AmbientReferenceF.
+		AmbientHeatRatePerDegreeF = 0.0025,
+		DefaultAmbientF = 72,
+		-- Safety rails so a future scenario cannot zero the unit by stacking derates.
+		MinimumCapacityFraction = 0.5,
+		MaxScenarioDerateFraction = 0.5,
+		-- Ambient at or above this tints the yard (heat-wave visual).
+		HeatVisualAboveF = 90,
+
+		FuelPriceDollarsPerMmBtu = 3.25,
+		-- Flat dollar cost, split across StartupHours, so the ding is predictable.
+		StartupFuelCostDollars = 2500,
+		StartupHours = 2,
+
+		-- Suggested day-ahead offers (MW), hour-ending 1..24 (12am through 11pm).
+		-- Shaped to stay at or above an efficient load. The safety tests require
+		-- this schedule, at the forecast, to finish the day in the green.
+		DefaultOfferMW = {
+			200,
+			180,
+			180,
+			180,
+			180,
+			200,
+			230,
+			260,
+			280,
+			300,
+			300,
+			300,
+			300,
+			300,
+			300,
+			300,
+			300,
+			280,
+			250,
+			230,
+			210,
+			200,
+			190,
+			180,
+		},
+		EcoOfferMW = 230,
+		OvernightOfflineHours = 6,
+	},
+
+	Market = {
+		-- Real-time clears never print below this. It sits above part-load fuel
+		-- cost at normal ambient so a default (or clumsy) first day cannot sink.
+		PriceFloorPerMwh = 34,
+		-- Day-ahead forecast before the small per-day wobble. $/MWh, hours 1..24.
+		ForecastPricePerMwh = {
+			40,
+			38,
+			36,
+			36,
+			38,
+			42,
+			52,
+			60,
+			68,
+			74,
+			80,
+			84,
+			88,
+			92,
+			96,
+			98,
+			90,
+			76,
+			64,
+			56,
+			50,
+			46,
+			42,
+			40,
+		},
+		-- Forecast wobble and real-time noise are fractions (0.08 = ±8%).
+		ForecastWobbleFraction = 0.03,
+		RealtimeNoiseFraction = 0.08,
+		SpikeChancePerHour = 0.05,
+		SpikeMinPerMwh = 70,
+		SpikeMaxPerMwh = 180,
+	},
+
+	Scenarios = {
+		-- First completed day: exactly one unit event, so the alarm loop shows up
+		-- without stacking a trip on a filter. Later days roll this range.
+		FirstRoundUnitEvents = 1,
+		MinUnitEvents = 1,
+		MaxUnitEvents = 2,
+		-- Chance the shared heat-wave scenario is queued for the day.
+		MarketEventChance = 0.75,
+		MinHoursBetween = 4,
+	},
+
+	-- Data-driven events. Add a weekly scenario by appending one entry.
+	-- Scope "Unit" hits one player's block. Scope "Market" is shared weather/price.
+	-- Effects: CapacityDerateFraction, AmbientTempF, PriceAdderPerMwh, Trip.
+	-- Responses are always free. Do not add a paid restart or a paid repair.
+	-- DurationHours is ignored when UntilResolved is true.
+	ScenarioList = {
+		{
+			Id = "CloggedFuelGasFilter",
+			Name = "Clogged fuel gas filter",
+			Scope = "Unit",
+			AlarmText = "ALARM: Fuel gas filter differential pressure high. The gas turbine is derated until you swap the filter. The swap is free.",
+			Weight = 3,
+			EarliestHour = 3,
+			LatestHour = 18,
+			UntilResolved = true,
+			DurationHours = 0,
+			Effects = {
+				{ Kind = "CapacityDerateFraction", Amount = 0.18 },
+			},
+			Responses = {
+				{ Id = "SwapFilter", Label = "Swap fuel gas filter (free)", Resolves = true },
+			},
+		},
+		{
+			Id = "HeatWave",
+			Name = "Heat wave",
+			Scope = "Market",
+			AlarmText = "ALARM: Heat wave. Inlet air is hot, so the block is derated, and real-time prices are spiking. Acknowledge it, and trim offers if you are above what the unit can make.",
+			Weight = 2,
+			EarliestHour = 6,
+			LatestHour = 16,
+			UntilResolved = false,
+			DurationHours = 4,
+			Effects = {
+				{ Kind = "AmbientTempF", Amount = 102 },
+				{ Kind = "PriceAdderPerMwh", Amount = 95 },
+			},
+			Responses = {
+				{ Id = "AckHeatWave", Label = "Acknowledge", AcknowledgeOnly = true },
+				{ Id = "TrimBids", Label = "Trim offers to available MW", TrimBids = true },
+			},
+		},
+		{
+			Id = "UnitTrip",
+			Name = "Unit trip",
+			Scope = "Unit",
+			AlarmText = "ALARM: Unit trip. Output is 0 MW. Restart is free. The block stays offline for the startup window, then it ramps back toward your offer.",
+			Weight = 2,
+			EarliestHour = 8,
+			LatestHour = 16,
+			UntilResolved = true,
+			DurationHours = 0,
+			Effects = {
+				{ Kind = "Trip", Amount = 1 },
+			},
+			Responses = {
+				{ Id = "Restart", Label = "Restart unit (free)", StartsStartup = true },
+			},
+		},
+	},
+
+	-- Sanity rails for modifiers. A future battery or fuel blend cannot pay more
+	-- than the energy it covers, and cannot multiply the plant past these caps
+	-- without an intentional config edit.
+	ModifierCaps = {
+		MaxTripRevenueCushionFraction = 1,
+		MinCapacityMultiplier = 0,
+		MaxCapacityMultiplier = 2,
+		MinHeatRateMultiplier = 0.5,
+		MaxHeatRateMultiplier = 1.5,
+		MinFuelPriceMultiplier = 0.25,
+		MaxFuelPriceMultiplier = 4,
+	},
+
+	-- Plugged in later. Enabled must stay false until that system exists.
+	-- Nothing here may charge Robux to restart or to clear an alarm.
+	FutureModifiers = {
+		BatteryBackup = {
+			Enabled = false,
+			-- Fraction of (offered MW × price) credited while tripped or starting.
+			TripRevenueCushionFraction = 0.5,
+		},
+		PremiumFuelBlend = {
+			Enabled = false,
+			HeatRateMultiplier = 0.97,
+			FuelPriceMultiplier = 1.1,
+		},
+	},
+
+	DataStores = {
+		PlayerProfile = "SST_PlayerProfile_v1",
+		Leaderboard = "SST_BestDayProfit_v1",
+	},
+
+	-- 0 skips MarketplaceService entirely. Paste a real pass id only after the
+	-- pass exists on this experience. Ownership shows a badge and a nameplate.
+	-- It must not change MW, price, fuel, or profit.
+	GamePassIds = {
+		Supporter = 0,
+	},
+
+	Debug = {
+		-- Chat commands and the HMI force buttons work in Studio either way.
+		-- Leave this false for the public build.
+		AllowOutsideStudio = false,
+		-- Server command bar:
+		-- game:GetService("ServerScriptService"):SetAttribute("ForceScenario", "UnitTrip")
+		ForceAttribute = "ForceScenario",
+	},
+
+	Ui = {
+		EarlyAccessLabel = "EARLY ACCESS",
+		MascotCalm = "😎  Shift lead: calm",
+		MascotAlert = "😰  Shift lead: check alarms",
+		SupporterLabel = "SUPPORTER",
+		OfferNudgeMW = 1,
+		OfferStepMW = 10,
+	},
+
+	Tutorial = {
+		{
+			Title = "Your plant",
+			Body = "You own one combined-cycle block: a gas turbine, a heat-recovery boiler (HRSG), and a steam turbine. Together they can put about 300 MW on the grid. The shift lead in the corner is a stand-in for an operator mascot.",
+		},
+		{
+			Title = "Day-ahead",
+			Body = "Before the day starts, set how many megawatts you will offer each hour. The prices on the grid right now are a forecast, not a promise. The suggested schedule is already above the cost of fuel — leave it, or edit any hour. 0 MW takes the unit offline and burns nothing.",
+		},
+		{
+			Title = "Real-time",
+			Body = "Each hour the market clears an actual price. It can drift from the forecast and sometimes spike. That hour's profit is price times your actual MW, minus fuel. Fuel gets worse at low load and in hot weather. The unit can only ramp so fast, and it will not hold a load between 0 and minimum.",
+		},
+		{
+			Title = "Alarms are free",
+			Body = "A clogged fuel filter, a heat wave, or a trip can show on the banner. Swap the filter, acknowledge the heat wave, or restart — all free. A restart takes time. Nothing in this Early Access build asks for Robux to keep the plant online.",
+		},
+	},
 }
+
 return Config

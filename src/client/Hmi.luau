@@ -1,0 +1,1053 @@
+--!strict
+-- Operator HMI: day-ahead offers, real-time meter, alarms, and the round timer.
+-- No paid buttons. Every alarm response is a free server action.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterGui = game:GetService("StarterGui")
+
+local function loadModule(parent: Instance, name: string): any
+	local child = parent:WaitForChild(name)
+	if not child:IsA("ModuleScript") then
+		error("[Spark Spread] Missing module " .. name)
+	end
+	return require(child)
+end
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = loadModule(Shared, "Config")
+local Format = loadModule(Shared, "Format")
+local Net = loadModule(Shared, "Net")
+local PlantModel = loadModule(Shared, "PlantModel")
+
+local Hmi = {}
+
+local COLOR = {
+	bg = Color3.fromRGB(14, 18, 24),
+	panel = Color3.fromRGB(22, 28, 38),
+	raised = Color3.fromRGB(32, 40, 54),
+	line = Color3.fromRGB(58, 72, 92),
+	text = Color3.fromRGB(236, 240, 245),
+	muted = Color3.fromRGB(154, 168, 186),
+	amber = Color3.fromRGB(255, 176, 46),
+	ink = Color3.fromRGB(28, 18, 4),
+	green = Color3.fromRGB(62, 214, 140),
+	red = Color3.fromRGB(232, 86, 86),
+	redDeep = Color3.fromRGB(92, 28, 32),
+	calm = Color3.fromRGB(18, 48, 36),
+}
+
+local HEADER_H = 78
+local PHASE_H = 56
+local HOURS = Config.Round.MarketHours
+
+local selectedHour = 1
+local schedule: { number } = {}
+local cardOpen = false
+local autoOpened = false
+local dismissedSent = false
+local lastAlarmSig = ""
+local updateWarned = false
+local lastSnapshot: any = nil
+
+local gui: { [string]: any } = {}
+
+local setEvent: RemoteEvent
+local responseEvent: RemoteEvent
+local dismissEvent: RemoteEvent
+local debugEvent: RemoteEvent
+
+local function corner(parent: Instance, radius: number)
+	local item = Instance.new("UICorner")
+	item.CornerRadius = UDim.new(0, radius)
+	item.Parent = parent
+end
+
+local function stroke(parent: Instance, color: Color3)
+	local item = Instance.new("UIStroke")
+	item.Color = color
+	item.Thickness = 1
+	item.Transparency = 0.35
+	item.Parent = parent
+	return item
+end
+
+local function label(parent: Instance, text: string, size: number, color: Color3, font: Enum.Font): TextLabel
+	local item = Instance.new("TextLabel")
+	item.BackgroundTransparency = 1
+	item.Font = font
+	item.TextSize = size
+	item.TextColor3 = color
+	item.TextXAlignment = Enum.TextXAlignment.Left
+	item.TextYAlignment = Enum.TextYAlignment.Center
+	item.Text = text
+	item.RichText = false
+	item.Parent = parent
+	return item
+end
+
+local function button(parent: Instance, text: string, width: number): TextButton
+	local item = Instance.new("TextButton")
+	item.Size = UDim2.fromOffset(width, 28)
+	item.BackgroundColor3 = COLOR.raised
+	item.Font = Enum.Font.GothamMedium
+	item.TextSize = 14
+	item.TextColor3 = COLOR.text
+	item.Text = text
+	item.AutoButtonColor = true
+	item.Parent = parent
+	corner(item, 6)
+	return item
+end
+
+local function isLocked(snapshot: any, hour: number): boolean
+	if snapshot == nil then
+		return true
+	end
+	if snapshot.phase == "Summary" or snapshot.phase == "Boot" then
+		return true
+	end
+	if snapshot.phase == "RealTime" and hour <= snapshot.hourIndex then
+		return true
+	end
+	return false
+end
+
+local function placeChrome()
+	local y = 8
+	gui.header.Position = UDim2.fromOffset(8, y)
+	gui.header.Size = UDim2.new(1, -16, 0, HEADER_H)
+	y = y + HEADER_H + 6
+	gui.phase.Position = UDim2.fromOffset(8, y)
+	gui.phase.Size = UDim2.new(1, -16, 0, PHASE_H)
+	y = y + PHASE_H + 6
+	if gui.notice.Visible then
+		gui.notice.Position = UDim2.fromOffset(8, y)
+		gui.notice.Size = UDim2.new(1, -16, 0, 28)
+		y = y + 34
+	end
+	if gui.alarm.Visible then
+		gui.alarm.Position = UDim2.fromOffset(8, y)
+		y = y + gui.alarm.Size.Y.Offset + 6
+	end
+	gui.scroll.Position = UDim2.fromOffset(8, y)
+	gui.scroll.Size = UDim2.new(1, -16, 1, -(y + 8))
+end
+
+local function paintCells(snapshot: any)
+	for hour = 1, HOURS do
+		local cell = gui.cells[hour]
+		local forecastPrice = snapshot.forecast[hour] or 0
+		local actualPrice = snapshot.actual[hour]
+		local cleared = typeof(actualPrice) == "number" and actualPrice >= 0
+		local mw = schedule[hour] or 0
+		cell.nameLabel.Text = Format.hourName(hour)
+		cell.mwLabel.Text = if mw <= 0 then "Off" else tostring(mw)
+		cell.mwLabel.TextColor3 = if mw <= 0 then COLOR.muted else COLOR.text
+		if cleared then
+			cell.priceLabel.Text = Format.price(actualPrice)
+			cell.priceLabel.TextColor3 = if actualPrice + 0.05 < forecastPrice then COLOR.amber else COLOR.green
+		else
+			cell.priceLabel.Text = Format.price(forecastPrice)
+			cell.priceLabel.TextColor3 = COLOR.muted
+		end
+		local locked = isLocked(snapshot, hour)
+		local current = snapshot.phase == "RealTime" and hour == snapshot.hourIndex
+		if hour == selectedHour then
+			cell.button.BackgroundColor3 = COLOR.raised
+			cell.stroke.Color = COLOR.text
+		elseif current then
+			cell.button.BackgroundColor3 = COLOR.panel
+			cell.stroke.Color = COLOR.amber
+		elseif locked then
+			cell.button.BackgroundColor3 = Color3.fromRGB(16, 20, 28)
+			cell.stroke.Color = COLOR.line
+		else
+			cell.button.BackgroundColor3 = COLOR.panel
+			cell.stroke.Color = COLOR.line
+		end
+	end
+end
+
+local function refreshEditor(snapshot: any)
+	local hour = selectedHour
+	local locked = isLocked(snapshot, hour)
+	gui.editorTitle.Text = string.format("Hour %s offer", Format.hourName(hour))
+	if not gui.offerBox:IsFocused() then
+		local mw = schedule[hour] or 0
+		gui.offerBox.Text = tostring(mw)
+	end
+	gui.offerBox.TextEditable = not locked
+	for _, nudge in gui.nudges do
+		nudge.Active = not locked
+		nudge.AutoButtonColor = not locked
+		nudge.TextTransparency = if locked then 0.45 else 0
+	end
+	local forecastPrice = snapshot.forecast[hour] or 0
+	local actualPrice = snapshot.actual[hour]
+	if locked and typeof(actualPrice) == "number" and actualPrice >= 0 then
+		gui.editorHint.Text = string.format(
+			"Cleared at %s. Day-ahead had forecast %s. This hour is locked.",
+			Format.price(actualPrice),
+			Format.price(forecastPrice)
+		)
+	elseif locked then
+		gui.editorHint.Text = "This hour is locked."
+	else
+		gui.editorHint.Text = string.format(
+			"Day-ahead offer. Forecast %s. 0 MW is offline and burns no fuel. 1–%d MW runs at minimum load (%d).",
+			Format.price(forecastPrice),
+			Config.Plant.MinimumLoadMW - 1,
+			Config.Plant.MinimumLoadMW
+		)
+	end
+end
+
+local function sendHour(hour: number, mw: number)
+	if setEvent == nil or lastSnapshot == nil or isLocked(lastSnapshot, hour) then
+		return
+	end
+	local sanitized = PlantModel.sanitizeOffer(mw)
+	schedule[hour] = sanitized
+	if lastSnapshot then
+		paintCells(lastSnapshot)
+		refreshEditor(lastSnapshot)
+	end
+	setEvent:FireServer({
+		kind = "hour",
+		hour = hour,
+		mw = mw,
+	})
+end
+
+local function alarmSignature(alarms: { any }): string
+	local chunks = {}
+	for _, alarm in alarms do
+		table.insert(chunks, alarm.id)
+		table.insert(chunks, alarm.text)
+		table.insert(chunks, if alarm.urgent then "1" else "0")
+		local responses = if typeof(alarm.responses) == "table" then alarm.responses else {}
+		for _, response in responses do
+			if typeof(response) == "table" then
+				table.insert(chunks, tostring(response.id))
+				table.insert(chunks, tostring(response.label))
+			end
+		end
+	end
+	return table.concat(chunks, "\n")
+end
+
+local function rebuildAlarms(alarms: { any })
+	local signature = alarmSignature(alarms)
+	local urgent = false
+	for _, alarm in alarms do
+		if alarm.urgent then
+			urgent = true
+		end
+	end
+	if #alarms == 0 then
+		gui.alarm.Visible = false
+		lastAlarmSig = ""
+		return
+	end
+	gui.alarm.Visible = true
+	gui.alarm.BackgroundColor3 = if urgent then COLOR.redDeep else Color3.fromRGB(72, 48, 16)
+	gui.alarm.Size = UDim2.new(1, -16, 0, 12 + #alarms * 76)
+	if signature == lastAlarmSig then
+		return
+	end
+	lastAlarmSig = signature
+	for _, child in gui.alarm:GetChildren() do
+		if child:IsA("Frame") then
+			child:Destroy()
+		end
+	end
+	for index, alarm in alarms do
+		local row = Instance.new("Frame")
+		row.Name = "AlarmRow"
+		row.BackgroundTransparency = 1
+		row.Size = UDim2.new(1, -16, 0, 70)
+		row.Position = UDim2.fromOffset(8, 6 + (index - 1) * 76)
+		row.Parent = gui.alarm
+
+		local text = label(row, alarm.text, 15, COLOR.text, Enum.Font.GothamMedium)
+		text.Size = UDim2.new(1, 0, 0, 34)
+		text.TextWrapped = true
+		text.TextYAlignment = Enum.TextYAlignment.Top
+
+		local rowButtons = Instance.new("Frame")
+		rowButtons.BackgroundTransparency = 1
+		rowButtons.Position = UDim2.fromOffset(0, 36)
+		rowButtons.Size = UDim2.new(1, 0, 0, 30)
+		rowButtons.Parent = row
+		local layout = Instance.new("UIListLayout")
+		layout.FillDirection = Enum.FillDirection.Horizontal
+		layout.Padding = UDim.new(0, 8)
+		layout.Parent = rowButtons
+
+		local responses = if typeof(alarm.responses) == "table" then alarm.responses else {}
+		for _, response in responses do
+			if typeof(response) ~= "table" or typeof(response.id) ~= "string" or typeof(response.label) ~= "string" then
+				continue
+			end
+			local action = button(rowButtons, response.label, 10)
+			action.AutomaticSize = Enum.AutomaticSize.X
+			action.Size = UDim2.fromOffset(0, 28)
+			action.BackgroundColor3 = COLOR.text
+			action.TextColor3 = if urgent then COLOR.redDeep else COLOR.ink
+			local pad = Instance.new("UIPadding")
+			pad.PaddingLeft = UDim.new(0, 10)
+			pad.PaddingRight = UDim.new(0, 10)
+			pad.Parent = action
+			local scenarioId = alarm.id
+			local responseId = response.id
+			action.MouseButton1Click:Connect(function()
+				responseEvent:FireServer({
+					scenarioId = scenarioId,
+					responseId = responseId,
+				})
+			end)
+		end
+	end
+end
+
+local function showTutorialPage()
+	local pages = Config.Tutorial
+	local page = pages[gui.pageIndex]
+	if page == nil then
+		gui.tutorial.Visible = false
+		cardOpen = false
+		return
+	end
+	gui.tutorialTitle.Text = page.Title
+	gui.tutorialBody.Text = page.Body
+	gui.tutorialCount.Text = string.format("%d / %d", gui.pageIndex, #pages)
+	gui.tutorialNext.Text = if gui.pageIndex >= #pages then "Close" else "Next"
+end
+
+local function closeTutorial()
+	cardOpen = false
+	gui.tutorial.Visible = false
+	if not dismissedSent and dismissEvent ~= nil then
+		dismissedSent = true
+		dismissEvent:FireServer()
+	end
+end
+
+local function phaseCopy(snapshot: any): string
+	if snapshot.phase == "DayAhead" then
+		return "DAY-AHEAD  ·  Set the MW you will offer each hour. These prices are a forecast. When the window ends, real-time pays the actual price, which can move and spike."
+	end
+	if snapshot.phase == "RealTime" then
+		return string.format(
+			"REAL-TIME  ·  Hour %d of %d is clearing now. Profit this hour is price × actual MW, minus fuel. Past hours are locked. You can still edit the rest.",
+			snapshot.hourIndex,
+			snapshot.marketHours
+		)
+	end
+	if snapshot.phase == "Summary" then
+		return "MARKET DAY COMPLETE  ·  The next day-ahead starts when the timer ends. A positive personal best can post to the leaderboard."
+	end
+	return "Starting the market day."
+end
+
+local function apply(raw: any)
+	if typeof(raw) ~= "table" or typeof(raw.phase) ~= "string" then
+		return
+	end
+	if typeof(raw.forecast) ~= "table" or typeof(raw.actual) ~= "table" or typeof(raw.schedule) ~= "table" then
+		return
+	end
+	local snapshot = raw
+	lastSnapshot = snapshot
+	for hour = 1, HOURS do
+		local mw = 0
+		if typeof(snapshot.schedule) == "table" and typeof(snapshot.schedule[hour]) == "number" then
+			mw = snapshot.schedule[hour]
+		end
+		schedule[hour] = mw
+	end
+
+	gui.waiting.Visible = false
+	gui.phase.Text = phaseCopy(snapshot)
+	gui.dayClock.Text = Format.clock(snapshot.roundSecondsLeft or 0)
+	local phaseLabel = "THIS HOUR"
+	if snapshot.phase == "DayAhead" then
+		phaseLabel = "WINDOW"
+	elseif snapshot.phase == "Summary" then
+		phaseLabel = "NEXT DAY"
+	end
+	gui.phaseClock.Text = string.format("%s  %s", Format.clock(snapshot.phaseSecondsLeft or 0), phaseLabel)
+	local scale = snapshot.timeScale or 1
+	gui.scaleLabel.Visible = scale > 1.01
+	gui.scaleLabel.Text = string.format("DEBUG %g×", scale)
+
+	gui.mascot.Text = if typeof(snapshot.mascotText) == "string" then snapshot.mascotText else Config.Ui.MascotCalm
+	gui.mascotFrame.BackgroundColor3 = if snapshot.mascot == "alert" then COLOR.redDeep else COLOR.calm
+
+	gui.supporter.Visible = snapshot.supporter == true
+
+	local profit = snapshot.profit or 0
+	gui.profit.Text = Format.money(profit)
+	gui.profit.TextColor3 = if profit >= 0 then COLOR.green else COLOR.red
+	if snapshot.bestProfit ~= nil and snapshot.bestProfit >= 0 then
+		gui.best.Text = "Personal best  " .. Format.money(snapshot.bestProfit)
+	else
+		gui.best.Text = "No personal best yet"
+	end
+	if snapshot.hasClearedHour then
+		local last = snapshot.lastProfit or 0
+		gui.lastHour.Text = string.format(
+			"Last hour  %s    revenue %s    fuel %s",
+			Format.deltaMoney(last),
+			Format.money(snapshot.lastRevenue or 0),
+			Format.money(snapshot.lastFuel or 0)
+		)
+		gui.lastHour.TextColor3 = if last >= 0 then COLOR.green else COLOR.red
+	else
+		gui.lastHour.Text = "No hour has cleared yet. Fuel is not burning."
+		gui.lastHour.TextColor3 = COLOR.muted
+	end
+
+	gui.output.Text = Format.mw(snapshot.outputMW or 0)
+	gui.split.Text = string.format("GT %.0f   ·   ST %.0f", snapshot.gtMW or 0, snapshot.stMW or 0)
+	if (snapshot.heatRate or 0) > 0 then
+		gui.heat.Text = "Heat rate  " .. Format.grouped(snapshot.heatRate) .. " Btu/kWh"
+	else
+		gui.heat.Text = "Heat rate  —"
+	end
+
+	gui.priceCaption.Text = if snapshot.priceIsActual then "REAL-TIME PRICE" else "DAY-AHEAD FORECAST"
+	gui.price.Text = Format.price(snapshot.price or 0)
+	gui.price.TextColor3 = if snapshot.priceSpiked then COLOR.amber else COLOR.text
+	gui.spike.Visible = snapshot.priceSpiked == true
+	gui.ambient.Text = string.format("%d°F ambient", math.floor((snapshot.ambientF or 0) + 0.5))
+
+	gui.status.Text = if typeof(snapshot.statusLine) == "string" then snapshot.statusLine else ""
+
+	local notice = if typeof(snapshot.notice) == "string" then snapshot.notice else ""
+	gui.notice.Visible = notice ~= ""
+	gui.notice.Text = "  " .. notice
+
+	local alarms = if typeof(snapshot.alarms) == "table" then snapshot.alarms else {}
+	rebuildAlarms(alarms)
+	placeChrome()
+	paintCells(snapshot)
+	refreshEditor(snapshot)
+
+	local offerHint = "Day-ahead: lock MW against the forecast. Real-time will pay the actual price."
+	if snapshot.phase == "RealTime" then
+		offerHint =
+			"Real-time: this hour pays actual price × MW, minus fuel. Edits apply to hours that have not cleared."
+	elseif snapshot.phase == "Summary" then
+		offerHint = "Offers are closed until the next day-ahead window."
+	end
+	gui.offerHint.Text = offerHint
+
+	gui.debugRow.Visible = snapshot.debug == true
+
+	if snapshot.tutorial == true and not autoOpened and snapshot.phase ~= "Summary" then
+		autoOpened = true
+		cardOpen = true
+		gui.pageIndex = 1
+		showTutorialPage()
+	end
+	gui.tutorial.Visible = cardOpen and snapshot.phase ~= "Summary"
+
+	local showingSummary = snapshot.phase == "Summary"
+	gui.dimmer.Visible = showingSummary
+	gui.summary.Visible = showingSummary
+	if showingSummary then
+		gui.summaryProfit.Text = Format.money(profit)
+		gui.summaryProfit.TextColor3 = if profit >= 0 then COLOR.green else COLOR.red
+		gui.summaryDetail.Text = string.format(
+			"Revenue %s    ·    Fuel %s",
+			Format.money(snapshot.revenueTotal or 0),
+			Format.money(snapshot.fuelTotal or 0)
+		)
+		gui.summaryNote.Text = if typeof(snapshot.leaderboardNote) == "string" then snapshot.leaderboardNote else ""
+		gui.summaryTimer.Text = "Next day-ahead in  " .. Format.clock(snapshot.phaseSecondsLeft or 0)
+	end
+end
+
+local function build(playerGui: PlayerGui)
+	local existing = playerGui:FindFirstChild("SparkHmi")
+	if existing then
+		existing:Destroy()
+	end
+
+	local screen = Instance.new("ScreenGui")
+	screen.Name = "SparkHmi"
+	screen.ResetOnSpawn = false
+	screen.IgnoreGuiInset = false
+	screen.DisplayOrder = 6
+	screen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	screen.Parent = playerGui
+	gui.screen = screen
+
+	local root = Instance.new("Frame")
+	root.Name = "Root"
+	root.Size = UDim2.fromScale(1, 1)
+	root.BackgroundTransparency = 1
+	root.Parent = screen
+
+	local header = Instance.new("Frame")
+	header.BackgroundColor3 = COLOR.panel
+	header.BorderSizePixel = 0
+	header.Parent = root
+	corner(header, 10)
+	stroke(header, COLOR.line)
+	gui.header = header
+
+	local left = Instance.new("Frame")
+	left.BackgroundTransparency = 1
+	left.Position = UDim2.fromOffset(12, 8)
+	left.Size = UDim2.new(0.46, -12, 1, -16)
+	left.Parent = header
+
+	local title = label(left, string.upper(Config.GameName), 20, COLOR.text, Enum.Font.GothamBold)
+	title.Size = UDim2.new(1, -130, 0, 26)
+
+	local chip = Instance.new("Frame")
+	chip.BackgroundColor3 = COLOR.amber
+	chip.Position = UDim2.new(1, -120, 0, 2)
+	chip.Size = UDim2.fromOffset(118, 22)
+	chip.Parent = left
+	corner(chip, 5)
+	local chipText = label(chip, Config.Ui.EarlyAccessLabel, 12, COLOR.ink, Enum.Font.GothamBold)
+	chipText.Size = UDim2.fromScale(1, 1)
+	chipText.TextXAlignment = Enum.TextXAlignment.Center
+
+	local subtitle = label(left, Config.GameSubtitle, 14, COLOR.muted, Enum.Font.Gotham)
+	subtitle.Position = UDim2.fromOffset(0, 28)
+	subtitle.Size = UDim2.new(1, -120, 0, 18)
+
+	local help = button(left, "How to play", 110)
+	help.Position = UDim2.fromOffset(0, 48)
+	help.BackgroundColor3 = COLOR.amber
+	help.TextColor3 = COLOR.ink
+	help.MouseButton1Click:Connect(function()
+		cardOpen = true
+		gui.pageIndex = 1
+		showTutorialPage()
+		gui.tutorial.Visible = lastSnapshot == nil or lastSnapshot.phase ~= "Summary"
+	end)
+
+	local supporter =
+		label(left, "★ " .. Config.Ui.SupporterLabel .. "  ·  cosmetic", 12, COLOR.amber, Enum.Font.GothamBold)
+	supporter.Position = UDim2.fromOffset(120, 48)
+	supporter.Size = UDim2.new(1, -120, 0, 28)
+	supporter.Visible = false
+	gui.supporter = supporter
+
+	local mascotFrame = Instance.new("Frame")
+	mascotFrame.BackgroundColor3 = COLOR.calm
+	mascotFrame.Position = UDim2.new(0.48, 0, 0, 8)
+	mascotFrame.Size = UDim2.new(0.26, -8, 1, -16)
+	mascotFrame.Parent = header
+	corner(mascotFrame, 8)
+	gui.mascotFrame = mascotFrame
+	local mascot = label(mascotFrame, Config.Ui.MascotCalm, 14, COLOR.text, Enum.Font.GothamMedium)
+	mascot.Size = UDim2.new(1, -12, 1, 0)
+	mascot.Position = UDim2.fromOffset(6, 0)
+	mascot.TextWrapped = true
+	mascot.TextXAlignment = Enum.TextXAlignment.Center
+	gui.mascot = mascot
+
+	local timerFrame = Instance.new("Frame")
+	timerFrame.BackgroundTransparency = 1
+	timerFrame.Position = UDim2.new(0.74, 0, 0, 6)
+	timerFrame.Size = UDim2.new(0.26, -10, 1, -12)
+	timerFrame.Parent = header
+	gui.dayClock = label(timerFrame, "15:00", 28, COLOR.amber, Enum.Font.GothamBold)
+	gui.dayClock.Size = UDim2.new(1, 0, 0, 32)
+	gui.dayClock.TextXAlignment = Enum.TextXAlignment.Right
+	local dayCaption = label(timerFrame, "DAY LEFT", 11, COLOR.muted, Enum.Font.GothamBold)
+	dayCaption.Position = UDim2.fromOffset(0, 30)
+	dayCaption.Size = UDim2.new(1, 0, 0, 14)
+	dayCaption.TextXAlignment = Enum.TextXAlignment.Right
+	gui.phaseClock = label(timerFrame, "1:30 WINDOW", 14, COLOR.text, Enum.Font.GothamMedium)
+	gui.phaseClock.Position = UDim2.fromOffset(0, 46)
+	gui.phaseClock.Size = UDim2.new(1, 0, 0, 18)
+	gui.phaseClock.TextXAlignment = Enum.TextXAlignment.Right
+	gui.scaleLabel = label(timerFrame, "", 12, COLOR.amber, Enum.Font.GothamBold)
+	gui.scaleLabel.Position = UDim2.fromOffset(0, 0)
+	gui.scaleLabel.Size = UDim2.fromOffset(80, 16)
+	gui.scaleLabel.Visible = false
+
+	local phaseBar = label(root, "", 15, COLOR.text, Enum.Font.GothamMedium)
+	phaseBar.BackgroundColor3 = Color3.fromRGB(36, 44, 62)
+	phaseBar.BackgroundTransparency = 0
+	phaseBar.TextWrapped = true
+	phaseBar.TextXAlignment = Enum.TextXAlignment.Left
+	phaseBar.TextYAlignment = Enum.TextYAlignment.Center
+	local phasePad = Instance.new("UIPadding")
+	phasePad.PaddingLeft = UDim.new(0, 12)
+	phasePad.PaddingRight = UDim.new(0, 12)
+	phasePad.Parent = phaseBar
+	corner(phaseBar, 8)
+	gui.phase = phaseBar
+
+	local notice = label(root, "", 14, COLOR.amber, Enum.Font.GothamMedium)
+	notice.BackgroundColor3 = Color3.fromRGB(48, 36, 16)
+	notice.BackgroundTransparency = 0
+	notice.Visible = false
+	notice.TextTruncate = Enum.TextTruncate.AtEnd
+	corner(notice, 6)
+	gui.notice = notice
+
+	local alarm = Instance.new("Frame")
+	alarm.BackgroundColor3 = COLOR.redDeep
+	alarm.BorderSizePixel = 0
+	alarm.Visible = false
+	alarm.Parent = root
+	corner(alarm, 8)
+	gui.alarm = alarm
+
+	local scroll = Instance.new("ScrollingFrame")
+	scroll.BackgroundTransparency = 1
+	scroll.BorderSizePixel = 0
+	scroll.ScrollBarThickness = 6
+	scroll.ScrollBarImageColor3 = COLOR.line
+	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	scroll.CanvasSize = UDim2.new()
+	scroll.Parent = root
+	gui.scroll = scroll
+
+	local content = Instance.new("Frame")
+	content.BackgroundTransparency = 1
+	content.Size = UDim2.new(1, -4, 0, 0)
+	content.AutomaticSize = Enum.AutomaticSize.Y
+	content.Parent = scroll
+	local contentLayout = Instance.new("UIListLayout")
+	contentLayout.Padding = UDim.new(0, 10)
+	contentLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	contentLayout.Parent = content
+
+	local meter = Instance.new("Frame")
+	meter.BackgroundColor3 = COLOR.panel
+	meter.Size = UDim2.new(1, 0, 0, 206)
+	meter.LayoutOrder = 1
+	meter.Parent = content
+	corner(meter, 10)
+	stroke(meter, COLOR.line)
+
+	local function column(xScale: number, widthScale: number): Frame
+		local frame = Instance.new("Frame")
+		frame.BackgroundTransparency = 1
+		frame.Position = UDim2.new(xScale, 12, 0, 10)
+		frame.Size = UDim2.new(widthScale, -18, 0, 148)
+		frame.Parent = meter
+		return frame
+	end
+
+	local profitCol = column(0, 0.42)
+	label(profitCol, "MARKET-DAY PROFIT", 12, COLOR.muted, Enum.Font.GothamBold).Size = UDim2.new(1, 0, 0, 16)
+	gui.profit = label(profitCol, "$0", 40, COLOR.green, Enum.Font.GothamBold)
+	gui.profit.Position = UDim2.fromOffset(0, 18)
+	gui.profit.Size = UDim2.new(1, 0, 0, 48)
+	gui.lastHour = label(profitCol, "No hour has cleared yet. Fuel is not burning.", 13, COLOR.muted, Enum.Font.Gotham)
+	gui.lastHour.Position = UDim2.fromOffset(0, 70)
+	gui.lastHour.Size = UDim2.new(1, 0, 0, 36)
+	gui.lastHour.TextWrapped = true
+	gui.lastHour.TextYAlignment = Enum.TextYAlignment.Top
+	gui.best = label(profitCol, "No personal best yet", 13, COLOR.muted, Enum.Font.Gotham)
+	gui.best.Position = UDim2.fromOffset(0, 112)
+	gui.best.Size = UDim2.new(1, 0, 0, 20)
+
+	local outputCol = column(0.42, 0.28)
+	label(outputCol, "CURRENT OUTPUT", 12, COLOR.muted, Enum.Font.GothamBold).Size = UDim2.new(1, 0, 0, 16)
+	gui.output = label(outputCol, "0 MW", 32, COLOR.text, Enum.Font.GothamBold)
+	gui.output.Position = UDim2.fromOffset(0, 22)
+	gui.output.Size = UDim2.new(1, 0, 0, 40)
+	gui.split = label(outputCol, "GT 0   ·   ST 0", 14, COLOR.text, Enum.Font.Gotham)
+	gui.split.Position = UDim2.fromOffset(0, 66)
+	gui.split.Size = UDim2.new(1, 0, 0, 20)
+	gui.heat = label(outputCol, "Heat rate  —", 13, COLOR.muted, Enum.Font.Gotham)
+	gui.heat.Position = UDim2.fromOffset(0, 90)
+	gui.heat.Size = UDim2.new(1, 0, 0, 20)
+
+	local priceCol = column(0.70, 0.30)
+	gui.priceCaption = label(priceCol, "DAY-AHEAD FORECAST", 12, COLOR.muted, Enum.Font.GothamBold)
+	gui.priceCaption.Size = UDim2.new(1, 0, 0, 16)
+	gui.price = label(priceCol, "$0.00", 32, COLOR.text, Enum.Font.GothamBold)
+	gui.price.Position = UDim2.fromOffset(0, 22)
+	gui.price.Size = UDim2.new(1, 0, 0, 40)
+	local per = label(priceCol, "per MWh", 14, COLOR.muted, Enum.Font.Gotham)
+	per.Position = UDim2.fromOffset(0, 64)
+	per.Size = UDim2.new(1, 0, 0, 18)
+	gui.spike = label(priceCol, "PRICE SPIKE", 13, COLOR.amber, Enum.Font.GothamBold)
+	gui.spike.Position = UDim2.fromOffset(0, 84)
+	gui.spike.Size = UDim2.new(1, 0, 0, 16)
+	gui.spike.Visible = false
+	gui.ambient = label(priceCol, "72°F ambient", 13, COLOR.muted, Enum.Font.Gotham)
+	gui.ambient.Position = UDim2.fromOffset(0, 104)
+	gui.ambient.Size = UDim2.new(1, 0, 0, 18)
+
+	gui.status = label(meter, "", 14, COLOR.text, Enum.Font.Gotham)
+	gui.status.Position = UDim2.fromOffset(12, 162)
+	gui.status.Size = UDim2.new(1, -24, 0, 36)
+	gui.status.TextWrapped = true
+	gui.status.TextYAlignment = Enum.TextYAlignment.Top
+
+	local offers = Instance.new("Frame")
+	offers.BackgroundColor3 = COLOR.panel
+	offers.Size = UDim2.fromScale(1, 0)
+	offers.AutomaticSize = Enum.AutomaticSize.Y
+	offers.LayoutOrder = 2
+	offers.Parent = content
+	corner(offers, 10)
+	stroke(offers, COLOR.line)
+	local offersLayout = Instance.new("UIListLayout")
+	offersLayout.Padding = UDim.new(0, 8)
+	offersLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	offersLayout.Parent = offers
+	local offersPad = Instance.new("UIPadding")
+	offersPad.PaddingTop = UDim.new(0, 12)
+	offersPad.PaddingBottom = UDim.new(0, 12)
+	offersPad.PaddingLeft = UDim.new(0, 12)
+	offersPad.PaddingRight = UDim.new(0, 12)
+	offersPad.Parent = offers
+
+	local offerTitle = label(offers, "Hourly MW offers", 18, COLOR.text, Enum.Font.GothamBold)
+	offerTitle.Size = UDim2.new(1, 0, 0, 24)
+	offerTitle.LayoutOrder = 1
+	gui.offerHint = label(offers, "", 14, COLOR.muted, Enum.Font.Gotham)
+	gui.offerHint.Size = UDim2.new(1, 0, 0, 36)
+	gui.offerHint.TextWrapped = true
+	gui.offerHint.LayoutOrder = 2
+
+	local presets = Instance.new("Frame")
+	presets.BackgroundTransparency = 1
+	presets.Size = UDim2.new(1, 0, 0, 30)
+	presets.LayoutOrder = 3
+	presets.Parent = offers
+	local presetLayout = Instance.new("UIListLayout")
+	presetLayout.FillDirection = Enum.FillDirection.Horizontal
+	presetLayout.Padding = UDim.new(0, 8)
+	presetLayout.Parent = presets
+	local function addPreset(text: string, id: string)
+		local preset = button(presets, text, 132)
+		preset.MouseButton1Click:Connect(function()
+			if setEvent == nil then
+				return
+			end
+			setEvent:FireServer({ kind = "preset", preset = id })
+		end)
+	end
+	addPreset("Recommended", "Recommended")
+	addPreset("Full load", "FullLoad")
+	addPreset("Eco", "Eco")
+	addPreset("Off overnight", "OfflineOvernight")
+
+	local grid = Instance.new("Frame")
+	grid.BackgroundTransparency = 1
+	grid.Size = UDim2.fromScale(1, 0)
+	grid.LayoutOrder = 4
+	grid.Parent = offers
+	local gridLayout = Instance.new("UIGridLayout")
+	gridLayout.CellSize = UDim2.fromOffset(104, 84)
+	gridLayout.CellPadding = UDim2.fromOffset(6, 6)
+	gridLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	gridLayout.Parent = grid
+	gridLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+		grid.Size = UDim2.new(1, 0, 0, gridLayout.AbsoluteContentSize.Y)
+	end)
+
+	gui.cells = {}
+	for hour = 1, HOURS do
+		local cellButton = Instance.new("TextButton")
+		cellButton.Name = string.format("Hour%02d", hour)
+		cellButton.BackgroundColor3 = COLOR.panel
+		cellButton.Text = ""
+		cellButton.AutoButtonColor = true
+		cellButton.LayoutOrder = hour
+		cellButton.Parent = grid
+		corner(cellButton, 8)
+		local cellStroke = stroke(cellButton, COLOR.line)
+		local nameLabel = label(cellButton, Format.hourName(hour), 12, COLOR.muted, Enum.Font.GothamBold)
+		nameLabel.Position = UDim2.fromOffset(8, 4)
+		nameLabel.Size = UDim2.new(1, -12, 0, 16)
+		local mwLabel = label(cellButton, "0", 20, COLOR.text, Enum.Font.GothamBold)
+		mwLabel.Position = UDim2.fromOffset(8, 22)
+		mwLabel.Size = UDim2.new(1, -12, 0, 28)
+		local priceLabel = label(cellButton, "$0.00", 13, COLOR.muted, Enum.Font.Gotham)
+		priceLabel.Position = UDim2.fromOffset(8, 54)
+		priceLabel.Size = UDim2.new(1, -12, 0, 18)
+		gui.cells[hour] = {
+			button = cellButton,
+			nameLabel = nameLabel,
+			mwLabel = mwLabel,
+			priceLabel = priceLabel,
+			stroke = cellStroke,
+		}
+		local captured = hour
+		cellButton.MouseButton1Click:Connect(function()
+			selectedHour = captured
+			if lastSnapshot then
+				paintCells(lastSnapshot)
+				refreshEditor(lastSnapshot)
+			end
+		end)
+	end
+	grid.Size = UDim2.new(1, 0, 0, gridLayout.AbsoluteContentSize.Y)
+
+	local editor = Instance.new("Frame")
+	editor.BackgroundTransparency = 1
+	editor.Size = UDim2.new(1, 0, 0, 78)
+	editor.LayoutOrder = 5
+	editor.Parent = offers
+	gui.editorTitle = label(editor, "Hour offer", 14, COLOR.text, Enum.Font.GothamBold)
+	gui.editorTitle.Size = UDim2.new(1, 0, 0, 18)
+
+	local controls = Instance.new("Frame")
+	controls.BackgroundTransparency = 1
+	controls.Position = UDim2.fromOffset(0, 22)
+	controls.Size = UDim2.new(1, 0, 0, 30)
+	controls.Parent = editor
+	local controlLayout = Instance.new("UIListLayout")
+	controlLayout.FillDirection = Enum.FillDirection.Horizontal
+	controlLayout.Padding = UDim.new(0, 6)
+	controlLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	controlLayout.Parent = controls
+
+	gui.nudges = {}
+	local function addNudge(text: string, delta: number?, special: string?)
+		local nudge = button(controls, text, if special then 72 else 44)
+		table.insert(gui.nudges, nudge)
+		nudge.MouseButton1Click:Connect(function()
+			if special == "zero" then
+				sendHour(selectedHour, 0)
+			elseif special == "min" then
+				sendHour(selectedHour, Config.Plant.MinimumLoadMW)
+			elseif special == "full" then
+				sendHour(selectedHour, Config.Plant.NameplateMW)
+			elseif delta then
+				local base = tonumber(gui.offerBox.Text) or schedule[selectedHour] or 0
+				sendHour(selectedHour, base + delta)
+			end
+		end)
+	end
+	addNudge("−" .. tostring(Config.Ui.OfferStepMW), -Config.Ui.OfferStepMW, nil)
+	addNudge("−" .. tostring(Config.Ui.OfferNudgeMW), -Config.Ui.OfferNudgeMW, nil)
+
+	local offerBox = Instance.new("TextBox")
+	offerBox.Size = UDim2.fromOffset(72, 28)
+	offerBox.BackgroundColor3 = COLOR.bg
+	offerBox.Font = Enum.Font.GothamBold
+	offerBox.TextSize = 16
+	offerBox.TextColor3 = COLOR.text
+	offerBox.Text = "0"
+	offerBox.ClearTextOnFocus = false
+	offerBox.Parent = controls
+	corner(offerBox, 6)
+	stroke(offerBox, COLOR.line)
+	gui.offerBox = offerBox
+	offerBox.FocusLost:Connect(function()
+		local typed = tonumber(offerBox.Text)
+		if typed then
+			sendHour(selectedHour, typed)
+		elseif lastSnapshot then
+			refreshEditor(lastSnapshot)
+		end
+	end)
+
+	addNudge("+" .. tostring(Config.Ui.OfferNudgeMW), Config.Ui.OfferNudgeMW, nil)
+	addNudge("+" .. tostring(Config.Ui.OfferStepMW), Config.Ui.OfferStepMW, nil)
+	addNudge("Offline", nil, "zero")
+	addNudge("Min", nil, "min")
+	addNudge("Full", nil, "full")
+
+	gui.editorHint = label(editor, "", 13, COLOR.muted, Enum.Font.Gotham)
+	gui.editorHint.Position = UDim2.fromOffset(0, 56)
+	gui.editorHint.Size = UDim2.new(1, 0, 0, 20)
+	gui.editorHint.TextTruncate = Enum.TextTruncate.AtEnd
+
+	local debugRow = Instance.new("Frame")
+	debugRow.BackgroundTransparency = 1
+	debugRow.Size = UDim2.new(1, 0, 0, 30)
+	debugRow.Visible = false
+	debugRow.LayoutOrder = 6
+	debugRow.Parent = offers
+	gui.debugRow = debugRow
+	local debugLayout = Instance.new("UIListLayout")
+	debugLayout.FillDirection = Enum.FillDirection.Horizontal
+	debugLayout.Padding = UDim.new(0, 8)
+	debugLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	debugLayout.Parent = debugRow
+	local debugLabel = label(debugRow, "STUDIO", 12, COLOR.amber, Enum.Font.GothamBold)
+	debugLabel.Size = UDim2.fromOffset(64, 28)
+	local function addForce(text: string, id: string)
+		local force = button(debugRow, text, 120)
+		force.MouseButton1Click:Connect(function()
+			if debugEvent == nil then
+				return
+			end
+			debugEvent:FireServer({ scenarioId = id })
+		end)
+	end
+	addForce("Force filter", "CloggedFuelGasFilter")
+	addForce("Force heat", "HeatWave")
+	addForce("Force trip", "UnitTrip")
+
+	local waiting = label(root, "Bringing the unit online…", 18, COLOR.text, Enum.Font.GothamMedium)
+	waiting.AnchorPoint = Vector2.new(0.5, 0.5)
+	waiting.Position = UDim2.fromScale(0.5, 0.55)
+	waiting.Size = UDim2.fromOffset(360, 40)
+	waiting.TextXAlignment = Enum.TextXAlignment.Center
+	waiting.ZIndex = 5
+	gui.waiting = waiting
+
+	local dimmer = Instance.new("TextButton")
+	dimmer.Size = UDim2.fromScale(1, 1)
+	dimmer.BackgroundColor3 = Color3.new(0, 0, 0)
+	dimmer.BackgroundTransparency = 0.45
+	dimmer.Text = ""
+	dimmer.AutoButtonColor = false
+	dimmer.Visible = false
+	dimmer.ZIndex = 8
+	dimmer.Parent = root
+	gui.dimmer = dimmer
+
+	local summary = Instance.new("Frame")
+	summary.AnchorPoint = Vector2.new(0.5, 0.5)
+	summary.Position = UDim2.fromScale(0.5, 0.5)
+	summary.Size = UDim2.fromOffset(460, 280)
+	summary.BackgroundColor3 = COLOR.panel
+	summary.Visible = false
+	summary.ZIndex = 9
+	summary.Parent = root
+	corner(summary, 12)
+	stroke(summary, COLOR.amber)
+	gui.summary = summary
+	local summaryTitle = label(summary, "MARKET DAY COMPLETE", 14, COLOR.amber, Enum.Font.GothamBold)
+	summaryTitle.Position = UDim2.fromOffset(20, 16)
+	summaryTitle.Size = UDim2.new(1, -40, 0, 20)
+	summaryTitle.ZIndex = 9
+	gui.summaryProfit = label(summary, "$0", 42, COLOR.green, Enum.Font.GothamBold)
+	gui.summaryProfit.Position = UDim2.fromOffset(20, 44)
+	gui.summaryProfit.Size = UDim2.new(1, -40, 0, 52)
+	gui.summaryProfit.ZIndex = 9
+	gui.summaryDetail = label(summary, "", 16, COLOR.text, Enum.Font.Gotham)
+	gui.summaryDetail.Position = UDim2.fromOffset(20, 104)
+	gui.summaryDetail.Size = UDim2.new(1, -40, 0, 24)
+	gui.summaryDetail.ZIndex = 9
+	gui.summaryNote = label(summary, "", 15, COLOR.muted, Enum.Font.Gotham)
+	gui.summaryNote.Position = UDim2.fromOffset(20, 140)
+	gui.summaryNote.Size = UDim2.new(1, -40, 0, 72)
+	gui.summaryNote.TextWrapped = true
+	gui.summaryNote.TextYAlignment = Enum.TextYAlignment.Top
+	gui.summaryNote.ZIndex = 9
+	gui.summaryTimer = label(summary, "", 16, COLOR.amber, Enum.Font.GothamBold)
+	gui.summaryTimer.Position = UDim2.fromOffset(20, 224)
+	gui.summaryTimer.Size = UDim2.new(1, -40, 0, 28)
+	gui.summaryTimer.ZIndex = 9
+
+	local tutorial = Instance.new("Frame")
+	tutorial.AnchorPoint = Vector2.new(0.5, 0)
+	tutorial.Position = UDim2.new(0.5, 0, 0, 150)
+	tutorial.Size = UDim2.fromOffset(480, 230)
+	tutorial.BackgroundColor3 = Color3.fromRGB(28, 34, 46)
+	tutorial.Visible = false
+	tutorial.ZIndex = 12
+	tutorial.Parent = root
+	corner(tutorial, 12)
+	stroke(tutorial, COLOR.amber)
+	gui.tutorial = tutorial
+	gui.pageIndex = 1
+	gui.tutorialTitle = label(tutorial, "", 20, COLOR.amber, Enum.Font.GothamBold)
+	gui.tutorialTitle.Position = UDim2.fromOffset(16, 12)
+	gui.tutorialTitle.Size = UDim2.new(1, -120, 0, 28)
+	gui.tutorialTitle.ZIndex = 12
+	gui.tutorialCount = label(tutorial, "", 13, COLOR.muted, Enum.Font.Gotham)
+	gui.tutorialCount.Position = UDim2.new(1, -90, 0, 16)
+	gui.tutorialCount.Size = UDim2.fromOffset(74, 20)
+	gui.tutorialCount.TextXAlignment = Enum.TextXAlignment.Right
+	gui.tutorialCount.ZIndex = 12
+	gui.tutorialBody = label(tutorial, "", 15, COLOR.text, Enum.Font.Gotham)
+	gui.tutorialBody.Position = UDim2.fromOffset(16, 48)
+	gui.tutorialBody.Size = UDim2.new(1, -32, 0, 120)
+	gui.tutorialBody.TextWrapped = true
+	gui.tutorialBody.TextYAlignment = Enum.TextYAlignment.Top
+	gui.tutorialBody.ZIndex = 12
+
+	local back = button(tutorial, "Back", 80)
+	back.Position = UDim2.fromOffset(16, 184)
+	back.ZIndex = 12
+	back.MouseButton1Click:Connect(function()
+		if gui.pageIndex > 1 then
+			gui.pageIndex = gui.pageIndex - 1
+			showTutorialPage()
+		end
+	end)
+	local skip = button(tutorial, "Skip", 80)
+	skip.Position = UDim2.fromOffset(104, 184)
+	skip.ZIndex = 12
+	skip.MouseButton1Click:Connect(closeTutorial)
+	gui.tutorialNext = button(tutorial, "Next", 90)
+	gui.tutorialNext.Position = UDim2.fromOffset(370, 184)
+	gui.tutorialNext.BackgroundColor3 = COLOR.amber
+	gui.tutorialNext.TextColor3 = COLOR.ink
+	gui.tutorialNext.ZIndex = 12
+	gui.tutorialNext.MouseButton1Click:Connect(function()
+		local pages = Config.Tutorial
+		if gui.pageIndex >= #pages then
+			closeTutorial()
+		else
+			gui.pageIndex = gui.pageIndex + 1
+			showTutorialPage()
+		end
+	end)
+
+	placeChrome()
+end
+
+function Hmi.start()
+	pcall(function()
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
+	end)
+
+	local player = Players.LocalPlayer
+	local playerGui = player:WaitForChild("PlayerGui")
+	build(playerGui :: PlayerGui)
+
+	local folder = ReplicatedStorage:WaitForChild(Net.Folder, 20)
+	if folder == nil or not folder:IsA("Folder") then
+		gui.waiting.Text = "The plant systems did not start. Leave and rejoin."
+		return
+	end
+	local state = folder:WaitForChild(Net.State, 10)
+	local setRemote = folder:WaitForChild(Net.SetSchedule, 10)
+	local responseRemote = folder:WaitForChild(Net.ScenarioResponse, 10)
+	local dismissRemote = folder:WaitForChild(Net.DismissTutorial, 10)
+	local debugRemote = folder:WaitForChild(Net.DebugForce, 10)
+	if
+		state == nil
+		or setRemote == nil
+		or responseRemote == nil
+		or dismissRemote == nil
+		or debugRemote == nil
+		or not state:IsA("RemoteEvent")
+		or not setRemote:IsA("RemoteEvent")
+		or not responseRemote:IsA("RemoteEvent")
+		or not dismissRemote:IsA("RemoteEvent")
+		or not debugRemote:IsA("RemoteEvent")
+	then
+		gui.waiting.Text = "The plant systems did not start. Leave and rejoin."
+		return
+	end
+	setEvent = setRemote
+	responseEvent = responseRemote
+	dismissEvent = dismissRemote
+	debugEvent = debugRemote
+
+	state.OnClientEvent:Connect(function(payload)
+		local ok, err = pcall(apply, payload)
+		if not ok and not updateWarned then
+			updateWarned = true
+			warn("[Spark Spread] HMI update failed: " .. tostring(err))
+		end
+	end)
+end
+
+return Hmi

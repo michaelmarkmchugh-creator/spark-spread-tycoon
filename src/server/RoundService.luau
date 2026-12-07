@@ -1,0 +1,1123 @@
+--!strict
+-- Server-authoritative market day.
+-- Day-ahead: players edit 24 hourly MW offers.
+-- Real-time: each hour clears a shared price and dispatches each plant.
+-- Summary: personal best and the leaderboard update, then the next day starts.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local function loadModule(parent: Instance, name: string): any
+	local child = parent:WaitForChild(name)
+	if not child:IsA("ModuleScript") then
+		error("[Spark Spread] Missing module " .. name)
+	end
+	return require(child)
+end
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = loadModule(Shared, "Config")
+local DebugCommands = loadModule(Shared, "DebugCommands")
+local Format = loadModule(Shared, "Format")
+local MarketModel = loadModule(Shared, "MarketModel")
+local Modifiers = loadModule(Shared, "Modifiers")
+local Net = loadModule(Shared, "Net")
+local PlantModel = loadModule(Shared, "PlantModel")
+local Rng = loadModule(Shared, "Rng")
+local Scenarios = loadModule(Shared, "Scenarios")
+
+local Leaderboard = loadModule(script.Parent, "Leaderboard")
+local Persistence = loadModule(script.Parent, "Persistence")
+local Supporter = loadModule(script.Parent, "Supporter")
+local World = loadModule(script.Parent, "World")
+
+local RoundService = {}
+
+local HOURS = Config.Round.MarketHours
+local LOOP_TOKEN = "SparkRoundToken"
+
+type Run = {
+	schedule: { number },
+	previousMW: number,
+	outputMW: number,
+	gtMW: number,
+	stMW: number,
+	heatRate: number,
+	tripped: boolean,
+	startupHoursRemaining: number,
+	profit: number,
+	revenueTotal: number,
+	fuelTotal: number,
+	lastRevenue: number,
+	lastFuel: number,
+	lastProfit: number,
+	scenarios: { any },
+	queued: { any },
+	marketAck: { [string]: boolean },
+	notice: string,
+	noticeUntil: number,
+	bestProfit: number?,
+	tutorialSeen: boolean,
+	roundsCompleted: number,
+	profileReady: boolean,
+	fullDay: boolean,
+	summaryNote: string,
+	displayName: string,
+}
+
+type Env = {
+	ambientF: number,
+	derate: number,
+	trip: boolean,
+}
+
+local phase = "Boot"
+local hourIndex = 0
+local roundId = 0
+local seed = 1
+local forecast: { number } = {}
+local actual: { number } = {}
+local marketActives: { any } = {}
+local queuedMarket: { any } = {}
+local marketRng = Rng.new(1)
+local phaseDeadline = 0
+local phaseStart = 0
+local phaseLength = 0
+local timeScale = 1
+local skipFlag = false
+local currentPrice = 0
+local currentSpiked = false
+local runs: { [Player]: Run } = {}
+local remoteBudget: { [Player]: { t: number, n: number } } = {}
+
+local stateEvent: RemoteEvent
+local setScheduleEvent: RemoteEvent
+local responseEvent: RemoteEvent
+local dismissEvent: RemoteEvent
+local debugEvent: RemoteEvent
+
+local function debugAllowed(): boolean
+	return Config.Debug.AllowOutsideStudio == true or RunService:IsStudio()
+end
+
+local function finite(value: number): number
+	if typeof(value) ~= "number" or value ~= value or value == math.huge or value == -math.huge then
+		return 0
+	end
+	return value
+end
+
+local function copySchedule(): { number }
+	local schedule = table.create(HOURS, 0)
+	for hour = 1, HOURS do
+		local offer = Config.Plant.DefaultOfferMW[hour]
+		schedule[hour] = if typeof(offer) == "number" then offer else 0
+	end
+	return schedule
+end
+
+local function blankRun(player: Player, fullDay: boolean): Run
+	return {
+		schedule = copySchedule(),
+		previousMW = 0,
+		outputMW = 0,
+		gtMW = 0,
+		stMW = 0,
+		heatRate = 0,
+		tripped = false,
+		startupHoursRemaining = 0,
+		profit = 0,
+		revenueTotal = 0,
+		fuelTotal = 0,
+		lastRevenue = 0,
+		lastFuel = 0,
+		lastProfit = 0,
+		scenarios = {},
+		queued = {},
+		marketAck = {},
+		notice = "",
+		noticeUntil = 0,
+		bestProfit = nil,
+		tutorialSeen = false,
+		roundsCompleted = 0,
+		profileReady = false,
+		fullDay = fullDay,
+		summaryNote = "",
+		displayName = player.DisplayName,
+	}
+end
+
+local function mixSeed(userId: number, roundsCompleted: number): number
+	local mixed = math.abs(math.floor(seed * 131 + userId + roundsCompleted * 17)) % 2147483646
+	if mixed < 1 then
+		mixed = 1
+	end
+	return mixed
+end
+
+local function unitEventCount(roundsCompleted: number, rng: any): number
+	if roundsCompleted <= 0 then
+		return Config.Scenarios.FirstRoundUnitEvents
+	end
+	local minCount = Config.Scenarios.MinUnitEvents
+	local maxCount = math.max(minCount, Config.Scenarios.MaxUnitEvents)
+	local span = maxCount - minCount + 1
+	return minCount + math.floor(rng() * span)
+end
+
+local function planUnit(player: Player, run: Run)
+	local rng = Rng.new(mixSeed(player.UserId, run.roundsCompleted))
+	local count = unitEventCount(run.roundsCompleted, rng)
+	local minHour = if phase == "RealTime" then hourIndex + 1 else 1
+	run.queued = Scenarios.plan(rng, "Unit", count, minHour)
+end
+
+local function setNotice(run: Run, text: string)
+	run.notice = text
+	run.noticeUntil = os.clock() + 6
+end
+
+local function activate(list: { any }, id: string, hour: number)
+	for _, active in list do
+		if active.id == id and not active.resolved then
+			return
+		end
+	end
+	local def = Scenarios.get(id)
+	if def == nil then
+		return
+	end
+	local endsHour: number? = nil
+	if not def.untilResolved and def.durationHours > 0 then
+		endsHour = hour + def.durationHours - 1
+	end
+	table.insert(list, {
+		id = id,
+		startedHour = hour,
+		endsHour = endsHour,
+		resolved = false,
+		acknowledged = false,
+		recovering = false,
+	})
+	if def.scope == "Market" then
+		for _, run in runs do
+			run.marketAck[id] = nil
+		end
+	end
+	print(string.format("[Spark Spread] Event live: %s", def.name))
+end
+
+local function activateDue(list: { any }, queue: { any }, hour: number)
+	local remain = {}
+	for _, queued in queue do
+		if queued.hour == hour then
+			activate(list, queued.id, hour)
+		elseif queued.hour > hour then
+			table.insert(remain, queued)
+		end
+	end
+	table.clear(queue)
+	for _, queued in remain do
+		table.insert(queue, queued)
+	end
+end
+
+local function expire(list: { any }, hour: number)
+	for _, active in list do
+		if active.endsHour ~= nil and hour > active.endsHour then
+			active.resolved = true
+		end
+	end
+end
+
+local function environmentFor(run: Run): Env
+	local marketFx = Scenarios.combine(marketActives)
+	local unitFx = Scenarios.combine(run.scenarios)
+	local ambient = Config.Plant.DefaultAmbientF
+	if marketFx.ambientF then
+		ambient = math.max(ambient, marketFx.ambientF)
+	end
+	if unitFx.ambientF then
+		ambient = math.max(ambient, unitFx.ambientF)
+	end
+	return {
+		ambientF = ambient,
+		derate = unitFx.derate + marketFx.derate,
+		trip = unitFx.trip or marketFx.trip,
+	}
+end
+
+local function scenarioTrips(def: any): boolean
+	for _, effect in def.effects do
+		if effect.kind == "Trip" and effect.amount > 0 then
+			return true
+		end
+	end
+	return false
+end
+
+local function findActive(list: { any }, id: string): any
+	for _, active in list do
+		if active.id == id and not active.resolved then
+			return active
+		end
+	end
+	return nil
+end
+
+local function modifiersFor(): any
+	-- No gameplay entitlements. Supporter is cosmetic and is not read here.
+	-- BatteryBackup / PremiumFuelBlend can be added to this list later.
+	-- Never add a paid restart or a paid repair.
+	return Modifiers.fromEntitlements({})
+end
+
+local function stepPlayer(run: Run, hour: number, price: number)
+	activateDue(run.scenarios, run.queued, hour)
+	expire(run.scenarios, hour)
+	if run.startupHoursRemaining <= 0 then
+		for _, active in run.scenarios do
+			if active.recovering then
+				active.recovering = false
+				active.resolved = true
+			end
+		end
+	end
+	local env = environmentFor(run)
+	local scheduled = run.schedule[hour]
+	if typeof(scheduled) ~= "number" then
+		scheduled = 0
+		run.schedule[hour] = 0
+	end
+	local result = PlantModel.simulateHour({
+		previousMW = run.previousMW,
+		scheduledMW = scheduled,
+		tripped = env.trip,
+		startupHoursRemaining = run.startupHoursRemaining,
+		ambientF = env.ambientF,
+		capacityDerateFraction = env.derate,
+		pricePerMwh = price,
+		holdSetpoint = hour == 1 and not env.trip and run.startupHoursRemaining <= 0,
+		modifiers = modifiersFor(),
+	})
+	run.previousMW = result.outputMW
+	run.outputMW = result.outputMW
+	run.gtMW = result.gtMW
+	run.stMW = result.stMW
+	run.heatRate = result.heatRateBtuPerKwh
+	run.tripped = result.tripped
+	run.startupHoursRemaining = result.startupHoursRemaining
+	run.profit = finite(run.profit + result.profit)
+	run.revenueTotal = finite(run.revenueTotal + result.revenue)
+	run.fuelTotal = finite(run.fuelTotal + result.fuelCost)
+	run.lastRevenue = result.revenue
+	run.lastFuel = result.fuelCost
+	run.lastProfit = result.profit
+end
+
+local function statusFor(run: Run, env: Env): string
+	if run.startupHoursRemaining > 0 then
+		return string.format("Restarting — %d market hour(s) at 0 MW. Restart is free.", run.startupHoursRemaining)
+	end
+	if env.trip or run.tripped then
+		return "Tripped — output is 0. Press Restart on the alarm. It does not cost anything."
+	end
+	for _, active in run.scenarios do
+		if active.recovering then
+			return "Startup finished. The unit ramps toward your offer on the next hour."
+		end
+	end
+	if env.derate > 0.01 then
+		return "Derated. Use the alarm banner to clear it. There is no repair fee."
+	end
+	if env.ambientF >= Config.Plant.HeatVisualAboveF then
+		return string.format(
+			"Heat wave — %d°F inlet air. Capacity is down and the clearing price is up.",
+			math.floor(env.ambientF + 0.5)
+		)
+	end
+	if not run.fullDay and (phase == "RealTime" or phase == "Summary") then
+		return "You joined mid-day. This round will not post. Stay for the next day-ahead."
+	end
+	if phase == "DayAhead" or phase == "Boot" then
+		return "Day-ahead window. The suggested offers already clear fuel cost."
+	end
+	if phase == "Summary" then
+		if run.summaryNote ~= "" then
+			return run.summaryNote
+		end
+		return "Market day complete."
+	end
+	if run.outputMW <= 0 then
+		return "Unit is offline. Offer MW on a future hour to bring it back. Offline burns no fuel."
+	end
+	return string.format(
+		"Online at %d MW. This hour pays the real-time price minus fuel.",
+		math.floor(run.outputMW + 0.5)
+	)
+end
+
+local function collectAlarms(run: Run, env: Env)
+	local list = {}
+	local function push(active: any)
+		if active.resolved then
+			return
+		end
+		local def = Scenarios.get(active.id)
+		if def == nil then
+			return
+		end
+		local text = def.alarmText
+		local responses = {}
+		local urgent = true
+		if active.recovering and run.startupHoursRemaining <= 0 then
+			text = "RESTARTING: Startup fuel is done. The unit ramps toward your offer next hour."
+		elseif active.recovering then
+			text = string.format(
+				"RESTARTING: %s. Offline for %d more market hour(s). This does not cost Robux.",
+				def.name,
+				run.startupHoursRemaining
+			)
+		elseif def.scope == "Market" and run.marketAck[active.id] == true then
+			local kept = {}
+			for _, response in def.responses do
+				if response.trimBids then
+					table.insert(kept, { id = response.id, label = response.label })
+				end
+			end
+			if #kept == 0 then
+				return
+			end
+			local hoursLeft = def.durationHours
+			if active.endsHour ~= nil then
+				local reference = math.max(hourIndex, active.startedHour)
+				hoursLeft = math.max(0, active.endsHour - reference + 1)
+			end
+			text = string.format(
+				"Heat wave still in effect: about %d°F, prices elevated, %d hour(s) left.",
+				math.floor(env.ambientF + 0.5),
+				hoursLeft
+			)
+			responses = kept
+			urgent = false
+		else
+			for _, response in def.responses do
+				if response.startsStartup and run.startupHoursRemaining > 0 then
+					continue
+				end
+				table.insert(responses, { id = response.id, label = response.label })
+			end
+		end
+		table.insert(list, {
+			id = active.id,
+			text = text,
+			responses = responses,
+			urgent = urgent,
+		})
+	end
+	for _, active in marketActives do
+		push(active)
+	end
+	for _, active in run.scenarios do
+		push(active)
+	end
+	return list
+end
+
+local function roundSecondsLeft(): number
+	local function scaled(seconds: number): number
+		return seconds / math.max(timeScale, 1)
+	end
+	local left = math.max(0, phaseDeadline - os.clock())
+	if phase == "DayAhead" or phase == "Boot" then
+		left = left + scaled(Config.Round.HourSeconds) * HOURS + scaled(Config.Round.SummarySeconds)
+	elseif phase == "RealTime" then
+		local after = math.max(0, HOURS - hourIndex)
+		left = left + scaled(Config.Round.HourSeconds) * after + scaled(Config.Round.SummarySeconds)
+	end
+	return left
+end
+
+local function buildSnapshot(player: Player, run: Run)
+	local env = environmentFor(run)
+	local alarms = collectAlarms(run, env)
+	local urgent = false
+	for _, alarm in alarms do
+		if alarm.urgent then
+			urgent = true
+			break
+		end
+	end
+	local priceIsActual = phase ~= "DayAhead" and phase ~= "Boot" and hourIndex >= 1
+	local displayHour = math.clamp(if hourIndex < 1 then 1 else hourIndex, 1, HOURS)
+	local price = if priceIsActual then currentPrice else (forecast[displayHour] or 0)
+	local notice = if os.clock() < run.noticeUntil then run.notice else ""
+	local best = if run.bestProfit ~= nil then run.bestProfit else -1
+	local actualCopy = table.create(HOURS, -1)
+	local forecastCopy = table.create(HOURS, 0)
+	local scheduleCopy = table.create(HOURS, 0)
+	for hour = 1, HOURS do
+		actualCopy[hour] = if typeof(actual[hour]) == "number" then actual[hour] else -1
+		forecastCopy[hour] = forecast[hour] or 0
+		scheduleCopy[hour] = run.schedule[hour] or 0
+	end
+	return {
+		phase = phase,
+		hourIndex = hourIndex,
+		marketHours = HOURS,
+		phaseSecondsLeft = math.max(0, phaseDeadline - os.clock()),
+		roundSecondsLeft = roundSecondsLeft(),
+		timeScale = timeScale,
+		forecast = forecastCopy,
+		actual = actualCopy,
+		schedule = scheduleCopy,
+		outputMW = finite(run.outputMW),
+		gtMW = finite(run.gtMW),
+		stMW = finite(run.stMW),
+		price = finite(price),
+		priceIsActual = priceIsActual,
+		priceSpiked = currentSpiked,
+		lastRevenue = finite(run.lastRevenue),
+		lastFuel = finite(run.lastFuel),
+		lastProfit = finite(run.lastProfit),
+		revenueTotal = finite(run.revenueTotal),
+		fuelTotal = finite(run.fuelTotal),
+		profit = finite(run.profit),
+		heatRate = finite(run.heatRate),
+		ambientF = env.ambientF,
+		startupHoursRemaining = run.startupHoursRemaining,
+		tripped = run.tripped,
+		alarms = alarms,
+		mascot = if urgent then "alert" else "calm",
+		mascotText = if urgent then Config.Ui.MascotAlert else Config.Ui.MascotCalm,
+		notice = notice,
+		statusLine = statusFor(run, env),
+		bestProfit = best,
+		tutorial = run.profileReady and not run.tutorialSeen,
+		supporter = player:GetAttribute("Supporter") == true,
+		debug = debugAllowed(),
+		leaderboardNote = if phase == "Summary" then run.summaryNote else "",
+		fullDay = run.fullDay,
+		hasClearedHour = hourIndex >= 1 and phase ~= "DayAhead" and phase ~= "Boot",
+	}
+end
+
+local function sceneFor(): (string, boolean, string)
+	local marketFx = Scenarios.combine(marketActives)
+	local heat = marketFx.ambientF ~= nil and marketFx.ambientF >= Config.Plant.HeatVisualAboveF
+	local ticker = "STARTING"
+	if phase == "DayAhead" then
+		ticker = "DAY-AHEAD"
+	elseif phase == "Summary" then
+		ticker = "DAY COMPLETE"
+	elseif phase == "RealTime" then
+		ticker = string.format("HE %02d  %s", hourIndex, Format.price(currentPrice))
+		if currentSpiked then
+			ticker = ticker .. "  SPIKE"
+		end
+	end
+	if phase == "DayAhead" or phase == "Boot" or phase == "Summary" then
+		return "idle", heat, ticker
+	end
+	local trip = false
+	local derate = false
+	local online = false
+	for _, player in Players:GetPlayers() do
+		local run = runs[player]
+		if run then
+			local env = environmentFor(run)
+			if run.tripped or run.startupHoursRemaining > 0 then
+				trip = true
+			elseif env.derate > 0.01 then
+				derate = true
+			elseif run.outputMW > 0 then
+				online = true
+			end
+		end
+	end
+	if trip then
+		return "trip", heat, ticker
+	end
+	if derate then
+		return "derate", heat, ticker
+	end
+	if online then
+		return "online", heat, ticker
+	end
+	return "offline", heat, ticker
+end
+
+local broadcastWarned = false
+
+local function broadcast()
+	local unit, heat, ticker = sceneFor()
+	World.setScene(unit, heat, ticker)
+	if #forecast < HOURS then
+		return
+	end
+	for _, player in Players:GetPlayers() do
+		local run = runs[player]
+		if run and player.Parent == Players then
+			local ok, err = pcall(function()
+				stateEvent:FireClient(player, buildSnapshot(player, run))
+			end)
+			if not ok and not broadcastWarned then
+				broadcastWarned = true
+				warn("[Spark Spread] Could not push HMI state: " .. tostring(err))
+			end
+		end
+	end
+end
+
+local function allowRemote(player: Player): boolean
+	local now = os.clock()
+	local bucket = remoteBudget[player]
+	if bucket == nil or now - bucket.t > 1 then
+		remoteBudget[player] = { t = now, n = 1 }
+		return true
+	end
+	bucket.n = bucket.n + 1
+	return bucket.n <= 40
+end
+
+local function editable(hour: number): boolean
+	if phase == "Summary" or phase == "Boot" then
+		return false
+	end
+	if phase == "RealTime" and hour <= hourIndex then
+		return false
+	end
+	return hour >= 1 and hour <= HOURS
+end
+
+local function onSetSchedule(player: Player, payload: any)
+	if not allowRemote(player) then
+		return
+	end
+	local run = runs[player]
+	if run == nil or typeof(payload) ~= "table" then
+		return
+	end
+	if phase == "Summary" or phase == "Boot" then
+		setNotice(run, "The market day is not taking offers right now.")
+		broadcast()
+		return
+	end
+	if payload.kind == "preset" then
+		if typeof(payload.preset) ~= "string" then
+			return
+		end
+		local schedule = PlantModel.presetSchedule(payload.preset)
+		if schedule == nil then
+			return
+		end
+		for hour = 1, HOURS do
+			if editable(hour) then
+				run.schedule[hour] = schedule[hour]
+			end
+		end
+		setNotice(run, "Offers updated. Locked hours stay as they cleared.")
+		broadcast()
+		return
+	end
+	if payload.kind ~= "hour" then
+		return
+	end
+	if typeof(payload.hour) ~= "number" or typeof(payload.mw) ~= "number" then
+		return
+	end
+	local hour = math.floor(payload.hour)
+	if hour < 1 or hour > HOURS then
+		return
+	end
+	if not editable(hour) then
+		setNotice(run, "That hour already cleared.")
+		broadcast()
+		return
+	end
+	local mw, note = PlantModel.sanitizeOffer(payload.mw)
+	run.schedule[hour] = mw
+	if note ~= "" then
+		setNotice(run, note)
+	end
+	broadcast()
+end
+
+local function onResponse(player: Player, payload: any)
+	if not allowRemote(player) then
+		return
+	end
+	local run = runs[player]
+	if run == nil or typeof(payload) ~= "table" then
+		return
+	end
+	if typeof(payload.scenarioId) ~= "string" or typeof(payload.responseId) ~= "string" then
+		return
+	end
+	local def = Scenarios.get(payload.scenarioId)
+	if def == nil then
+		return
+	end
+	local response = Scenarios.response(def, payload.responseId)
+	if response == nil then
+		return
+	end
+	local list = if def.scope == "Market" then marketActives else run.scenarios
+	local active = findActive(list, def.id)
+	if active == nil then
+		setNotice(run, "That alarm has already cleared.")
+		broadcast()
+		return
+	end
+	if response.acknowledgeOnly then
+		if def.scope == "Market" then
+			run.marketAck[def.id] = true
+		else
+			active.acknowledged = true
+		end
+		setNotice(run, "Acknowledged. The weather still runs its course.")
+	end
+	if response.trimBids then
+		local env = environmentFor(run)
+		local available = PlantModel.availableMW(env.ambientF, env.derate, modifiersFor())
+		local changed = 0
+		for hour = 1, HOURS do
+			if editable(hour) then
+				local trimmed = PlantModel.trimOffer(run.schedule[hour], available)
+				if trimmed ~= run.schedule[hour] then
+					run.schedule[hour] = trimmed
+					changed = changed + 1
+				end
+			end
+		end
+		setNotice(run, string.format("Trimmed %d offer(s) to what the unit can make right now.", changed))
+	end
+	if response.startsStartup then
+		if not active.recovering and run.startupHoursRemaining <= 0 then
+			active.recovering = true
+			run.tripped = false
+			run.startupHoursRemaining = Config.Plant.StartupHours
+			run.outputMW = 0
+			run.gtMW = 0
+			run.stMW = 0
+			setNotice(run, "Restart started. It is free. The unit stays at 0 MW, then ramps.")
+		end
+	end
+	if response.resolves then
+		active.resolved = true
+		setNotice(run, def.name .. " cleared.")
+	end
+	broadcast()
+end
+
+local function onDismiss(player: Player)
+	local run = runs[player]
+	if run == nil then
+		return
+	end
+	run.tutorialSeen = true
+	run.profileReady = true
+	task.spawn(function()
+		if player.Parent == nil then
+			return
+		end
+		Persistence.save(player.UserId, {
+			bestProfit = run.bestProfit,
+			tutorialSeen = true,
+			roundsCompleted = run.roundsCompleted,
+			displayName = player.DisplayName,
+		})
+	end)
+	broadcast()
+end
+
+local function forceScenario(player: Player, id: string)
+	local run = runs[player]
+	if run == nil then
+		return
+	end
+	if phase ~= "DayAhead" and phase ~= "RealTime" then
+		setNotice(run, "The market day isn't running.")
+		broadcast()
+		return
+	end
+	local def = Scenarios.get(id)
+	if def == nil then
+		setNotice(run, "Unknown event.")
+		broadcast()
+		return
+	end
+	local hour = math.max(hourIndex, 1)
+	if def.scope == "Market" then
+		activate(marketActives, id, hour)
+	else
+		activate(run.scenarios, id, hour)
+		if scenarioTrips(def) then
+			run.tripped = true
+			run.startupHoursRemaining = 0
+			run.outputMW = 0
+			run.gtMW = 0
+			run.stMW = 0
+			run.previousMW = 0
+		end
+	end
+	setNotice(run, "Debug: " .. def.name .. " is on the alarm banner. It affects the next hour that clears.")
+	broadcast()
+end
+
+local function onDebug(player: Player, payload: any)
+	if not debugAllowed() or not allowRemote(player) then
+		return
+	end
+	if typeof(payload) ~= "table" or typeof(payload.scenarioId) ~= "string" then
+		return
+	end
+	local id = Scenarios.resolveId(payload.scenarioId)
+	if id then
+		forceScenario(player, id)
+	end
+end
+
+local function applyDebug(player: Player, parsed: any)
+	local run = runs[player]
+	if run == nil or parsed == nil then
+		return
+	end
+	if parsed.kind == "skip" then
+		skipFlag = true
+		setNotice(run, "Skipping ahead.")
+	elseif parsed.kind == "timescale" and typeof(parsed.timeScale) == "number" then
+		timeScale = parsed.timeScale
+		setNotice(run, string.format("Time scale %g×. /timescale 1 restores the 15-minute day.", timeScale))
+	elseif parsed.kind == "force" and typeof(parsed.scenarioId) == "string" then
+		forceScenario(player, parsed.scenarioId)
+		return
+	elseif parsed.kind == "invalid" and typeof(parsed.notice) == "string" then
+		setNotice(run, parsed.notice)
+	end
+	broadcast()
+end
+
+local function consumeForceAttribute()
+	if not debugAllowed() then
+		return
+	end
+	if phase ~= "DayAhead" and phase ~= "RealTime" then
+		return
+	end
+	local raw = ServerScriptService:GetAttribute(Config.Debug.ForceAttribute)
+	if typeof(raw) ~= "string" or raw == "" then
+		return
+	end
+	ServerScriptService:SetAttribute(Config.Debug.ForceAttribute, "")
+	local id = Scenarios.resolveId(raw)
+	if id == nil then
+		return
+	end
+	for _, player in Players:GetPlayers() do
+		forceScenario(player, id)
+	end
+end
+
+local function waitPhase(seconds: number)
+	phaseStart = os.clock()
+	phaseLength = seconds
+	while true do
+		if ServerScriptService:GetAttribute(LOOP_TOKEN) ~= script:GetAttribute(LOOP_TOKEN) then
+			return
+		end
+		consumeForceAttribute()
+		local duration = phaseLength / math.max(timeScale, 1)
+		phaseDeadline = phaseStart + duration
+		local left = phaseDeadline - os.clock()
+		if skipFlag or left <= 0 then
+			skipFlag = false
+			break
+		end
+		broadcast()
+		task.wait(math.clamp(left, 0.05, 0.25))
+	end
+	broadcast()
+end
+
+local function carry(from: Run?, into: Run)
+	if from == nil then
+		return
+	end
+	into.bestProfit = from.bestProfit
+	into.tutorialSeen = from.tutorialSeen
+	into.roundsCompleted = from.roundsCompleted
+	into.profileReady = from.profileReady
+	into.displayName = from.displayName
+end
+
+local function resetRunsForNewDay()
+	for _, player in Players:GetPlayers() do
+		local previous = runs[player]
+		local run = blankRun(player, true)
+		carry(previous, run)
+		planUnit(player, run)
+		runs[player] = run
+	end
+end
+
+local function nextSeed(): number
+	roundId = roundId + 1
+	local base = os.time()
+	local ok, stamp = pcall(function()
+		return DateTime.now().UnixTimestamp
+	end)
+	if ok and typeof(stamp) == "number" then
+		base = stamp
+	end
+	local mixed = math.abs(base + roundId * 9973) % 2147483646
+	if mixed < 1 then
+		mixed = 1
+	end
+	return mixed
+end
+
+local function finalize()
+	for _, player in Players:GetPlayers() do
+		local run = runs[player]
+		if run == nil or player.Parent ~= Players then
+			continue
+		end
+		if not run.fullDay then
+			run.summaryNote = "Joined mid-day, so this round does not post. The next day-ahead will."
+			continue
+		end
+		run.roundsCompleted = run.roundsCompleted + 1
+		local improved = false
+		if run.profit > 0 and (run.bestProfit == nil or run.profit > run.bestProfit) then
+			run.bestProfit = run.profit
+			improved = true
+			Leaderboard.record(player.UserId, player.DisplayName, run.profit)
+			run.summaryNote = "Personal best is on the board. Saving…"
+		elseif run.profit <= 0 then
+			run.summaryNote = "No positive profit to post this day."
+		elseif run.bestProfit ~= nil then
+			run.summaryNote = string.format("Day complete. Personal best stays %s.", Format.money(run.bestProfit))
+		else
+			run.summaryNote = "Market day complete."
+		end
+		-- DataStores yield. Keep that off the round thread so the summary timer still runs.
+		local profile = {
+			bestProfit = run.bestProfit,
+			tutorialSeen = run.tutorialSeen,
+			roundsCompleted = run.roundsCompleted,
+			displayName = player.DisplayName,
+		}
+		local profit = run.profit
+		task.spawn(function()
+			local savedProfile = Persistence.save(player.UserId, profile)
+			local savedScore = false
+			if improved then
+				savedScore = Persistence.submitScore(player.UserId, profit)
+			end
+			if runs[player] ~= run or not improved then
+				return
+			end
+			if savedProfile and savedScore then
+				run.summaryNote = "Personal best saved to the global leaderboard."
+			elseif savedProfile then
+				run.summaryNote = "Personal best saved. The global board will catch up when DataStores respond."
+			else
+				run.summaryNote =
+					"Your score is on the board in this server. DataStores did not save — enable Studio API access to keep it."
+			end
+		end)
+	end
+	task.spawn(function()
+		Leaderboard.refreshGlobal()
+	end)
+end
+
+local function beginHour(hour: number)
+	hourIndex = hour
+	activateDue(marketActives, queuedMarket, hour)
+	expire(marketActives, hour)
+	local marketFx = Scenarios.combine(marketActives)
+	local price, didSpike =
+		MarketModel.clearPrice(marketRng, forecast[hour] or Config.Market.PriceFloorPerMwh, marketFx.priceAdder)
+	actual[hour] = price
+	currentPrice = price
+	currentSpiked = didSpike
+	for _, player in Players:GetPlayers() do
+		local run = runs[player]
+		if run and player.Parent == Players then
+			local ok, err = pcall(stepPlayer, run, hour, price)
+			if not ok then
+				warn("[Spark Spread] Dispatch failed for " .. player.Name .. ": " .. tostring(err))
+			end
+		end
+	end
+end
+
+local function runOneRound()
+	seed = nextSeed()
+	marketRng = Rng.new(seed)
+	forecast = MarketModel.buildForecast(marketRng)
+	actual = table.create(HOURS, -1)
+	marketActives = {}
+	local marketRoll = Rng.new(seed + 17)
+	local marketCount = if marketRoll() < Config.Scenarios.MarketEventChance then 1 else 0
+	queuedMarket = Scenarios.plan(marketRoll, "Market", marketCount, 1)
+	hourIndex = 0
+	currentPrice = forecast[1] or Config.Market.PriceFloorPerMwh
+	currentSpiked = false
+	phase = "DayAhead"
+	resetRunsForNewDay()
+	print(string.format("[Spark Spread] Market day %d started", roundId))
+	waitPhase(Config.Round.DayAheadSeconds)
+	if ServerScriptService:GetAttribute(LOOP_TOKEN) ~= script:GetAttribute(LOOP_TOKEN) then
+		return
+	end
+	phase = "RealTime"
+	for hour = 1, HOURS do
+		beginHour(hour)
+		waitPhase(Config.Round.HourSeconds)
+		if ServerScriptService:GetAttribute(LOOP_TOKEN) ~= script:GetAttribute(LOOP_TOKEN) then
+			return
+		end
+	end
+	phase = "Summary"
+	finalize()
+	print(string.format("[Spark Spread] Market day %d complete", roundId))
+	waitPhase(Config.Round.SummarySeconds)
+end
+
+local function ensureRun(player: Player)
+	if runs[player] then
+		return
+	end
+	local fullDay = phase == "DayAhead" or phase == "Boot"
+	local run = blankRun(player, fullDay)
+	planUnit(player, run)
+	runs[player] = run
+end
+
+local function onPlayer(player: Player)
+	ensureRun(player)
+	player.Chatted:Connect(function(message)
+		if not debugAllowed() then
+			return
+		end
+		local parsed = DebugCommands.parse(message)
+		if parsed == nil then
+			return
+		end
+		applyDebug(player, parsed)
+	end)
+	task.spawn(function()
+		Supporter.watch(player)
+		local profile = Persistence.load(player.UserId, player.DisplayName)
+		if player.Parent == nil then
+			return
+		end
+		local run = runs[player]
+		if run == nil then
+			return
+		end
+		local shouldReplan = profile.roundsCompleted ~= run.roundsCompleted and (phase == "DayAhead" or phase == "Boot")
+		run.bestProfit = profile.bestProfit
+		run.tutorialSeen = profile.tutorialSeen
+		run.roundsCompleted = profile.roundsCompleted
+		run.profileReady = true
+		run.displayName = player.DisplayName
+		if shouldReplan then
+			planUnit(player, run)
+		end
+		if profile.bestProfit and profile.bestProfit > 0 then
+			Leaderboard.record(player.UserId, player.DisplayName, profile.bestProfit)
+		end
+		broadcast()
+	end)
+end
+
+local function onRemoving(player: Player)
+	runs[player] = nil
+	remoteBudget[player] = nil
+	Supporter.forget(player)
+end
+
+local function bind(event: RemoteEvent, handler: (...any) -> ())
+	event.OnServerEvent:Connect(function(...)
+		local ok, err = pcall(handler, ...)
+		if not ok then
+			warn("[Spark Spread] Remote failed: " .. tostring(err))
+		end
+	end)
+end
+
+local function makeEvent(parent: Instance, name: string): RemoteEvent
+	local existing = parent:FindFirstChild(name)
+	if existing and existing:IsA("RemoteEvent") then
+		return existing
+	end
+	if existing then
+		existing:Destroy()
+	end
+	local event = Instance.new("RemoteEvent")
+	event.Name = name
+	event.Parent = parent
+	return event
+end
+
+function RoundService.start()
+	local problem = Scenarios.validate()
+	if problem then
+		warn("[Spark Spread] Scenario list: " .. problem)
+	end
+	local token = string.format("%d-%d", os.time(), math.random(1, 1000000))
+	script:SetAttribute(LOOP_TOKEN, token)
+	ServerScriptService:SetAttribute(LOOP_TOKEN, token)
+
+	local existingFolder = ReplicatedStorage:FindFirstChild(Net.Folder)
+	local folder: Folder
+	if existingFolder and existingFolder:IsA("Folder") then
+		folder = existingFolder
+	else
+		if existingFolder then
+			existingFolder:Destroy()
+		end
+		folder = Instance.new("Folder")
+		folder.Name = Net.Folder
+		folder.Parent = ReplicatedStorage
+	end
+	stateEvent = makeEvent(folder, Net.State)
+	setScheduleEvent = makeEvent(folder, Net.SetSchedule)
+	responseEvent = makeEvent(folder, Net.ScenarioResponse)
+	dismissEvent = makeEvent(folder, Net.DismissTutorial)
+	debugEvent = makeEvent(folder, Net.DebugForce)
+
+	bind(setScheduleEvent, onSetSchedule)
+	bind(responseEvent, onResponse)
+	bind(dismissEvent, function(player: Player)
+		onDismiss(player)
+	end)
+	bind(debugEvent, onDebug)
+
+	World.start()
+	Leaderboard.start()
+	Players.PlayerAdded:Connect(onPlayer)
+	Players.PlayerRemoving:Connect(onRemoving)
+	for _, player in Players:GetPlayers() do
+		onPlayer(player)
+	end
+
+	task.spawn(function()
+		while ServerScriptService:GetAttribute(LOOP_TOKEN) == script:GetAttribute(LOOP_TOKEN) do
+			local ok, err = pcall(runOneRound)
+			if not ok then
+				warn("[Spark Spread] Market day interrupted: " .. tostring(err))
+				phase = "Summary"
+				task.wait(3)
+			end
+		end
+	end)
+end
+
+return RoundService
