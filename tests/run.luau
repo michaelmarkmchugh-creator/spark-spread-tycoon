@@ -15,6 +15,7 @@ local YardGrade = loadShared("YardGrade")
 local PlantModel = loadShared("PlantModel")
 local Rng = loadShared("Rng")
 local Scenarios = loadShared("Scenarios")
+local TickerBoard = loadShared("TickerBoard")
 
 type Case = { name: string, fn: () -> () }
 
@@ -979,6 +980,80 @@ test("yard equipment sits on the ground, not inside a slab centered at the origi
 	end
 	if seen < 24 then
 		error("yard parser only saw " .. tostring(seen) .. " parts")
+	end
+end)
+
+test("control-room sign is a 2x2 hour, price, load, and output board", function()
+	local hourLine, loadLine, priceLine, outputLine = TickerBoard.cells(TickerBoard.blank())
+	if hourLine ~= "H.E. - --" or loadLine ~= "Load - --%" then
+		error(hourLine .. " / " .. loadLine)
+	end
+	if priceLine ~= "R.T.P. - $--.--/MWh" or outputLine ~= "Output - --- MW" then
+		error(priceLine .. " / " .. outputLine)
+	end
+
+	local live = {
+		hourEnding = 8,
+		price = 48,
+		loadPercent = TickerBoard.loadPercent(210, 300),
+		outputMW = 210,
+		spiked = false,
+		summary = false,
+	}
+	hourLine, loadLine, priceLine, outputLine = TickerBoard.cells(live)
+	if hourLine ~= "H.E. - 08" then
+		error(hourLine)
+	end
+	if loadLine ~= "Load - 70%" then
+		error(loadLine)
+	end
+	if priceLine ~= "R.T.P. - $48.00/MWh" then
+		error(priceLine)
+	end
+	if outputLine ~= "Output - 210 MW" then
+		error(outputLine)
+	end
+	if TickerBoard.loadPercent(0, 300) ~= 0 or TickerBoard.loadPercent(-5, 300) ~= 0 then
+		error("offline load")
+	end
+	if TickerBoard.loadPercent(400, 246) ~= 100 then
+		error("load caps at the available capacity")
+	end
+	local offline = {
+		hourEnding = 24,
+		price = 180.5,
+		loadPercent = 0,
+		outputMW = 0,
+		spiked = true,
+		summary = false,
+	}
+	hourLine, loadLine, priceLine, outputLine = TickerBoard.cells(offline)
+	if hourLine ~= "H.E. - 24" or loadLine ~= "Load - 0%" then
+		error(hourLine .. " / " .. loadLine)
+	end
+	if priceLine ~= "R.T.P. - $180.50/MWh" or outputLine ~= "Output - 0 MW" then
+		error(priceLine .. " / " .. outputLine)
+	end
+	if TickerBoard.signature(live) ~= TickerBoard.signature(live) then
+		error("signature should be stable")
+	end
+	if TickerBoard.signature(live) == TickerBoard.signature(offline) then
+		error("a price or hour change must change the signature")
+	end
+	local spiked = {
+		hourEnding = live.hourEnding,
+		price = live.price,
+		loadPercent = live.loadPercent,
+		outputMW = live.outputMW,
+		spiked = true,
+		summary = false,
+	}
+	if TickerBoard.signature(live) == TickerBoard.signature(spiked) then
+		error("spike flag is part of the scene key")
+	end
+	local _, _, spikedPrice = TickerBoard.cells(spiked)
+	if spikedPrice ~= "R.T.P. - $48.00/MWh" then
+		error(spikedPrice)
 	end
 end)
 

@@ -12,7 +12,8 @@ local function loadModule(parent: Instance, name: string): any
 	return require(child)
 end
 
-local Config = loadModule(ReplicatedStorage:WaitForChild("Shared"), "Config")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local TickerBoard = loadModule(Shared, "TickerBoard")
 local Operator = loadModule(script.Parent, "Operator")
 local Yard = loadModule(script.Parent, "Yard")
 
@@ -48,8 +49,8 @@ local function dusk()
 	air.Parent = Lighting
 end
 
-local function moodFor(unit: string, heat: boolean, ticker: string): string
-	if string.find(ticker, "COMPLETE", 1, true) then
+local function moodFor(unit: string, heat: boolean, board: TickerBoard.Board): string
+	if board.summary then
 		return "summary"
 	end
 	if unit == "trip" then
@@ -61,7 +62,7 @@ local function moodFor(unit: string, heat: boolean, ticker: string): string
 	if heat then
 		return "heat"
 	end
-	if string.find(ticker, "SPIKE", 1, true) then
+	if board.spiked then
 		return "spike"
 	end
 	if unit == "offline" then
@@ -124,18 +125,19 @@ local function apply(unit: string, heat: boolean, mood: string)
 	end
 end
 
-function World.setScene(unit: string, heat: boolean, ticker: string, bypassMood: string?)
+function World.setScene(unit: string, heat: boolean, board: TickerBoard.Board, bypassMood: string?)
 	local bypass = if typeof(bypassMood) == "string" then bypassMood else ""
-	local key = unit .. "|" .. (if heat then "1" else "0") .. "|" .. ticker .. "|" .. bypass
+	local key = unit .. "|" .. (if heat then "1" else "0") .. "|" .. TickerBoard.signature(board) .. "|" .. bypass
 	if key == lastKey then
 		return
 	end
 	lastKey = key
 	local yard = handles
 	if yard then
-		yard.ticker.Text = ticker
+		local hourLine, loadLine, priceLine, outputLine = TickerBoard.cells(board)
+		yard.ticker.set(hourLine, loadLine, priceLine, outputLine)
 	end
-	local mood = moodFor(unit, heat, ticker)
+	local mood = moodFor(unit, heat, board)
 	if bypass == "bad" then
 		mood = "bypass"
 	elseif bypass == "lucky" then
@@ -151,7 +153,7 @@ function World.start()
 		operator = Operator.build(handles.model)
 	end
 	lastKey = ""
-	World.setScene("idle", false, Config.GameName)
+	World.setScene("idle", false, TickerBoard.blank())
 end
 
 return World

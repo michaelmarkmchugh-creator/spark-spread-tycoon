@@ -22,6 +22,7 @@ local Config = loadModule(Shared, "Config")
 local Decisions = loadModule(Shared, "Decisions")
 local DebugCommands = loadModule(Shared, "DebugCommands")
 local Format = loadModule(Shared, "Format")
+local TickerBoard = loadModule(Shared, "TickerBoard")
 local MarketModel = loadModule(Shared, "MarketModel")
 local Modifiers = loadModule(Shared, "Modifiers")
 local Net = loadModule(Shared, "Net")
@@ -653,22 +654,38 @@ local function buildSnapshot(player: Player, run: Run)
 	}
 end
 
-local function sceneFor(): (string, boolean, string)
-	local marketFx = Scenarios.combine(marketActives)
-	local heat = marketFx.ambientF ~= nil and marketFx.ambientF >= Config.Plant.HeatVisualAboveF
-	local ticker = "STARTING"
-	if phase == "DayAhead" then
-		ticker = "DAY-AHEAD"
-	elseif phase == "Summary" then
-		ticker = "DAY COMPLETE"
-	elseif phase == "RealTime" then
-		ticker = string.format("HE %02d  %s", hourIndex, Format.price(currentPrice))
-		if currentSpiked then
-			ticker = ticker .. "  SPIKE"
+local function liveReadout(): (number, number)
+	local output = 0
+	local capacity = Config.Plant.NameplateMW
+	local chosen = false
+	for _, player in Players:GetPlayers() do
+		local run = runs[player]
+		if run and (not chosen or run.outputMW > output) then
+			local env = environmentFor(run)
+			output = run.outputMW
+			capacity = PlantModel.availableMW(env.ambientF, env.derate, modifiersFor())
+			chosen = true
 		end
 	end
+	return output, capacity
+end
+
+local function sceneFor(): (string, boolean, TickerBoard.Board)
+	local marketFx = Scenarios.combine(marketActives)
+	local heat = marketFx.ambientF ~= nil and marketFx.ambientF >= Config.Plant.HeatVisualAboveF
+	local board = TickerBoard.blank()
+	if phase == "Summary" then
+		board.summary = true
+	elseif phase == "RealTime" then
+		local output, capacity = liveReadout()
+		board.hourEnding = hourIndex
+		board.price = currentPrice
+		board.outputMW = output
+		board.loadPercent = TickerBoard.loadPercent(output, capacity)
+		board.spiked = currentSpiked
+	end
 	if phase == "DayAhead" or phase == "Boot" or phase == "Summary" then
-		return "idle", heat, ticker
+		return "idle", heat, board
 	end
 	local trip = false
 	local derate = false
@@ -687,15 +704,15 @@ local function sceneFor(): (string, boolean, string)
 		end
 	end
 	if trip then
-		return "trip", heat, ticker
+		return "trip", heat, board
 	end
 	if derate then
-		return "derate", heat, ticker
+		return "derate", heat, board
 	end
 	if online then
-		return "online", heat, ticker
+		return "online", heat, board
 	end
-	return "offline", heat, ticker
+	return "offline", heat, board
 end
 
 local function sceneBypass(): string
@@ -717,8 +734,8 @@ end
 local broadcastWarned = false
 
 local function broadcast()
-	local unit, heat, ticker = sceneFor()
-	World.setScene(unit, heat, ticker, sceneBypass())
+	local unit, heat, board = sceneFor()
+	World.setScene(unit, heat, board, sceneBypass())
 	if #forecast < HOURS then
 		return
 	end

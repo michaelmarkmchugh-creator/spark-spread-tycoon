@@ -6,13 +6,19 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local YardGrade = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("YardGrade"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local TickerBoard = require(Shared:WaitForChild("TickerBoard"))
+local YardGrade = require(Shared:WaitForChild("YardGrade"))
 
 local Yard = {}
 
+export type TickerFace = {
+	set: (hourLine: string, loadLine: string, priceLine: string, outputLine: string) -> (),
+}
+
 export type Handles = {
 	model: Model,
-	ticker: TextLabel,
+	ticker: TickerFace,
 	plume: Folder,
 	windows: Folder,
 	screens: Folder,
@@ -123,23 +129,83 @@ local function poleLight(parent: Instance, position: Vector3, lights: { PointLig
 	table.insert(lights, light)
 end
 
-local function sign(parent: BasePart, text: string): TextLabel
+local SIGN_INK = Color3.fromRGB(14, 18, 24)
+local SIGN_AMBER = Color3.fromRGB(255, 176, 46)
+local SIGN_LINE = Color3.fromRGB(120, 84, 28)
+
+local function signCell(parent: Instance, xScale: number, yScale: number): TextLabel
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Position = UDim2.new(xScale, if xScale > 0 then 8 else 10, yScale, if yScale > 0 then 4 else 2)
+	label.Size = UDim2.new(0.5, -16, 0.5, -8)
+	label.Font = Enum.Font.GothamBold
+	label.TextSize = 22
+	label.TextColor3 = SIGN_AMBER
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.TextYAlignment = Enum.TextYAlignment.Center
+	label.TextTruncate = Enum.TextTruncate.AtEnd
+	label.Text = ""
+	label.ZIndex = 2
+	label.Parent = parent
+	return label
+end
+
+-- 2×2 board. Built once; only the four strings change after that.
+local function sign(parent: BasePart): TickerFace
 	local gui = Instance.new("SurfaceGui")
 	gui.Name = "TickerGui"
 	gui.Face = Enum.NormalId.Front
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	gui.PixelsPerStud = 40
+	gui.PixelsPerStud = 42
 	gui.LightInfluence = 0
 	gui.Parent = parent
-	local label = Instance.new("TextLabel")
-	label.BackgroundColor3 = Color3.fromRGB(14, 18, 24)
-	label.Size = UDim2.fromScale(1, 1)
-	label.Font = Enum.Font.GothamBold
-	label.TextSize = 28
-	label.TextColor3 = Color3.fromRGB(255, 176, 46)
-	label.Text = text
-	label.Parent = gui
-	return label
+
+	local plate = Instance.new("Frame")
+	plate.Name = "Plate"
+	plate.Size = UDim2.fromScale(1, 1)
+	plate.BackgroundColor3 = SIGN_INK
+	plate.BorderSizePixel = 0
+	plate.Parent = gui
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = SIGN_LINE
+	stroke.Thickness = 2
+	stroke.Parent = plate
+
+	local vertical = Instance.new("Frame")
+	vertical.Name = "ColumnRule"
+	vertical.AnchorPoint = Vector2.new(0.5, 0)
+	vertical.Position = UDim2.fromScale(0.5, 0)
+	vertical.Size = UDim2.new(0, 2, 1, 0)
+	vertical.BackgroundColor3 = SIGN_LINE
+	vertical.BorderSizePixel = 0
+	vertical.ZIndex = 3
+	vertical.Parent = plate
+
+	local horizontal = Instance.new("Frame")
+	horizontal.Name = "RowRule"
+	horizontal.AnchorPoint = Vector2.new(0, 0.5)
+	horizontal.Position = UDim2.fromScale(0, 0.5)
+	horizontal.Size = UDim2.new(1, 0, 0, 2)
+	horizontal.BackgroundColor3 = SIGN_LINE
+	horizontal.BorderSizePixel = 0
+	horizontal.ZIndex = 3
+	horizontal.Parent = plate
+
+	local hourLine = signCell(plate, 0, 0)
+	local loadLine = signCell(plate, 0.5, 0)
+	local priceLine = signCell(plate, 0, 0.5)
+	local outputLine = signCell(plate, 0.5, 0.5)
+	local face: TickerFace = {
+		set = function(hourText: string, loadText: string, priceText: string, outputText: string)
+			hourLine.Text = hourText
+			loadLine.Text = loadText
+			priceLine.Text = priceText
+			outputLine.Text = outputText
+		end,
+	}
+	local blankHour, blankLoad, blankPrice, blankOutput = TickerBoard.cells(TickerBoard.blank())
+	face.set(blankHour, blankLoad, blankPrice, blankOutput)
+	return face
 end
 
 function Yard.build(): Handles
@@ -460,16 +526,17 @@ function Yard.build(): Handles
 		false
 	)
 
+	-- Facade sign, in front of the control-room glass and under the roof.
 	local tickerPart = block(
 		model,
 		"Ticker",
-		Vector3.new(14, 3.2, 0.4),
-		CFrame.lookAt(Vector3.new(-18, 7.2, -20.6), Vector3.new(-18, 6, 8)),
+		Vector3.new(16, 4.4, 0.3),
+		CFrame.lookAt(Vector3.new(-18, 5.5, -20.5), Vector3.new(-18, 4.8, 14)),
 		Color3.fromRGB(16, 18, 24),
 		Enum.Material.Metal,
 		false
 	)
-	local ticker = sign(tickerPart, "DAY-AHEAD")
+	local ticker = sign(tickerPart)
 
 	poleLight(model, Vector3.new(-40, 1, -40), sodium)
 	poleLight(model, Vector3.new(8, 1, -40), sodium)
