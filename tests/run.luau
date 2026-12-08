@@ -1055,6 +1055,24 @@ test("control-room sign is a 2x2 hour, price, load, and output board", function(
 	if spikedPrice ~= "R.T.P. - $48.00/MWh" then
 		error(spikedPrice)
 	end
+	local _, _, bigPrice = TickerBoard.cells({
+		hourEnding = 1,
+		price = 1234.56,
+		loadPercent = 100,
+		outputMW = 999,
+		spiked = false,
+		summary = false,
+	})
+	-- The sign is sized for the comma form, which is the longer of the two.
+	if #bigPrice > #"R.T.P. - $1,234.56/MWh" then
+		error(bigPrice)
+	end
+	if TickerBoard.outputText(999) ~= "Output - 999 MW" then
+		error(TickerBoard.outputText(999))
+	end
+	if TickerBoard.loadText(100) ~= "Load - 100%" then
+		error(TickerBoard.loadText(100))
+	end
 end)
 
 local failed = 0

@@ -139,7 +139,8 @@ local function signCell(parent: Instance, xScale: number, yScale: number): TextL
 	label.Position = UDim2.new(xScale, if xScale > 0 then 8 else 10, yScale, if yScale > 0 then 4 else 2)
 	label.Size = UDim2.new(0.5, -16, 0.5, -8)
 	label.Font = Enum.Font.GothamBold
-	label.TextSize = 22
+	label.TextSize = 28
+	label.TextWrapped = false
 	label.TextColor3 = SIGN_AMBER
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	label.TextYAlignment = Enum.TextYAlignment.Center
@@ -527,11 +528,12 @@ function Yard.build(): Handles
 	)
 
 	-- Facade sign, in front of the control-room glass and under the roof.
+	-- Wide enough that TextSize 28 still fits "R.T.P. - $1,234.56/MWh" and "Output - 999 MW".
 	local tickerPart = block(
 		model,
 		"Ticker",
-		Vector3.new(16, 4.4, 0.3),
-		CFrame.lookAt(Vector3.new(-18, 5.5, -20.5), Vector3.new(-18, 4.8, 14)),
+		Vector3.new(17.6, 5.2, 0.3),
+		CFrame.lookAt(Vector3.new(-18, 5.35, -20.5), Vector3.new(-18, 4.7, 14)),
 		Color3.fromRGB(16, 18, 24),
 		Enum.Material.Metal,
 		false
