@@ -1,6 +1,12 @@
 --!strict
 -- 1x1 combined-cycle yard, built only from Roblox parts. No meshes, no asset ids.
 -- Kept under a couple hundred anchored parts so a phone can draw it at dusk.
+-- Equipment feet are at YardGrade.GRADE. The ground slab is seated so its top
+-- is that same line; a thick part left centered at the origin would bury them.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local YardGrade = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("YardGrade"))
 
 local Yard = {}
 
@@ -156,7 +162,7 @@ function Yard.build(): Handles
 	plume.Name = "Plume"
 	plume.Parent = model
 
-	-- Pad. The baseplate top is y = 0.
+	-- Pad. Its bottom is the grade. The baseplate top is seated to the same line.
 	block(
 		model,
 		"Pad",
@@ -478,13 +484,34 @@ function Yard.build(): Handles
 	interiorLight.Parent = interior
 	table.insert(sodium, interiorLight)
 
+	-- A 20-stud slab centered at Y = 0 has its top at Y = 10 and covers the unit.
+	-- Seat whatever thickness the place has so the top is exactly the grade.
+	local terrain = workspace.Terrain
+	pcall(function()
+		terrain:Clear()
+	end)
 	local base = workspace:FindFirstChild("Baseplate")
 	if base and base:IsA("BasePart") then
+		local thick = base.Size.Y
+		if thick < 1 then
+			thick = YardGrade.THICKNESS
+		end
+		local pos = base.Position
+		base.Size = Vector3.new(math.max(base.Size.X, 300), thick, math.max(base.Size.Z, 300))
+		base.CFrame = CFrame.new(pos.X, YardGrade.baseplateCenterY(thick), pos.Z)
+		base.Anchored = true
+		base.CanCollide = true
 		base.Color = Color3.fromRGB(26, 30, 36)
 	end
 	local spawn = workspace:FindFirstChild("SpawnLocation")
 	if spawn and spawn:IsA("SpawnLocation") then
-		spawn.CFrame = CFrame.lookAt(Vector3.new(4, 1, 14), Vector3.new(-6, 3, -24))
+		local height = 1
+		spawn.Size = Vector3.new(12, height, 12)
+		local stand = YardGrade.spawnCenterY(height)
+		-- Level pad. A tilted look would push a corner down into the slab.
+		spawn.CFrame = CFrame.lookAt(Vector3.new(4, stand, 14), Vector3.new(-6, stand, -24))
+		spawn.Anchored = true
+		spawn.CanCollide = true
 	end
 
 	return {

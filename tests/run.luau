@@ -1,6 +1,7 @@
 --!strict
 -- Pure-logic checks for the market day. Run with: lune run tests/run.luau
 
+local fs = require("@lune/fs")
 local loadShared = require("./loader")
 
 local Config = loadShared("Config")
@@ -10,6 +11,7 @@ local MarketModel = loadShared("MarketModel")
 local Modifiers = loadShared("Modifiers")
 local Decisions = loadShared("Decisions")
 local HudPolicy = loadShared("HudPolicy")
+local YardGrade = loadShared("YardGrade")
 local PlantModel = loadShared("PlantModel")
 local Rng = loadShared("Rng")
 local Scenarios = loadShared("Scenarios")
@@ -870,6 +872,113 @@ test("run this plan dismisses the HMI and later ticks do not reopen it", functio
 	end
 	if not HudPolicy.showAlarm(false, false) then
 		error("an unanswered alarm stays up")
+	end
+end)
+
+test("yard equipment sits on the ground, not inside a slab centered at the origin", function()
+	local grade = YardGrade.GRADE
+	local thick = YardGrade.THICKNESS
+	local center = YardGrade.baseplateCenterY(thick)
+	local top = YardGrade.groundTop(center, thick)
+	if math.abs(top - grade) > 1e-6 then
+		error("baseplate top must be the grade")
+	end
+	local originTop = YardGrade.groundTop(0, thick)
+	if originTop <= grade then
+		error("a slab centered at the origin is the bury bug")
+	end
+	local spawnBottom = YardGrade.spawnCenterY(1) - 0.5
+	if spawnBottom < grade - 1e-6 then
+		error("spawn is inside the ground")
+	end
+
+	local flat = string.gsub(fs.readFile("src/server/Yard.luau"), "%s+", " ")
+	if not string.find(flat, "YardGrade.baseplateCenterY", 1, true) then
+		error("the yard must seat the baseplate from YardGrade")
+	end
+	local seen = 0
+	local function consider(name: string, centerY: number, extentY: number)
+		seen = seen + 1
+		local bottom = centerY - extentY / 2
+		if bottom < grade - 1e-3 then
+			error(string.format("%s bottom %.2f is below grade %.2f", name, bottom, grade))
+		end
+	end
+	local centers: { [string]: number } = {}
+	for varName, y in string.gmatch(flat, "local (%w+) = CFrame%.new%([%d%.%-]+, ([%d%.%-]+),") do
+		centers[varName] = tonumber(y) :: number
+	end
+	for name, sy, y in
+		string.gmatch(
+			flat,
+			'block%s*%(%s*model,%s*"([^"]+)",%s*Vector3%.new%([%d%.%-]+,%s*([%d%.%-]+),%s*[%d%.%-]+%),%s*CFrame%.new%([%d%.%-]+,%s*([%d%.%-]+),'
+		)
+	do
+		consider(name, tonumber(y) :: number, tonumber(sy) :: number)
+	end
+	for name, sy, varName in
+		string.gmatch(
+			flat,
+			'block%s*%(%s*model,%s*"([^"]+)",%s*Vector3%.new%([%d%.%-]+,%s*([%d%.%-]+),%s*[%d%.%-]+%),%s*(%w+),%s*Color3'
+		)
+	do
+		local y = centers[varName]
+		if y == nil then
+			error("missing center for " .. name)
+		end
+		consider(name, y, tonumber(sy) :: number)
+	end
+	for name, sy, y in
+		string.gmatch(
+			flat,
+			'wedge%s*%(%s*model,%s*"([^"]+)",%s*Vector3%.new%([%d%.%-]+,%s*([%d%.%-]+),%s*[%d%.%-]+%),%s*CFrame%.new%([%d%.%-]+,%s*([%d%.%-]+),'
+		)
+	do
+		consider(name, tonumber(y) :: number, tonumber(sy) :: number)
+	end
+	for name, sy, y in
+		string.gmatch(
+			flat,
+			'neon%s*%([^,]+,%s*"([^"]+)",%s*Vector3%.new%([%d%.%-]+,%s*([%d%.%-]+),%s*[%d%.%-]+%),%s*CFrame%.new%([%d%.%-]+,%s*([%d%.%-]+),'
+		)
+	do
+		consider(name, tonumber(y) :: number, tonumber(sy) :: number)
+	end
+	-- Horizontal cylinders: world-up extent is the diameter.
+	for name, diameter, y in
+		string.gmatch(
+			flat,
+			'cylinder%s*%(%s*model,%s*"([^"]+)",%s*[%d%.%-]+,%s*([%d%.%-]+),%s*CFrame%.new%([%d%.%-]+,%s*([%d%.%-]+),'
+		)
+	do
+		consider(name, tonumber(y) :: number, tonumber(diameter) :: number)
+	end
+	-- Upright cylinders: world-up extent is the length. stackBase Y is 28.
+	for name, length, rise in
+		string.gmatch(
+			flat,
+			'cylinder%s*%(%s*model,%s*"([^"]+)",%s*([%d%.%-]+),%s*[%d%.%-]+,%s*up%(stackBase %+ Vector3%.new%(0,%s*([%d%.%-]+),'
+		)
+	do
+		consider(name, 28 + (tonumber(rise) :: number), tonumber(length) :: number)
+	end
+	for baseY in string.gmatch(flat, "poleLight%s*%(%s*model,%s*Vector3%.new%([^,]+,%s*([%d%.%-]+),") do
+		consider("YardPole", (tonumber(baseY) :: number) + 7, 14)
+	end
+	local towers = 0
+	for y in string.gmatch(flat, "CFrame%.new%(x,%s*([%d%.%-]+),%s*%-40%)") do
+		consider("SwitchTower", tonumber(y) :: number, 16)
+		towers = towers + 1
+	end
+	for y in string.gmatch(flat, "CFrame%.new%(84,%s*([%d%.%-]+),%s*%-40%)") do
+		consider("LineTower", tonumber(y) :: number, 18)
+		towers = towers + 1
+	end
+	if towers < 2 then
+		error("switchyard towers were not checked")
+	end
+	if seen < 24 then
+		error("yard parser only saw " .. tostring(seen) .. " parts")
 	end
 end)
 
