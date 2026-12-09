@@ -968,6 +968,36 @@ test("yard equipment sits on the ground, not inside a slab centered at the origi
 	end
 end)
 
+local countPlant = require("./plant-count")
+
+test("plant detail stays dense enough for a phone", function()
+	local built = countPlant()
+	if built.parts < 1500 or built.parts > 3000 then
+		error("plant part count " .. tostring(built.parts) .. " is outside 1500-3000")
+	end
+	local function need(name: string, least: number)
+		local have = built.names[name] or 0
+		if have < least then
+			error(name .. " count " .. tostring(have))
+		end
+	end
+	need("Seam", 40)
+	need("FanBlade", 12)
+	need("FilterMedia", 20)
+	need("SilencerSteam", 4)
+	need("Conductor", 8)
+	need("Grate", 20)
+	if built.texts["Spark Spread Energy Center"] ~= true then
+		error("missing the site sign")
+	end
+	if built.texts["Danger: high voltage"] ~= true then
+		error("missing the high voltage sign")
+	end
+	if built.texts["Hearing protection required"] ~= true then
+		error("missing the hearing sign")
+	end
+end)
+
 test("control-room sign is a 2x2 hour, price, load, and output board", function()
 	local hourLine, loadLine, priceLine, outputLine = TickerBoard.cells(TickerBoard.blank())
 	if hourLine ~= "H.E. - --" or loadLine ~= "Load - --%" then

@@ -3,6 +3,7 @@
 
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local function loadModule(parent: Instance, name: string): any
 	local child = parent:WaitForChild(name)
@@ -185,7 +186,7 @@ local function apply(unit: string, heat: boolean, mood: string)
 	yard.statusLight.Brightness = beaconBright
 	local venting = mood == "trip" or mood == "bypass"
 	for _, child in yard.vent:GetChildren() do
-		if child:IsA("BasePart") then
+		if child:IsA("BasePart") and child.Name == "SteamVent" then
 			child.Transparency = if venting then 0.4 else 1
 		end
 	end
@@ -196,8 +197,41 @@ local function apply(unit: string, heat: boolean, mood: string)
 		end
 	end
 	yard.stackWash.Brightness = if running then 0.4 + 1.4 * load else 0
-	local clockHour = if lastHour >= 1 then lastHour else 8
-	Lighting.ClockTime = 5 + (clockHour / 24) * 16
+	local clockHour = if lastHour >= 1 then lastHour % 24 else 18.85
+	Lighting.ClockTime = clockHour
+	local air = Lighting:FindFirstChild("DuskAir")
+	local dark = (lastHour >= 1 and lastHour <= 5) or lastHour >= 20
+	yard.groundFog.Transparency = if dark then 0.9 else 1
+	if air and air:IsA("Atmosphere") then
+		if dark then
+			air.Density = 0.48
+			air.Haze = 2.3
+			air.Color = Color3.fromRGB(24, 32, 58)
+			Lighting.FogStart = 20
+			Lighting.FogEnd = 240
+			Lighting.Brightness = 1.05
+			Lighting.Ambient = Color3.fromRGB(26, 32, 54)
+			Lighting.OutdoorAmbient = Color3.fromRGB(36, 44, 72)
+		elseif clockHour >= 9 and clockHour <= 16 then
+			air.Density = 0.2
+			air.Haze = 0.7
+			air.Color = Color3.fromRGB(176, 196, 216)
+			Lighting.FogStart = 160
+			Lighting.FogEnd = 640
+			Lighting.Brightness = 2.15
+			Lighting.Ambient = Color3.fromRGB(118, 122, 128)
+			Lighting.OutdoorAmbient = Color3.fromRGB(150, 158, 166)
+		else
+			air.Density = 0.32
+			air.Haze = 1.4
+			air.Color = Color3.fromRGB(46, 62, 102)
+			Lighting.FogStart = 70
+			Lighting.FogEnd = 380
+			Lighting.Brightness = 1.35
+			Lighting.Ambient = Color3.fromRGB(32, 40, 64)
+			Lighting.OutdoorAmbient = Color3.fromRGB(48, 58, 92)
+		end
+	end
 	yard.filterLight.Brightness = if mood == "filter" then 2.2 else 0
 	yard.filterLamp.Color = if mood == "filter" then Color3.fromRGB(255, 48, 40) else Color3.fromRGB(70, 24, 24)
 	if heat then
@@ -269,6 +303,46 @@ function World.setScene(
 	apply(unit, heat, mood)
 end
 
+local ticking = false
+
+local function live()
+	local yard = handles
+	if yard == nil then
+		return
+	end
+	local now = os.clock()
+	local spin = now * (0.35 + 2.4 * lastLoad)
+	for _, blade in yard.fans do
+		local rel = blade:GetAttribute("Rel")
+		local px = blade:GetAttribute("PivotX")
+		local py = blade:GetAttribute("PivotY")
+		local pz = blade:GetAttribute("PivotZ")
+		if typeof(rel) == "CFrame" and typeof(px) == "number" and typeof(py) == "number" and typeof(pz) == "number" then
+			blade.CFrame = CFrame.new(px, py, pz) * CFrame.Angles(0, spin, 0) * rel
+		end
+	end
+	for _, lamp in yard.blinks do
+		local phase = lamp:GetAttribute("Phase")
+		local offset = if typeof(phase) == "number" then phase else 0
+		local fast = lamp.Name == "AviationLight"
+		local rate = if fast then 2 else 1
+		local on = math.floor(now * rate + offset) % 2 == 0
+		lamp.Transparency = if on then 0 else 0.72
+	end
+	local drift = 0.74 + 0.08 * math.sin(now * 1.4)
+	for _, child in yard.vent:GetChildren() do
+		if child:IsA("BasePart") and child.Name == "SilencerSteam" then
+			child.Transparency = drift
+			local px = child:GetAttribute("PivotX")
+			local py = child:GetAttribute("BaseY")
+			local pz = child:GetAttribute("PivotZ")
+			if typeof(px) == "number" and typeof(py) == "number" and typeof(pz) == "number" then
+				child.CFrame = CFrame.new(px, py + math.sin(now * 0.8 + px) * 0.35, pz)
+			end
+		end
+	end
+end
+
 function World.start()
 	dusk()
 	handles = Yard.build()
@@ -277,6 +351,10 @@ function World.start()
 	end
 	lastKey = ""
 	World.setScene("idle", false, TickerBoard.blank())
+	if not ticking then
+		ticking = true
+		RunService.Heartbeat:Connect(live)
+	end
 end
 
 return World

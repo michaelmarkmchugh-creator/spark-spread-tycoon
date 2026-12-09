@@ -1,6 +1,6 @@
 --!strict
 -- 1x1 combined-cycle yard, built only from Roblox parts. No meshes, no asset ids.
--- Kept under a couple hundred anchored parts so a phone can draw it at dusk.
+-- Detail lives in YardDetail. Small repeats do not collide or cast shadows.
 -- Equipment feet are at YardGrade.GRADE. The ground slab is seated so its top
 -- is that same line; a thick part left centered at the origin would bury them.
 
@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local TickerBoard = require(Shared:WaitForChild("TickerBoard"))
 local YardGrade = require(Shared:WaitForChild("YardGrade"))
+local YardDetail = require(script.Parent:WaitForChild("YardDetail"))
 
 local Yard = {}
 
@@ -30,6 +31,9 @@ export type Handles = {
 	statusLight: PointLight,
 	vent: Folder,
 	haze: Folder,
+	fans: { BasePart },
+	blinks: { BasePart },
+	groundFog: BasePart,
 }
 
 local STEEL = Color3.fromRGB(118, 124, 130)
@@ -264,6 +268,8 @@ function Yard.build(): Handles
 	local fuelArea = area("FuelGas")
 	local yardArea = area("Switchyard")
 	local admin = area("Admin")
+	local scenery = area("Scenery")
+	local vehicles = area("Vehicles")
 	local vent = Instance.new("Folder")
 	vent.Name = "Vent"
 	vent.Parent = model
@@ -773,6 +779,55 @@ function Yard.build(): Handles
 	statusLight.Parent = statusLamp
 	statusPost.CastShadow = false
 
+	local fans: { BasePart } = {}
+	local blinks: { BasePart } = {}
+	YardDetail.dress({
+		block = block,
+		cylinder = cylinder,
+		wedge = wedge,
+		neon = neon,
+		up = up,
+		site = site,
+		gt = gtArea,
+		hrsg = hrsgArea,
+		st = stArea,
+		acc = accArea,
+		pipes = pipeArea,
+		tanks = tankArea,
+		fuel = fuelArea,
+		switchyard = yardArea,
+		admin = admin,
+		scenery = scenery,
+		vehicles = vehicles,
+		vent = vent,
+		fans = fans,
+		blinks = blinks,
+	})
+	for _, child in model:GetDescendants() do
+		if child:IsA("BasePart") and child.Name == "AviationLight" then
+			table.insert(blinks, child)
+		end
+	end
+	local groundFog = block(
+		site,
+		"GroundFog",
+		Vector3.new(200, 2.4, 160),
+		CFrame.new(4, 1.5, -48),
+		Color3.fromRGB(176, 184, 196),
+		Enum.Material.SmoothPlastic,
+		false
+	)
+	groundFog.Transparency = 1
+	groundFog.CastShadow = false
+
+	local partCount = 0
+	for _, child in model:GetDescendants() do
+		if child:IsA("BasePart") then
+			partCount = partCount + 1
+		end
+	end
+	model:SetAttribute("PartCount", partCount)
+
 	-- A 20-stud slab centered at Y = 0 has its top at Y = 10 and covers the unit.
 	-- Seat whatever thickness the place has so the top is exactly the grade.
 	local terrain = workspace.Terrain
@@ -818,6 +873,9 @@ function Yard.build(): Handles
 		statusLight = statusLight,
 		vent = vent,
 		haze = haze,
+		fans = fans,
+		blinks = blinks,
+		groundFog = groundFog,
 	}
 end
 
