@@ -181,6 +181,8 @@ local Config = {
 		MaxUnitEvents = 2,
 		-- Chance the shared heat-wave scenario is queued for the day.
 		MarketEventChance = 0.75,
+		-- After the teaching day, about one market day in six has no unit alarm.
+		QuietShiftChance = 1 / 6,
 		MinHoursBetween = 4,
 	},
 

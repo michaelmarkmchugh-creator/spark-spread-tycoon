@@ -1,8 +1,7 @@
 --!strict
--- When the full HMI covers the yard. A snapshot must not open it again.
--- Day-ahead starts it open. Run this plan closes it. The day-ahead window
--- ending closes it even if nobody clicked. Hour ticks, alarms, and real-time
--- updates leave it where the player put it.
+-- Faceplate visibility. Day-ahead and the end-of-day summary open it.
+-- Run this plan leaves it up: the faceplate is the dashboard, not a one-shot form.
+-- Hour ticks, alarms, and real-time updates leave a closed faceplate closed.
 
 local HudPolicy = {}
 
@@ -26,10 +25,17 @@ function HudPolicy.initial(): State
 end
 
 function HudPolicy.reduce(state: State, event: Event): State
-	if event.kind == "runPlan" or event.kind == "close" then
+	if event.kind == "close" then
 		return {
 			phase = state.phase,
 			panelOpen = false,
+			summaryDismissed = state.summaryDismissed,
+		}
+	end
+	if event.kind == "runPlan" then
+		return {
+			phase = state.phase,
+			panelOpen = state.panelOpen,
 			summaryDismissed = state.summaryDismissed,
 		}
 	end
@@ -68,14 +74,8 @@ function HudPolicy.reduce(state: State, event: Event): State
 	local panel = state.panelOpen
 	local summaryDismissed = state.summaryDismissed
 	if nextPhase ~= state.phase then
-		if nextPhase == "DayAhead" or nextPhase == "Boot" then
+		if nextPhase == "DayAhead" or nextPhase == "Boot" or nextPhase == "Summary" then
 			panel = true
-			summaryDismissed = false
-		elseif state.phase == "DayAhead" or state.phase == "Boot" then
-			panel = false
-		end
-		if nextPhase == "Summary" then
-			panel = false
 			summaryDismissed = false
 		end
 	end

@@ -15,6 +15,8 @@ local YardGrade = loadShared("YardGrade")
 local PlantModel = loadShared("PlantModel")
 local Rng = loadShared("Rng")
 local Scenarios = loadShared("Scenarios")
+local Career = loadShared("Career")
+local ProfileRecord = loadShared("ProfileRecord")
 local TickerBoard = loadShared("TickerBoard")
 
 type Case = { name: string, fn: () -> () }
@@ -806,68 +808,46 @@ test("bypassing a trip is a worse bet than either restart", function()
 	end
 end)
 
-test("run this plan dismisses the HMI and later ticks do not reopen it", function()
+test("the faceplate stays up after Run this plan and a closed one stays closed", function()
 	local function phase(state, name)
 		return HudPolicy.reduce(state, { kind = "phase", phase = name })
 	end
 	local planning = phase(HudPolicy.initial(), "DayAhead")
-	if not planning.panelOpen or not HudPolicy.blocksWorld(planning) then
-		error("day-ahead opens the plan over the yard")
+	if not planning.panelOpen then
+		error("day-ahead opens the faceplate")
 	end
 	local ran = HudPolicy.reduce(planning, { kind = "runPlan" })
-	if ran.panelOpen or HudPolicy.blocksWorld(ran) then
-		error("Run this plan must close the panel")
+	if not ran.panelOpen then
+		error("Run this plan keeps the dashboard up")
 	end
-	local stillPlanning = phase(ran, "DayAhead")
-	if stillPlanning.panelOpen then
-		error("a day-ahead refresh after Run this plan must not reopen the panel")
+	local realtime = phase(ran, "RealTime")
+	if not realtime.panelOpen then
+		error("real-time keeps an open faceplate")
 	end
-	local realtime = phase(stillPlanning, "RealTime")
-	if realtime.panelOpen then
-		error("real-time start must leave the panel closed")
+	local closed = HudPolicy.reduce(realtime, { kind = "close" })
+	if closed.panelOpen then
+		error("Close dismisses the faceplate")
 	end
-	local nextHour = phase(realtime, "RealTime")
+	local nextHour = phase(closed, "RealTime")
 	if nextHour.panelOpen then
-		error("an hour tick must not reopen the panel")
+		error("an hour tick must not reopen a closed faceplate")
 	end
 	local afterAlarm = HudPolicy.reduce(nextHour, { kind = "alarm" })
-	if afterAlarm.panelOpen or afterAlarm.phase ~= "RealTime" then
-		error("an alarm ending must not reopen the panel")
+	if afterAlarm.panelOpen then
+		error("an alarm must not reopen a closed faceplate")
 	end
-
-	local expired = phase(phase(HudPolicy.initial(), "DayAhead"), "RealTime")
-	if expired.panelOpen then
-		error("the day-ahead timer ending must close the panel with no click")
-	end
-	if phase(expired, "RealTime").panelOpen then
-		error("hours after the timer must stay on the compact HUD")
-	end
-
-	local opened = HudPolicy.reduce(expired, { kind = "toggle" })
-	if not opened.panelOpen then
-		error("H should open the panel")
-	end
-	if not phase(opened, "RealTime").panelOpen then
-		error("an hour tick must not close a panel the player opened")
-	end
-	local closed = HudPolicy.reduce(opened, { kind = "close" })
-	if closed.panelOpen then
-		error("Close should dismiss the panel")
-	end
-
 	local summary = phase(closed, "Summary")
-	if summary.panelOpen or summary.summaryDismissed then
-		error("summary starts as a card, not the full panel")
+	if not summary.panelOpen or summary.summaryDismissed then
+		error("the summary opens the faceplate")
 	end
-	local walking = HudPolicy.reduce(summary, { kind = "dismissSummary" })
-	if not walking.summaryDismissed or walking.panelOpen then
-		error("Continue returns to free movement")
+	local walking = HudPolicy.reduce(summary, { kind = "close" })
+	if walking.panelOpen then
+		error("the yard button hides the summary faceplate")
 	end
 	local nextDay = phase(walking, "DayAhead")
-	if not nextDay.panelOpen or nextDay.summaryDismissed then
-		error("the next day-ahead opens a fresh plan")
+	if not nextDay.panelOpen then
+		error("the next day-ahead opens a fresh faceplate")
 	end
-
 	if HudPolicy.showAlarm(true, false) or HudPolicy.showAlarm(false, true) then
 		error("a choice or Hide closes the alarm banner")
 	end
@@ -1072,6 +1052,102 @@ test("control-room sign is a 2x2 hour, price, load, and output board", function(
 	end
 	if TickerBoard.loadText(100) ~= "Load - 100%" then
 		error(TickerBoard.loadText(100))
+	end
+end)
+
+test("career ranks, quiet shifts, grades, and goals are earned", function()
+	if Career.rankFor(0).name ~= "Trainee Operator" then
+		error(Career.rankFor(0).name)
+	end
+	if Career.rankFor(250).id ~= "operator" or Career.rankFor(9000).name ~= "Plant Manager" then
+		error("rank thresholds")
+	end
+	if Career.wantsQuietShift(0, 0) then
+		error("the teaching day is not a quiet shift")
+	end
+	local quiet = 0
+	for roll = 0, 599 do
+		if Career.wantsQuietShift(3, roll / 600) then
+			quiet = quiet + 1
+		end
+	end
+	if quiet < 80 or quiet > 120 then
+		error("quiet shifts should be about 1 in 6, got " .. tostring(quiet))
+	end
+	local facts = {
+		profit = 200000,
+		prices = Config.Market.ForecastPricePerMwh,
+		hadTrip = false,
+		investigated = false,
+		swappedFilter = false,
+		rodeDerate = false,
+		hotRestart = false,
+		captureRate = 0.97,
+		captureHours = 20,
+		eveningMwh = 1200,
+		quiet = true,
+		onlineDuringSpike = false,
+		fullDay = true,
+	}
+	local perfect = Career.perfectProfit(facts.prices)
+	if perfect <= 0 then
+		error("a forecast day has a positive perfect bid")
+	end
+	if Career.grade(perfect, perfect) ~= "A" or Career.grade(perfect * 0.5, perfect) ~= "D" then
+		error("grade bands")
+	end
+	local result = Career.applyDay(Career.blankStats(), facts)
+	if result.xpGain <= 0 or result.rank.name == "" then
+		error("a finished day grants XP")
+	end
+	local goalDone = 0
+	for _, goal in result.goals do
+		if goal.done then
+			goalDone = goalDone + 1
+		end
+	end
+	if goalDone < 3 then
+		error("a clean accurate peak day clears the three goals")
+	end
+	if not result.stats.achievements.quiet_shift or not result.stats.achievements.first_day then
+		error("quiet shift and first day should record")
+	end
+	if result.stats.lifetimeEarnings ~= facts.profit then
+		error("lifetime earnings add the day's profit")
+	end
+	local tripped = Career.tip({
+		profit = 1,
+		prices = facts.prices,
+		hadTrip = true,
+		investigated = false,
+		swappedFilter = false,
+		rodeDerate = false,
+		hotRestart = true,
+		captureRate = 0,
+		captureHours = 0,
+		eveningMwh = 0,
+		quiet = false,
+		onlineDuringSpike = false,
+		fullDay = true,
+	})
+	if string.find(tripped, "Investigating", 1, true) == nil then
+		error(tripped)
+	end
+	local locked = { sessionLock = { jobId = "other", at = 1000 } }
+	if ProfileRecord.merge(locked, { xp = 10 }, "mine", 1050) ~= nil then
+		error("a live session lock must block the save")
+	end
+	local saved = ProfileRecord.merge(locked, { xp = 10, displayName = "Ada" }, "mine", 1200)
+	if saved == nil or saved.xp ~= 10 or saved.sessionLock.jobId ~= "mine" then
+		error("an expired lock allows the merge")
+	end
+	local tease = Career.tease(2)
+	if tease.text == "" then
+		error("tease")
+	end
+	local biased = Career.applyTease({ 40, 40, 40, 40, 40, 40 }, "cold")
+	if biased[1] >= 40 then
+		error("a cool night eases the overnight price")
 	end
 end)
 
