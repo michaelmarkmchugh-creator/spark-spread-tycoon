@@ -887,6 +887,14 @@ local function broadcast()
 	end
 	local load = busiest / math.max(Config.Plant.NameplateMW, 1)
 	World.setScene(unit, heat, board, sceneBypass(), load, hourIndex)
+	for _, player in Players:GetPlayers() do
+		local run = runs[player]
+		if run then
+			local rank = Career.rankFor(run.xp)
+			World.setCosmetics(rank.plume, rank.mug)
+			break
+		end
+	end
 	if #forecast < HOURS then
 		return
 	end

@@ -24,6 +24,22 @@ local operator: Operator.Handle? = nil
 local lastKey = ""
 local lastLoad = 0
 local lastHour = 0
+local plumeTint = Color3.fromRGB(210, 214, 218)
+
+local PLUME_COLOR = {
+	steam = Color3.fromRGB(210, 214, 218),
+	warm = Color3.fromRGB(255, 196, 150),
+	blue = Color3.fromRGB(170, 206, 230),
+	copper = Color3.fromRGB(214, 146, 96),
+	white = Color3.fromRGB(244, 244, 248),
+}
+
+local MUG_COLOR = {
+	white = Color3.fromRGB(236, 232, 226),
+	cream = Color3.fromRGB(232, 214, 180),
+	amber = Color3.fromRGB(196, 122, 64),
+	gold = Color3.fromRGB(212, 168, 72),
+}
 
 local function dusk()
 	Lighting.ClockTime = 18.85
@@ -95,6 +111,7 @@ local function apply(unit: string, heat: boolean, mood: string)
 			end
 			local scale = 0.2 + 0.8 * load
 			child.Size = Vector3.new(baseLength * scale, child.Size.Y, child.Size.Z)
+			child.Color = plumeTint
 		end
 	end
 	local windowColor = if running then Color3.fromRGB(255, 206, 150) else Color3.fromRGB(28, 32, 40)
@@ -134,6 +151,21 @@ local function apply(unit: string, heat: boolean, mood: string)
 	end
 	if operator then
 		operator.setMood(mood)
+	end
+end
+
+function World.setCosmetics(plumeName: string, mugName: string)
+	plumeTint = PLUME_COLOR[plumeName] or PLUME_COLOR.steam
+	if operator then
+		operator.setMug(MUG_COLOR[mugName] or MUG_COLOR.white)
+	end
+	local yard = handles
+	if yard then
+		for _, child in yard.plume:GetChildren() do
+			if child:IsA("BasePart") then
+				child.Color = plumeTint
+			end
+		end
 	end
 end
 

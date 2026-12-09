@@ -6,6 +6,7 @@ local Operator = {}
 
 export type Handle = {
 	setMood: (mood: string) -> (),
+	setMug: (color: Color3) -> (),
 }
 
 local SHIRT = Color3.fromRGB(36, 58, 92)
@@ -147,6 +148,9 @@ function Operator.build(parent: Instance): Handle
 
 	return {
 		setMood = setMood,
+		setMug = function(color: Color3)
+			mug.Color = color
+		end,
 	}
 end
 
