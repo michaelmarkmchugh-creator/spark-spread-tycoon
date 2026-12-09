@@ -26,6 +26,10 @@ export type Handles = {
 	filterLamp: BasePart,
 	filterLight: PointLight,
 	stackWash: PointLight,
+	statusLamp: BasePart,
+	statusLight: PointLight,
+	vent: Folder,
+	haze: Folder,
 }
 
 local STEEL = Color3.fromRGB(118, 124, 130)
@@ -33,7 +37,13 @@ local STEEL_DARK = Color3.fromRGB(62, 66, 72)
 local CONCRETE = Color3.fromRGB(78, 80, 84)
 local WARM = Color3.fromRGB(255, 176, 92)
 local GLASS = Color3.fromRGB(186, 210, 220)
-local RED = Color3.fromRGB(196, 32, 32)
+local RED = Color3.fromRGB(176, 42, 36)
+local GALV = Color3.fromRGB(176, 180, 184)
+local CASING = Color3.fromRGB(214, 216, 210)
+local YELLOW = Color3.fromRGB(214, 168, 32)
+local PIPE = Color3.fromRGB(58, 96, 128)
+local LAG = Color3.fromRGB(186, 174, 146)
+local ASPHALT = Color3.fromRGB(40, 42, 44)
 
 local function finish(part: BasePart, collide: boolean)
 	part.Anchored = true
@@ -98,7 +108,7 @@ local function wedge(
 	part.CFrame = cframe
 	part.Color = color
 	part.Material = material
-	finish(part, true)
+	finish(part, false)
 	part.Parent = parent
 	return part
 end
@@ -217,6 +227,11 @@ function Yard.build(): Handles
 	local model = Instance.new("Model")
 	model.Name = "Plant"
 	model.Parent = workspace
+	pcall(function()
+		workspace.StreamingEnabled = true
+		workspace.StreamingMinRadius = 220
+		model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
+	end)
 
 	local sodium: { PointLight } = {}
 	local windows = Instance.new("Folder")
@@ -229,6 +244,58 @@ function Yard.build(): Handles
 	plume.Name = "Plume"
 	plume.Parent = model
 
+	local function area(name: string): Model
+		local group = Instance.new("Model")
+		group.Name = name
+		group.Parent = model
+		pcall(function()
+			group.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+		end)
+		return group
+	end
+
+	local site = area("Site")
+	local gtArea = area("GasTurbine")
+	local hrsgArea = area("Hrsg")
+	local stArea = area("SteamTurbine")
+	local accArea = area("Condenser")
+	local pipeArea = area("PipeRack")
+	local tankArea = area("Tanks")
+	local fuelArea = area("FuelGas")
+	local yardArea = area("Switchyard")
+	local admin = area("Admin")
+	local vent = Instance.new("Folder")
+	vent.Name = "Vent"
+	vent.Parent = model
+	local haze = Instance.new("Folder")
+	haze.Name = "Haze"
+	haze.Parent = model
+
+	local function plate(parent: Instance, text: string, position: Vector3)
+		local board = block(
+			parent,
+			"Nameplate",
+			Vector3.new(3.4, 1.15, 0.12),
+			CFrame.lookAt(position, position + Vector3.new(0, 0, 1)),
+			Color3.fromRGB(22, 24, 28),
+			Enum.Material.Metal,
+			false
+		)
+		board.CastShadow = false
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = Enum.NormalId.Front
+		gui.LightInfluence = 0
+		gui.Parent = board
+		local title = Instance.new("TextLabel")
+		title.BackgroundTransparency = 1
+		title.Size = UDim2.fromScale(1, 1)
+		title.Font = Enum.Font.GothamBold
+		title.TextSize = 32
+		title.TextColor3 = Color3.fromRGB(236, 240, 245)
+		title.Text = text
+		title.Parent = gui
+	end
+
 	-- Pad. Its bottom is the grade. The baseplate top is seated to the same line.
 	block(
 		model,
@@ -239,19 +306,24 @@ function Yard.build(): Handles
 		Enum.Material.Concrete,
 		true
 	)
-	block(
-		model,
-		"Road",
-		Vector3.new(10, 0.2, 70),
-		CFrame.new(6, 1.1, -28),
-		Color3.fromRGB(36, 38, 42),
-		Enum.Material.Asphalt,
-		false
-	)
+	block(site, "Road", Vector3.new(8, 0.2, 78), CFrame.new(22, 0.2, -24), ASPHALT, Enum.Material.Asphalt, true)
+	block(site, "RoadSpur", Vector3.new(28, 0.2, 8), CFrame.new(4, 0.2, -16), ASPHALT, Enum.Material.Asphalt, true)
+	block(site, "Parking", Vector3.new(16, 0.15, 10), CFrame.new(-36, 0.18, -14), ASPHALT, Enum.Material.Asphalt, true)
+	for stall = 0, 3 do
+		block(
+			site,
+			"Stall",
+			Vector3.new(0.15, 0.05, 4.2),
+			CFrame.new(-42 + stall * 3.4, 0.28, -14),
+			YELLOW,
+			Enum.Material.SmoothPlastic,
+			false
+		)
+	end
 
 	-- Gas turbine enclosure and inlet filter house, west side.
 	local gt = CFrame.new(-30, 6, -60)
-	block(model, "GasTurbine", Vector3.new(26, 10, 14), gt, Color3.fromRGB(168, 96, 58), Enum.Material.Metal, true)
+	block(gtArea, "GasTurbine", Vector3.new(26, 10, 14), gt, CASING, Enum.Material.Metal, true)
 	wedge(
 		model,
 		"GtRoof",
@@ -302,7 +374,7 @@ function Yard.build(): Handles
 	filterLight.Parent = filterLamp
 
 	-- HRSG and stack.
-	block(model, "Hrsg", Vector3.new(16, 24, 14), CFrame.new(-8, 13, -66), STEEL, Enum.Material.DiamondPlate, true)
+	block(hrsgArea, "Hrsg", Vector3.new(16, 24, 14), CFrame.new(-8, 13, -66), CASING, Enum.Material.DiamondPlate, true)
 	cylinder(model, "GtExhaust", 12, 3.4, CFrame.new(-18, 8, -64), STEEL_DARK, Enum.Material.Metal, false)
 	local stackBase = Vector3.new(-8, 28, -74)
 	cylinder(
@@ -353,17 +425,9 @@ function Yard.build(): Handles
 	puff("PlumeC", 8, 58, 0.68)
 
 	-- Steam turbine hall.
-	block(
-		model,
-		"SteamHall",
-		Vector3.new(28, 9, 16),
-		CFrame.new(22, 5.5, -58),
-		Color3.fromRGB(70, 108, 132),
-		Enum.Material.Metal,
-		true
-	)
+	block(stArea, "SteamHall", Vector3.new(28, 9, 16), CFrame.new(22, 5.5, -58), CASING, Enum.Material.Metal, true)
 	wedge(
-		model,
+		stArea,
 		"StRoof",
 		Vector3.new(16, 3, 28),
 		CFrame.new(22, 11.5, -58) * CFrame.Angles(0, math.rad(90), 0),
@@ -371,7 +435,7 @@ function Yard.build(): Handles
 		Enum.Material.Metal
 	)
 	cylinder(
-		model,
+		stArea,
 		"Generator",
 		10,
 		3.6,
@@ -380,13 +444,13 @@ function Yard.build(): Handles
 		Enum.Material.Metal,
 		false
 	)
-	cylinder(model, "SteamPipe", 14, 2.2, CFrame.new(8, 7, -62), STEEL, Enum.Material.Metal, false)
+	cylinder(pipeArea, "SteamPipe", 14, 2.2, CFrame.new(8, 7, -62), STEEL, Enum.Material.Metal, false)
 
 	-- Air-cooled condenser: a rack of fans beside the steam hall, away from the leaderboard.
-	block(model, "AccDeck", Vector3.new(22, 1, 16), CFrame.new(24, 8, -80), STEEL_DARK, Enum.Material.Metal, true)
+	block(accArea, "AccDeck", Vector3.new(22, 1, 16), CFrame.new(24, 8, -80), STEEL_DARK, Enum.Material.Metal, true)
 	for _, leg in { Vector3.new(-8, 0, -6), Vector3.new(8, 0, -6), Vector3.new(-8, 0, 6), Vector3.new(8, 0, 6) } do
 		block(
-			model,
+			accArea,
 			"AccLeg",
 			Vector3.new(1, 7, 1),
 			CFrame.new(Vector3.new(24, 4.5, -80) + leg),
@@ -398,7 +462,7 @@ function Yard.build(): Handles
 	for col = -1, 1 do
 		for row = -1, 0 do
 			local fan = cylinder(
-				model,
+				accArea,
 				"AccFan",
 				0.4,
 				3.2,
@@ -413,7 +477,7 @@ function Yard.build(): Handles
 
 	-- Step-up transformer, switchyard, and a short line leaving the site.
 	block(
-		model,
+		yardArea,
 		"TransformerPad",
 		Vector3.new(16, 0.6, 12),
 		CFrame.new(52, 1.3, -48),
@@ -423,7 +487,7 @@ function Yard.build(): Handles
 	)
 	for index = -1, 1 do
 		block(
-			model,
+			yardArea,
 			"Transformer",
 			Vector3.new(3, 4, 3),
 			CFrame.new(52 + index * 4, 3.6, -48),
@@ -432,7 +496,7 @@ function Yard.build(): Handles
 			true
 		)
 		cylinder(
-			model,
+			yardArea,
 			"Bushing",
 			2.2,
 			0.5,
@@ -450,10 +514,10 @@ function Yard.build(): Handles
 		tower.Anchored = true
 		tower.CanCollide = false
 		tower.Color = STEEL
-		tower.Parent = model
+		tower.Parent = yardArea
 	end
 	block(
-		model,
+		yardArea,
 		"Span",
 		Vector3.new(14, 0.25, 0.25),
 		CFrame.new(52, 16.5, -40),
@@ -462,7 +526,7 @@ function Yard.build(): Handles
 		false
 	)
 	block(
-		model,
+		yardArea,
 		"LineOut",
 		Vector3.new(0.25, 0.25, 28),
 		CFrame.new(70, 15, -40),
@@ -477,13 +541,13 @@ function Yard.build(): Handles
 	far.Anchored = true
 	far.CanCollide = false
 	far.Color = STEEL
-	far.Parent = model
+	far.Parent = yardArea
 
 	-- Control room, near spawn, glass toward the player so the operator reads.
 	local room = CFrame.new(-18, 4.5, -28)
-	block(model, "ControlRoom", Vector3.new(18, 8, 14), room, Color3.fromRGB(54, 58, 66), Enum.Material.Concrete, true)
+	block(admin, "ControlRoom", Vector3.new(18, 8, 14), room, Color3.fromRGB(54, 58, 66), Enum.Material.Concrete, true)
 	wedge(
-		model,
+		admin,
 		"ControlRoof",
 		Vector3.new(14, 2.5, 18),
 		CFrame.new(-18, 9.6, -28) * CFrame.Angles(0, math.rad(90), 0),
@@ -553,6 +617,162 @@ function Yard.build(): Handles
 	interiorLight.Parent = interior
 	table.insert(sodium, interiorLight)
 
+	-- Chamfers, lagging, and the rest of a 1x1 combined cycle. Decor does not collide.
+	wedge(gtArea, "GtChamferL", Vector3.new(14, 1.2, 2), CFrame.new(-30, 11.2, -52.2), GALV, Enum.Material.Metal)
+	wedge(gtArea, "GtChamferR", Vector3.new(14, 1.2, 2), CFrame.new(-30, 11.2, -67.8), GALV, Enum.Material.Metal)
+	for band = 0, 2 do
+		cylinder(gtArea, "GtLagging", 24, 0.6, CFrame.new(-30, 4 + band * 2.4, -60), LAG, Enum.Material.Concrete, false)
+	end
+	cylinder(gtArea, "ExhaustTransition", 8, 4.2, CFrame.new(-20, 8.2, -64), STEEL_DARK, Enum.Material.Metal, false)
+	plate(gtArea, "GT1", Vector3.new(-30, 8, -52.4))
+
+	cylinder(hrsgArea, "SteamDrumA", 12, 1.8, CFrame.new(-8, 26.2, -63), GALV, Enum.Material.Metal, false)
+	cylinder(hrsgArea, "SteamDrumB", 12, 1.8, CFrame.new(-8, 26.2, -69), GALV, Enum.Material.Metal, false)
+	cylinder(hrsgArea, "Downcomer", 1.1, 0.7, up(Vector3.new(-12, 20, -66)), PIPE, Enum.Material.Metal, false)
+	block(
+		hrsgArea,
+		"HrsgPlatform",
+		Vector3.new(8, 0.25, 6),
+		CFrame.new(-2, 22.2, -74),
+		GALV,
+		Enum.Material.DiamondPlate,
+		false
+	)
+	block(
+		hrsgArea,
+		"HrsgRail",
+		Vector3.new(8, 0.15, 0.15),
+		CFrame.new(-2, 23.2, -71.2),
+		YELLOW,
+		Enum.Material.Metal,
+		false
+	)
+	local ladder = Instance.new("TrussPart")
+	ladder.Name = "StackLadder"
+	ladder.Size = Vector3.new(2, 22, 2)
+	ladder.CFrame = CFrame.new(-1.2, 12, -76)
+	ladder.Anchored = true
+	ladder.CanCollide = false
+	ladder.CastShadow = false
+	ladder.Color = GALV
+	ladder.Parent = hrsgArea
+	plate(hrsgArea, "HRSG1", Vector3.new(-8, 16, -58.6))
+
+	plate(stArea, "ST1", Vector3.new(22, 7, -49.6))
+	block(pipeArea, "RackBeam", Vector3.new(36, 0.4, 0.4), CFrame.new(-4, 8.5, -54), GALV, Enum.Material.Metal, false)
+	block(pipeArea, "RackBeamB", Vector3.new(0.4, 0.4, 16), CFrame.new(8, 8.5, -58), GALV, Enum.Material.Metal, false)
+	for _, x in { -16, -4, 8 } do
+		block(pipeArea, "RackPost", Vector3.new(0.4, 8, 0.4), CFrame.new(x, 4, -54), GALV, Enum.Material.Metal, false)
+	end
+	cylinder(pipeArea, "SteamHeader", 28, 1.1, CFrame.new(-6, 7.6, -54), PIPE, Enum.Material.Metal, false)
+	cylinder(pipeArea, "FireWaterLine", 28, 0.45, CFrame.new(-6, 6.6, -54.8), RED, Enum.Material.Metal, false)
+	for wheel = 0, 2 do
+		cylinder(
+			pipeArea,
+			"Handwheel",
+			0.2,
+			0.9,
+			CFrame.new(-14 + wheel * 6, 5.2, -52.6),
+			YELLOW,
+			Enum.Material.Metal,
+			false
+		)
+	end
+
+	cylinder(tankArea, "DeminTank", 8, 5, up(Vector3.new(40, 4.2, -78)), CASING, Enum.Material.Metal, true)
+	cylinder(tankArea, "FireTank", 6, 4.2, up(Vector3.new(52, 3.2, -78)), RED, Enum.Material.CorrodedMetal, true)
+	plate(tankArea, "DEMIN", Vector3.new(40, 6, -74.8))
+	block(
+		fuelArea,
+		"FuelSkid",
+		Vector3.new(8, 0.4, 4),
+		CFrame.new(-58, 0.4, -52),
+		GALV,
+		Enum.Material.DiamondPlate,
+		true
+	)
+	cylinder(fuelArea, "FuelBottle", 3.2, 1.1, CFrame.new(-58, 1.8, -52), GALV, Enum.Material.Metal, false)
+	cylinder(fuelArea, "FuelMeter", 4, 0.4, CFrame.new(-58, 2.6, -50.6), PIPE, Enum.Material.Metal, false)
+	plate(fuelArea, "FG", Vector3.new(-58, 3.2, -49.6))
+
+	block(
+		accArea,
+		"AccRail",
+		Vector3.new(20, 0.15, 0.15),
+		CFrame.new(24, 9.1, -72.2),
+		YELLOW,
+		Enum.Material.Metal,
+		false
+	)
+
+	local function fencePost(x: number, z: number)
+		block(site, "FencePost", Vector3.new(0.3, 3.2, 0.3), CFrame.new(x, 1.6, z), GALV, Enum.Material.Metal, false)
+	end
+	for x = -68, 88, 20 do
+		if x < 14 or x > 30 then
+			fencePost(x, -8)
+		end
+		fencePost(x, -102)
+	end
+	for z = -88, -22, 22 do
+		fencePost(-68, z)
+		fencePost(88, z)
+	end
+	block(site, "FenceRailN", Vector3.new(84, 0.15, 0.15), CFrame.new(-26, 2.6, -8), GALV, Enum.Material.Metal, true)
+	block(site, "FenceRailNE", Vector3.new(60, 0.15, 0.15), CFrame.new(58, 2.6, -8), GALV, Enum.Material.Metal, true)
+	block(site, "FenceRailS", Vector3.new(156, 0.15, 0.15), CFrame.new(10, 2.6, -102), GALV, Enum.Material.Metal, true)
+	block(site, "FenceRailW", Vector3.new(0.15, 0.15, 94), CFrame.new(-68, 2.6, -55), GALV, Enum.Material.Metal, true)
+	block(site, "FenceRailE", Vector3.new(0.15, 0.15, 94), CFrame.new(88, 2.6, -55), GALV, Enum.Material.Metal, true)
+	block(site, "GatePostA", Vector3.new(0.4, 3.6, 0.4), CFrame.new(16, 1.8, -8), YELLOW, Enum.Material.Metal, true)
+	block(site, "GatePostB", Vector3.new(0.4, 3.6, 0.4), CFrame.new(28, 1.8, -8), YELLOW, Enum.Material.Metal, true)
+	plate(site, "GATE", Vector3.new(22, 3.2, -7.2))
+
+	for _, puffAt in { Vector3.new(-4, 24.5, -62), Vector3.new(-10, 24.2, -68) } do
+		local puffPart = cylinder(
+			vent,
+			"SteamVent",
+			1.4,
+			0.8,
+			up(puffAt),
+			Color3.fromRGB(230, 234, 236),
+			Enum.Material.SmoothPlastic,
+			false
+		)
+		puffPart.Transparency = 1
+		puffPart.CastShadow = false
+	end
+	local hazeA = block(
+		haze,
+		"IntakeHaze",
+		Vector3.new(2, 6, 6),
+		CFrame.new(-48, 6, -60),
+		Color3.fromRGB(210, 214, 218),
+		Enum.Material.SmoothPlastic,
+		false
+	)
+	hazeA.Transparency = 1
+	hazeA.CastShadow = false
+
+	local statusPost = block(
+		gtArea,
+		"StatusPost",
+		Vector3.new(0.35, 6, 0.35),
+		CFrame.new(-20, 3, -50),
+		GALV,
+		Enum.Material.Metal,
+		false
+	)
+	local statusLamp =
+		neon(gtArea, "UnitStatus", Vector3.new(0.7, 0.7, 0.7), CFrame.new(-20, 6.4, -50), Color3.fromRGB(40, 120, 70))
+	statusLamp.Shape = Enum.PartType.Ball
+	local statusLight = Instance.new("PointLight")
+	statusLight.Color = Color3.fromRGB(80, 200, 120)
+	statusLight.Range = 12
+	statusLight.Brightness = 0.4
+	statusLight.Shadows = false
+	statusLight.Parent = statusLamp
+	statusPost.CastShadow = false
+
 	-- A 20-stud slab centered at Y = 0 has its top at Y = 10 and covers the unit.
 	-- Seat whatever thickness the place has so the top is exactly the grade.
 	local terrain = workspace.Terrain
@@ -578,7 +798,8 @@ function Yard.build(): Handles
 		spawn.Size = Vector3.new(12, height, 12)
 		local stand = YardGrade.spawnCenterY(height)
 		-- Level pad. A tilted look would push a corner down into the slab.
-		spawn.CFrame = CFrame.lookAt(Vector3.new(4, stand, 14), Vector3.new(-6, stand, -24))
+		-- Level pad, aimed at the HRSG and stack so the first view is the power block.
+		spawn.CFrame = CFrame.lookAt(Vector3.new(22, stand, 12), Vector3.new(-10, stand, -70))
 		spawn.Anchored = true
 		spawn.CanCollide = true
 	end
@@ -593,6 +814,10 @@ function Yard.build(): Handles
 		filterLamp = filterLamp,
 		filterLight = filterLight,
 		stackWash = stackWash,
+		statusLamp = statusLamp,
+		statusLight = statusLight,
+		vent = vent,
+		haze = haze,
 	}
 end
 

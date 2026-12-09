@@ -892,7 +892,7 @@ test("yard equipment sits on the ground, not inside a slab centered at the origi
 	for name, sy, y in
 		string.gmatch(
 			flat,
-			'block%s*%(%s*model,%s*"([^"]+)",%s*Vector3%.new%([%d%.%-]+,%s*([%d%.%-]+),%s*[%d%.%-]+%),%s*CFrame%.new%([%d%.%-]+,%s*([%d%.%-]+),'
+			'block%s*%(%s*%w+,%s*"([^"]+)",%s*Vector3%.new%([%d%.%-]+,%s*([%d%.%-]+),%s*[%d%.%-]+%),%s*CFrame%.new%([%d%.%-]+,%s*([%d%.%-]+),'
 		)
 	do
 		consider(name, tonumber(y) :: number, tonumber(sy) :: number)
@@ -900,7 +900,7 @@ test("yard equipment sits on the ground, not inside a slab centered at the origi
 	for name, sy, varName in
 		string.gmatch(
 			flat,
-			'block%s*%(%s*model,%s*"([^"]+)",%s*Vector3%.new%([%d%.%-]+,%s*([%d%.%-]+),%s*[%d%.%-]+%),%s*(%w+),%s*Color3'
+			'block%s*%(%s*%w+,%s*"([^"]+)",%s*Vector3%.new%([%d%.%-]+,%s*([%d%.%-]+),%s*[%d%.%-]+%),%s*(%w+),%s*Color3'
 		)
 	do
 		local y = centers[varName]
@@ -912,7 +912,7 @@ test("yard equipment sits on the ground, not inside a slab centered at the origi
 	for name, sy, y in
 		string.gmatch(
 			flat,
-			'wedge%s*%(%s*model,%s*"([^"]+)",%s*Vector3%.new%([%d%.%-]+,%s*([%d%.%-]+),%s*[%d%.%-]+%),%s*CFrame%.new%([%d%.%-]+,%s*([%d%.%-]+),'
+			'wedge%s*%(%s*%w+,%s*"([^"]+)",%s*Vector3%.new%([%d%.%-]+,%s*([%d%.%-]+),%s*[%d%.%-]+%),%s*CFrame%.new%([%d%.%-]+,%s*([%d%.%-]+),'
 		)
 	do
 		consider(name, tonumber(y) :: number, tonumber(sy) :: number)
@@ -929,7 +929,7 @@ test("yard equipment sits on the ground, not inside a slab centered at the origi
 	for name, diameter, y in
 		string.gmatch(
 			flat,
-			'cylinder%s*%(%s*model,%s*"([^"]+)",%s*[%d%.%-]+,%s*([%d%.%-]+),%s*CFrame%.new%([%d%.%-]+,%s*([%d%.%-]+),'
+			'cylinder%s*%(%s*%w+,%s*"([^"]+)",%s*[%d%.%-]+,%s*([%d%.%-]+),%s*CFrame%.new%([%d%.%-]+,%s*([%d%.%-]+),'
 		)
 	do
 		consider(name, tonumber(y) :: number, tonumber(diameter) :: number)
@@ -960,6 +960,11 @@ test("yard equipment sits on the ground, not inside a slab centered at the origi
 	end
 	if seen < 24 then
 		error("yard parser only saw " .. tostring(seen) .. " parts")
+	end
+	for _, token in { "GT1", "HRSG1", "ST1", "FilterHouse", "Stack" } do
+		if string.find(flat, token, 1, true) == nil then
+			error("yard is missing " .. token)
+		end
 	end
 end)
 

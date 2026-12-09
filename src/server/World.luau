@@ -65,6 +65,36 @@ local function dusk()
 	air.Glare = 0.15
 	air.Haze = 1.4
 	air.Parent = Lighting
+
+	Lighting.Technology = Enum.Technology.Future
+	local bloom = Lighting:FindFirstChild("PlantBloom")
+	if not (bloom and bloom:IsA("BloomEffect")) then
+		if bloom then
+			bloom:Destroy()
+		end
+		bloom = Instance.new("BloomEffect")
+		bloom.Name = "PlantBloom"
+		bloom.Parent = Lighting
+	end
+	if bloom and bloom:IsA("BloomEffect") then
+		bloom.Intensity = 0.4
+		bloom.Size = 16
+		bloom.Threshold = 1.05
+	end
+	local grade = Lighting:FindFirstChild("PlantGrade")
+	if not (grade and grade:IsA("ColorCorrectionEffect")) then
+		if grade then
+			grade:Destroy()
+		end
+		grade = Instance.new("ColorCorrectionEffect")
+		grade.Name = "PlantGrade"
+		grade.Parent = Lighting
+	end
+	if grade and grade:IsA("ColorCorrectionEffect") then
+		grade.Saturation = -0.04
+		grade.Contrast = 0.06
+		grade.TintColor = Color3.fromRGB(255, 244, 230)
+	end
 end
 
 local function moodFor(unit: string, heat: boolean, board: TickerBoard.Board): string
@@ -133,9 +163,37 @@ local function apply(unit: string, heat: boolean, mood: string)
 			child.Color = screenColor
 		end
 	end
-	local sodiumBrightness = if running then 1.3 else 0.35
+	local night = lastHour <= 6 or lastHour >= 19 or lastHour < 1
+	local sodiumBrightness = if night then 1.5 else 0.45
 	for _, light in yard.sodium do
 		light.Brightness = sodiumBrightness
+	end
+	local beacon = Color3.fromRGB(70, 90, 70)
+	local beaconBright = 0.2
+	if mood == "trip" or mood == "bypass" then
+		beacon = Color3.fromRGB(220, 48, 40)
+		beaconBright = 2.2
+	elseif mood == "filter" or mood == "heat" then
+		beacon = Color3.fromRGB(255, 170, 48)
+		beaconBright = 1.8
+	elseif running then
+		beacon = Color3.fromRGB(70, 200, 110)
+		beaconBright = 0.9
+	end
+	yard.statusLamp.Color = beacon
+	yard.statusLight.Color = beacon
+	yard.statusLight.Brightness = beaconBright
+	local venting = mood == "trip" or mood == "bypass"
+	for _, child in yard.vent:GetChildren() do
+		if child:IsA("BasePart") then
+			child.Transparency = if venting then 0.4 else 1
+		end
+	end
+	local hazy = running and load > 0.35
+	for _, child in yard.haze:GetChildren() do
+		if child:IsA("BasePart") then
+			child.Transparency = if hazy then 0.62 else 1
+		end
 	end
 	yard.stackWash.Brightness = if running then 0.4 + 1.4 * load else 0
 	local clockHour = if lastHour >= 1 then lastHour else 8
