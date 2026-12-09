@@ -28,6 +28,10 @@ type Row = {
 }
 
 local session: { [number]: Row } = {}
+local dailySession: { [number]: Row } = {}
+local lifeSession: { [number]: Row } = {}
+local dailyGlobal: { Row } = {}
+local lifeGlobal: { Row } = {}
 local nameCache: { [number]: string } = {}
 local listFrame: Frame? = nil
 local footerLabel: TextLabel? = nil
@@ -296,11 +300,98 @@ function Leaderboard.refreshGlobal()
 		})
 	end
 	local combined = merge(named, sessionRows())
+	local dayName = Config.DataStores.DailyPrefix .. os.date("!%Y%m%d")
+	local fetchedDay = Persistence.topOrdered(dayName)
+	if fetchedDay then
+		dailyGlobal = {}
+		for _, row in fetchedDay do
+			table.insert(dailyGlobal, {
+				userId = row.userId,
+				name = resolveName(row.userId),
+				profit = row.profit,
+			})
+		end
+	end
+	local fetchedLife = Persistence.topOrdered(Config.DataStores.Lifetime)
+	if fetchedLife then
+		lifeGlobal = {}
+		for _, row in fetchedLife do
+			table.insert(lifeGlobal, {
+				userId = row.userId,
+				name = resolveName(row.userId),
+				profit = row.profit,
+			})
+		end
+	end
 	if #combined == 0 then
 		render(combined, "Global best market days")
 		return
 	end
 	render(combined, "Global best market days")
+end
+
+local function remember(
+	bucket: { [number]: Row },
+	userId: number,
+	displayName: string,
+	profit: number,
+	replace: boolean
+)
+	if userId == 0 or profit <= 0 then
+		return
+	end
+	local name = if displayName ~= "" then displayName else "Player"
+	nameCache[userId] = name
+	local previous = bucket[userId]
+	if previous and not replace and previous.profit >= profit then
+		previous.name = name
+		return
+	end
+	if previous and replace and previous.profit >= profit then
+		previous.name = name
+		return
+	end
+	bucket[userId] = { userId = userId, name = name, profit = profit }
+end
+
+function Leaderboard.recordDay(userId: number, displayName: string, profit: number)
+	remember(dailySession, userId, displayName, profit, false)
+	task.spawn(function()
+		local day = os.date("!%Y%m%d")
+		Persistence.submitOrdered(Config.DataStores.DailyPrefix .. day, userId, profit)
+	end)
+end
+
+function Leaderboard.recordLife(userId: number, displayName: string, total: number)
+	remember(lifeSession, userId, displayName, total, true)
+	task.spawn(function()
+		Persistence.submitOrdered(Config.DataStores.Lifetime, userId, total)
+	end)
+end
+
+local function rowsOf(bucket: { [number]: Row }): { Row }
+	local list = {}
+	for _, row in bucket do
+		table.insert(list, row)
+	end
+	table.sort(list, function(a, b)
+		return a.profit > b.profit
+	end)
+	return list
+end
+
+function Leaderboard.boards(): { best: { Row }, daily: { Row }, lifetime: { Row } }
+	local function byProfit(rows: { Row }): { Row }
+		table.sort(rows, function(a, b)
+			return a.profit > b.profit
+		end)
+		return rows
+	end
+	return {
+		best = byProfit(sessionRows()),
+		daily = byProfit(merge(dailyGlobal, rowsOf(dailySession))),
+		lifetime = byProfit(merge(lifeGlobal, rowsOf(lifeSession))),
+	}
 end
 
 function Leaderboard.start()

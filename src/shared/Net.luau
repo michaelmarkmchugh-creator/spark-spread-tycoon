@@ -7,6 +7,7 @@ local Net = {
 	ScenarioResponse = "ScenarioResponse",
 	DismissTutorial = "DismissTutorial",
 	DebugForce = "DebugForce",
+	Advance = "Advance",
 }
 
 return Net

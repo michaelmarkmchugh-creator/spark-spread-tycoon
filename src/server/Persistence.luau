@@ -4,7 +4,9 @@
 -- and the in-server board still updates.
 
 local DataStoreService = game:GetService("DataStoreService")
-local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local ProfileRecord = require(Shared:WaitForChild("ProfileRecord"))
 
 local Persistence = {}
 
@@ -14,6 +16,13 @@ export type Profile = {
 	roundsCompleted: number,
 	displayName: string,
 	lateStartHours: number,
+	xp: number,
+	lifetimeEarnings: number,
+	daysPlayed: number,
+	bestCaptureRate: number,
+	tripsAvoided: number,
+	achievements: { string },
+	forecastTease: string,
 }
 
 export type ScoreRow = {
@@ -78,6 +87,13 @@ local function blank(displayName: string): Profile
 		roundsCompleted = 0,
 		displayName = displayName,
 		lateStartHours = 0,
+		xp = 0,
+		lifetimeEarnings = 0,
+		daysPlayed = 0,
+		bestCaptureRate = 0,
+		tripsAvoided = 0,
+		achievements = {},
+		forecastTease = "",
 	}
 end
 
@@ -123,6 +139,30 @@ function Persistence.load(userId: number, displayName: string): Profile
 	if late and late > 0 then
 		profile.lateStartHours = math.floor(late)
 	end
+	local xp = readNumber(data.xp)
+	if xp and xp > 0 then
+		profile.xp = xp
+	end
+	local life = readNumber(data.lifetimeEarnings)
+	if life and life > 0 then
+		profile.lifetimeEarnings = life
+	end
+	local days = readNumber(data.daysPlayed)
+	if days and days > 0 then
+		profile.daysPlayed = math.floor(days)
+	end
+	local capture = readNumber(data.bestCaptureRate)
+	if capture and capture > 0 then
+		profile.bestCaptureRate = capture
+	end
+	local avoided = readNumber(data.tripsAvoided)
+	if avoided and avoided > 0 then
+		profile.tripsAvoided = math.floor(avoided)
+	end
+	profile.achievements = ProfileRecord.achievementList(ProfileRecord.readAchievements(data.achievements))
+	if typeof(data.forecastTease) == "string" then
+		profile.forecastTease = data.forecastTease
+	end
 	return profile
 end
 
@@ -134,55 +174,26 @@ function Persistence.save(userId: number, profile: Profile): boolean
 	if not store then
 		return false
 	end
-	local ok, err = pcall(function()
-		store:UpdateAsync(keyFor(userId), function(old)
-			local merged = {
-				bestProfit = nil :: number?,
-				tutorialSeen = false,
-				roundsCompleted = 0,
-				displayName = profile.displayName,
-				lateStartHours = 0,
-			}
-			if typeof(old) == "table" then
-				local oldBest = readNumber(old.bestProfit)
-				if oldBest and oldBest > 0 then
-					merged.bestProfit = oldBest
-				end
-				if old.tutorialSeen == true then
-					merged.tutorialSeen = true
-				end
-				local oldRounds = readNumber(old.roundsCompleted)
-				if oldRounds and oldRounds > 0 then
-					merged.roundsCompleted = math.floor(oldRounds)
-				end
-			end
-			if profile.tutorialSeen then
-				merged.tutorialSeen = true
-			end
-			if profile.bestProfit and profile.bestProfit > 0 then
-				if merged.bestProfit == nil or profile.bestProfit > merged.bestProfit then
-					merged.bestProfit = profile.bestProfit
-				end
-			end
-			if profile.roundsCompleted > merged.roundsCompleted then
-				merged.roundsCompleted = profile.roundsCompleted
-			end
-			if profile.displayName ~= "" then
-				merged.displayName = profile.displayName
-			end
-			local late = math.floor(profile.lateStartHours)
-			if late < 0 then
-				late = 0
-			end
-			merged.lateStartHours = late
-			return merged
-		end)
-	end)
-	if not ok then
-		noteFailure(err)
-		return false
+	local jobId = game.JobId
+	if jobId == "" then
+		jobId = "studio"
 	end
-	return true
+	local now = os.time()
+	for attempt = 1, 3 do
+		local ok, err = pcall(function()
+			return store:UpdateAsync(keyFor(userId), function(old)
+				return ProfileRecord.merge(old, profile, jobId, now)
+			end)
+		end)
+		if ok then
+			return err ~= nil
+		end
+		noteFailure(err)
+		if attempt < 3 then
+			task.wait(0.4 * attempt)
+		end
+	end
+	return false
 end
 
 function Persistence.submitScore(userId: number, profit: number): boolean
@@ -211,6 +222,82 @@ function Persistence.submitScore(userId: number, profit: number): boolean
 		return false
 	end
 	return true
+end
+
+function Persistence.submitOrdered(storeName: string, userId: number, profit: number): boolean
+	if userId == 0 or profit <= 0 or storeName == "" then
+		return false
+	end
+	local okStore, store = pcall(function()
+		return DataStoreService:GetOrderedDataStore(storeName)
+	end)
+	if not okStore or store == nil then
+		noteFailure(store)
+		return false
+	end
+	local stored = math.floor(profit + 0.5)
+	if stored <= 0 then
+		return false
+	end
+	local ok, err = pcall(function()
+		store:UpdateAsync(keyFor(userId), function(old)
+			local previous = if typeof(old) == "number" then old else 0
+			if stored <= previous then
+				return nil
+			end
+			return stored
+		end)
+	end)
+	if not ok then
+		noteFailure(err)
+		return false
+	end
+	return true
+end
+
+function Persistence.topOrdered(storeName: string): { ScoreRow }?
+	local okStore, store = pcall(function()
+		return DataStoreService:GetOrderedDataStore(storeName)
+	end)
+	if not okStore or store == nil then
+		noteFailure(store)
+		return nil
+	end
+	local okPages, pages = pcall(function()
+		return store:GetSortedAsync(false, 8)
+	end)
+	if not okPages or pages == nil then
+		noteFailure(pages)
+		return nil
+	end
+	local okPage, page = pcall(function()
+		return pages:GetCurrentPage()
+	end)
+	if not okPage or typeof(page) ~= "table" then
+		noteFailure(page)
+		return nil
+	end
+	local rows = {}
+	for _, entry in page do
+		if typeof(entry) == "table" then
+			local key = if typeof(entry.key) == "string"
+				then entry.key
+				elseif typeof(entry.Key) == "string" then entry.Key
+				else nil
+			local value = if typeof(entry.value) == "number"
+				then entry.value
+				elseif typeof(entry.Value) == "number" then entry.Value
+				else nil
+			if key and value then
+				local digits = string.match(key, "^u(%-?%d+)$")
+				local userId = if digits then tonumber(digits) else nil
+				if userId and value > 0 then
+					table.insert(rows, { userId = userId, profit = value })
+				end
+			end
+		end
+	end
+	return rows
 end
 
 function Persistence.topScores(): { ScoreRow }?

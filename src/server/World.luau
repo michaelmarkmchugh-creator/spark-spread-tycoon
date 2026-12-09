@@ -22,6 +22,8 @@ local World = {}
 local handles: Yard.Handles? = nil
 local operator: Operator.Handle? = nil
 local lastKey = ""
+local lastLoad = 0
+local lastHour = 0
 
 local function dusk()
 	Lighting.ClockTime = 18.85
@@ -81,10 +83,18 @@ local function apply(unit: string, heat: boolean, mood: string)
 	end
 	local running = unit == "online" or unit == "derate" or unit == "idle"
 	local plumeTransparency = if running then 0 else 1
+	local load = if typeof(lastLoad) == "number" then lastLoad else 0
 	for _, child in yard.plume:GetChildren() do
 		if child:IsA("BasePart") then
 			local base = if child.Name == "PlumeA" then 0.35 elseif child.Name == "PlumeB" then 0.5 else 0.68
 			child.Transparency = if running then base else plumeTransparency
+			local baseLength = child:GetAttribute("BaseLength")
+			if typeof(baseLength) ~= "number" then
+				baseLength = child.Size.X
+				child:SetAttribute("BaseLength", baseLength)
+			end
+			local scale = 0.2 + 0.8 * load
+			child.Size = Vector3.new(baseLength * scale, child.Size.Y, child.Size.Z)
 		end
 	end
 	local windowColor = if running then Color3.fromRGB(255, 206, 150) else Color3.fromRGB(28, 32, 40)
@@ -110,7 +120,9 @@ local function apply(unit: string, heat: boolean, mood: string)
 	for _, light in yard.sodium do
 		light.Brightness = sodiumBrightness
 	end
-	yard.stackWash.Brightness = if running then 1.6 else 0
+	yard.stackWash.Brightness = if running then 0.4 + 1.4 * load else 0
+	local clockHour = if lastHour >= 1 then lastHour else 8
+	Lighting.ClockTime = 5 + (clockHour / 24) * 16
 	yard.filterLight.Brightness = if mood == "filter" then 2.2 else 0
 	yard.filterLamp.Color = if mood == "filter" then Color3.fromRGB(255, 48, 40) else Color3.fromRGB(70, 24, 24)
 	if heat then
@@ -125,9 +137,30 @@ local function apply(unit: string, heat: boolean, mood: string)
 	end
 end
 
-function World.setScene(unit: string, heat: boolean, board: TickerBoard.Board, bypassMood: string?)
+function World.setScene(
+	unit: string,
+	heat: boolean,
+	board: TickerBoard.Board,
+	bypassMood: string?,
+	loadFraction: number?,
+	marketHour: number?
+)
 	local bypass = if typeof(bypassMood) == "string" then bypassMood else ""
-	local key = unit .. "|" .. (if heat then "1" else "0") .. "|" .. TickerBoard.signature(board) .. "|" .. bypass
+	local load = if typeof(loadFraction) == "number" then math.clamp(loadFraction, 0, 1) else 0
+	local hour = if typeof(marketHour) == "number" then marketHour else 0
+	lastLoad = load
+	lastHour = hour
+	local key = unit
+		.. "|"
+		.. (if heat then "1" else "0")
+		.. "|"
+		.. TickerBoard.signature(board)
+		.. "|"
+		.. bypass
+		.. "|"
+		.. string.format("%.2f", load)
+		.. "|"
+		.. tostring(hour)
 	if key == lastKey then
 		return
 	end

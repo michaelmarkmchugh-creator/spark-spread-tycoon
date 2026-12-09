@@ -18,7 +18,9 @@ local function loadModule(parent: Instance, name: string): any
 end
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Career = loadModule(Shared, "Career")
 local Config = loadModule(Shared, "Config")
+local ProfileRecord = loadModule(Shared, "ProfileRecord")
 local Decisions = loadModule(Shared, "Decisions")
 local DebugCommands = loadModule(Shared, "DebugCommands")
 local Format = loadModule(Shared, "Format")
@@ -82,6 +84,30 @@ type Run = {
 	forcedOutage: boolean,
 	lateStartHours: number,
 	lateStartHoursNext: number,
+	eveningMwh: number,
+	captureSum: number,
+	captureHours: number,
+	hadTrip: boolean,
+	investigated: boolean,
+	swappedFilter: boolean,
+	rodeDerate: boolean,
+	hotRestart: boolean,
+	onlineDuringSpike: boolean,
+	quietShift: boolean,
+	forecastTease: string,
+	xp: number,
+	lifetimeEarnings: number,
+	daysPlayed: number,
+	bestCaptureRate: number,
+	tripsAvoided: number,
+	achievements: { string },
+	dayGrade: string,
+	dayTip: string,
+	dayPerfect: number,
+	dayXp: number,
+	rankedUp: boolean,
+	rankName: string,
+	teaseText: string,
 }
 
 type Env = {
@@ -174,6 +200,30 @@ local function blankRun(player: Player, fullDay: boolean): Run
 		forcedOutage = false,
 		lateStartHours = 0,
 		lateStartHoursNext = 0,
+		eveningMwh = 0,
+		captureSum = 0,
+		captureHours = 0,
+		hadTrip = false,
+		investigated = false,
+		swappedFilter = false,
+		rodeDerate = false,
+		hotRestart = false,
+		onlineDuringSpike = false,
+		quietShift = false,
+		forecastTease = "",
+		xp = 0,
+		lifetimeEarnings = 0,
+		daysPlayed = 0,
+		bestCaptureRate = 0,
+		tripsAvoided = 0,
+		achievements = {},
+		dayGrade = "",
+		dayTip = "",
+		dayPerfect = 0,
+		dayXp = 0,
+		rankedUp = false,
+		rankName = "Trainee Operator",
+		teaseText = "",
 	}
 end
 
@@ -186,6 +236,9 @@ local function mixSeed(userId: number, roundsCompleted: number): number
 end
 
 local function unitEventCount(roundsCompleted: number, rng: any): number
+	if Career.wantsQuietShift(roundsCompleted, rng()) then
+		return 0
+	end
 	if roundsCompleted <= 0 then
 		return Config.Scenarios.FirstRoundUnitEvents
 	end
@@ -200,6 +253,7 @@ local function planUnit(player: Player, run: Run)
 	local count = unitEventCount(run.roundsCompleted, rng)
 	local minHour = if phase == "RealTime" then hourIndex + 1 else 1
 	run.queued = Scenarios.plan(rng, "Unit", count, minHour)
+	run.quietShift = count == 0 and #queuedMarket == 0
 end
 
 local function setNotice(run: Run, text: string)
@@ -319,6 +373,13 @@ local function persistLateStart(run: Run)
 				roundsCompleted = run.roundsCompleted,
 				displayName = player.DisplayName,
 				lateStartHours = run.lateStartHoursNext,
+				xp = run.xp,
+				lifetimeEarnings = run.lifetimeEarnings,
+				daysPlayed = run.daysPlayed,
+				bestCaptureRate = run.bestCaptureRate,
+				tripsAvoided = run.tripsAvoided,
+				achievements = run.achievements,
+				forecastTease = run.forecastTease,
 			}
 			task.spawn(function()
 				Persistence.save(player.UserId, snapshot)
@@ -440,6 +501,19 @@ local function stepPlayer(run: Run, hour: number, price: number)
 	run.lastRevenue = result.revenue
 	run.lastFuel = result.fuelCost
 	run.lastProfit = result.profit
+	if hour >= 19 then
+		run.eveningMwh = run.eveningMwh + result.outputMW
+	end
+	if scheduled > 0 then
+		run.captureSum = run.captureSum + math.min(result.outputMW, scheduled) / scheduled
+		run.captureHours = run.captureHours + 1
+	end
+	if result.tripped or tripped then
+		run.hadTrip = true
+	end
+	if currentSpiked and result.outputMW > 0 then
+		run.onlineDuringSpike = true
+	end
 end
 
 local function statusFor(run: Run, env: Env): string
@@ -587,6 +661,8 @@ local function roundSecondsLeft(): number
 	return left
 end
 
+local statusKindFor: (Run, Env) -> string
+
 local function buildSnapshot(player: Player, run: Run)
 	local env = environmentFor(run)
 	local alarms = collectAlarms(run)
@@ -651,7 +727,74 @@ local function buildSnapshot(player: Player, run: Run)
 		roundsCompleted = run.roundsCompleted,
 		simpleHud = (not run.profileReady) or run.roundsCompleted <= 0,
 		advancedUnlocked = run.profileReady and run.roundsCompleted > 0,
+		loadPercent = TickerBoard.loadPercent(
+			run.outputMW,
+			PlantModel.availableMW(env.ambientF, env.derate, modifiersFor())
+		),
+		statusKind = statusKindFor(run, env),
+		quietShift = run.quietShift and not run.hadTrip,
+		dayGrade = run.dayGrade,
+		dayTip = run.dayTip,
+		dayPerfect = run.dayPerfect,
+		dayXp = run.dayXp,
+		rankedUp = run.rankedUp,
+		rankName = run.rankName,
+		teaseText = run.teaseText,
+		xp = run.xp,
+		lifetimeEarnings = run.lifetimeEarnings,
+		daysPlayed = run.daysPlayed,
+		bestCaptureRate = run.bestCaptureRate,
+		tripsAvoided = run.tripsAvoided,
+		goals = Career.scoreGoals({
+			profit = run.profit,
+			prices = actual,
+			hadTrip = run.hadTrip,
+			investigated = run.investigated,
+			swappedFilter = run.swappedFilter,
+			rodeDerate = run.rodeDerate,
+			hotRestart = run.hotRestart,
+			captureRate = if run.captureHours > 0 then run.captureSum / run.captureHours else 0,
+			captureHours = run.captureHours,
+			eveningMwh = run.eveningMwh,
+			quiet = run.quietShift,
+			onlineDuringSpike = run.onlineDuringSpike,
+			fullDay = run.fullDay,
+		}),
+		achievements = run.achievements,
+		boards = Leaderboard.boards(),
 	}
+end
+
+function statusKindFor(run: Run, env: Env): string
+	local restarting = run.startupHoursRemaining > 0
+	for _, active in run.scenarios do
+		if active.recovering then
+			restarting = true
+		end
+	end
+	if restarting then
+		return "restarting"
+	end
+	if run.tripped or env.trip then
+		return "tripped"
+	end
+	if env.derate > 0.01 or run.filterChoice == "RunDerated" then
+		return "derated"
+	end
+	if phase == "RealTime" and run.outputMW <= 0 then
+		return "off"
+	end
+	if phase ~= "RealTime" then
+		local anyMw = false
+		for hour = 1, HOURS do
+			if (run.schedule[hour] or 0) > 0 then
+				anyMw = true
+				break
+			end
+		end
+		return if anyMw then "running" else "off"
+	end
+	return "running"
 end
 
 local function liveReadout(): (number, number)
@@ -735,7 +878,15 @@ local broadcastWarned = false
 
 local function broadcast()
 	local unit, heat, board = sceneFor()
-	World.setScene(unit, heat, board, sceneBypass())
+	local busiest = 0
+	for _, player in Players:GetPlayers() do
+		local run = runs[player]
+		if run and run.outputMW > busiest then
+			busiest = run.outputMW
+		end
+	end
+	local load = busiest / math.max(Config.Plant.NameplateMW, 1)
+	World.setScene(unit, heat, board, sceneBypass(), load, hourIndex)
 	if #forecast < HOURS then
 		return
 	end
@@ -894,11 +1045,13 @@ local function onResponse(player: Player, payload: any)
 			)
 		end
 		if response.choice == "SwapFilterNow" then
+			run.swappedFilter = true
 			run.filterChoice = response.choice
 			run.filterOfflineLeft = Config.Decisions.FilterSwapOfflineHours
 			active.resolved = true
 			setNotice(run, "Filter swap. Offline for about an hour, then full output.")
 		elseif response.choice == "RunDerated" then
+			run.rodeDerate = true
 			run.filterChoice = response.choice
 			run.filterTripHour = math.max(hourIndex, active.startedHour) + Config.Decisions.FilterTripAfterHours
 			setNotice(run, "Running derated. If the clog is still in at the deadline, the unit trips.")
@@ -910,6 +1063,7 @@ local function onResponse(player: Player, payload: any)
 			run.heatChoice = response.choice
 			setNotice(run, "Riding the heat wave. Lower MW, high price, no extra O&M.")
 		elseif response.choice == "HotRestart" then
+			run.hotRestart = true
 			run.tripChoice = response.choice
 			active.recovering = true
 			run.tripped = false
@@ -921,6 +1075,7 @@ local function onResponse(player: Player, payload: any)
 			run.stMW = 0
 			setNotice(run, "Hot restart. Startup fuel, then the unit ramps. A repeat trip is possible.")
 		elseif response.choice == "InvestigateFirst" then
+			run.investigated = true
 			run.tripChoice = response.choice
 			active.recovering = true
 			run.tripped = false
@@ -1011,6 +1166,13 @@ local function onDismiss(player: Player)
 			roundsCompleted = run.roundsCompleted,
 			displayName = player.DisplayName,
 			lateStartHours = if run.lateStartHoursNext > 0 then run.lateStartHoursNext else run.lateStartHours,
+			xp = run.xp,
+			lifetimeEarnings = run.lifetimeEarnings,
+			daysPlayed = run.daysPlayed,
+			bestCaptureRate = run.bestCaptureRate,
+			tripsAvoided = run.tripsAvoided,
+			achievements = run.achievements,
+			forecastTease = run.forecastTease,
 		})
 	end)
 	broadcast()
@@ -1135,6 +1297,14 @@ local function carry(from: Run?, into: Run)
 	into.profileReady = from.profileReady
 	into.displayName = from.displayName
 	into.lateStartHours = from.lateStartHoursNext
+	into.xp = from.xp
+	into.lifetimeEarnings = from.lifetimeEarnings
+	into.daysPlayed = from.daysPlayed
+	into.bestCaptureRate = from.bestCaptureRate
+	into.tripsAvoided = from.tripsAvoided
+	into.achievements = table.clone(from.achievements)
+	into.forecastTease = from.forecastTease
+	into.rankName = from.rankName
 end
 
 local function resetRunsForNewDay()
@@ -1176,10 +1346,58 @@ local function finalize()
 			continue
 		end
 		run.roundsCompleted = run.roundsCompleted + 1
-		local improved = false
-		if run.profit > 0 and (run.bestProfit == nil or run.profit > run.bestProfit) then
-			run.bestProfit = run.profit
-			improved = true
+		local captureRate = if run.captureHours > 0 then run.captureSum / run.captureHours else 0
+		local facts: Career.DayFacts = {
+			profit = run.profit,
+			prices = actual,
+			hadTrip = run.hadTrip,
+			investigated = run.investigated,
+			swappedFilter = run.swappedFilter,
+			rodeDerate = run.rodeDerate,
+			hotRestart = run.hotRestart,
+			captureRate = captureRate,
+			captureHours = run.captureHours,
+			eveningMwh = run.eveningMwh,
+			quiet = run.quietShift,
+			onlineDuringSpike = run.onlineDuringSpike,
+			fullDay = true,
+		}
+		local achieved: { [string]: boolean } = {}
+		for _, id in run.achievements do
+			achieved[id] = true
+		end
+		local previousBest = run.bestProfit
+		local result = Career.applyDay({
+			xp = run.xp,
+			lifetimeEarnings = run.lifetimeEarnings,
+			daysPlayed = run.daysPlayed,
+			bestDayProfit = run.bestProfit or 0,
+			bestCaptureRate = run.bestCaptureRate,
+			tripsAvoided = run.tripsAvoided,
+			achievements = achieved,
+		}, facts)
+		run.xp = result.stats.xp
+		run.lifetimeEarnings = result.stats.lifetimeEarnings
+		run.daysPlayed = result.stats.daysPlayed
+		run.bestCaptureRate = result.stats.bestCaptureRate
+		run.tripsAvoided = result.stats.tripsAvoided
+		run.achievements = ProfileRecord.achievementList(result.stats.achievements)
+		run.dayGrade = result.grade
+		run.dayTip = result.tip
+		run.dayPerfect = result.perfect
+		run.dayXp = result.xpGain
+		run.rankedUp = result.rankedUp
+		run.rankName = result.rank.name
+		local tease = Career.tease(seed + player.UserId)
+		run.forecastTease = tease.id
+		run.teaseText = tease.text
+		if result.stats.bestDayProfit > 0 then
+			run.bestProfit = result.stats.bestDayProfit
+		end
+		Leaderboard.recordDay(player.UserId, player.DisplayName, math.max(0, run.profit))
+		Leaderboard.recordLife(player.UserId, player.DisplayName, run.lifetimeEarnings)
+		local improved = run.profit > 0 and (previousBest == nil or run.profit > previousBest)
+		if improved then
 			Leaderboard.record(player.UserId, player.DisplayName, run.profit)
 			run.summaryNote = story .. "Personal best is on the board. Saving…"
 		elseif run.profit <= 0 then
@@ -1197,6 +1415,13 @@ local function finalize()
 			roundsCompleted = run.roundsCompleted,
 			displayName = player.DisplayName,
 			lateStartHours = run.lateStartHoursNext,
+			xp = run.xp,
+			lifetimeEarnings = run.lifetimeEarnings,
+			daysPlayed = run.daysPlayed,
+			bestCaptureRate = run.bestCaptureRate,
+			tripsAvoided = run.tripsAvoided,
+			achievements = run.achievements,
+			forecastTease = run.forecastTease,
 		}
 		local profit = run.profit
 		task.spawn(function()
@@ -1249,6 +1474,14 @@ local function runOneRound()
 	seed = nextSeed()
 	marketRng = Rng.new(seed)
 	forecast = MarketModel.buildForecast(marketRng)
+	for _, player in Players:GetPlayers() do
+		local previous = runs[player]
+		if previous and previous.forecastTease ~= "" then
+			forecast = Career.applyTease(forecast, previous.forecastTease)
+			previous.forecastTease = ""
+			break
+		end
+	end
 	actual = table.create(HOURS, -1)
 	marketActives = {}
 	local marketRoll = Rng.new(seed + 17)
@@ -1316,6 +1549,16 @@ local function onPlayer(player: Player)
 		run.roundsCompleted = profile.roundsCompleted
 		run.profileReady = true
 		run.displayName = player.DisplayName
+		run.xp = profile.xp
+		run.lifetimeEarnings = profile.lifetimeEarnings
+		run.daysPlayed = profile.daysPlayed
+		run.bestCaptureRate = profile.bestCaptureRate
+		run.tripsAvoided = profile.tripsAvoided
+		run.achievements = profile.achievements
+		run.rankName = Career.rankFor(profile.xp).name
+		if profile.forecastTease ~= "" and run.forecastTease == "" then
+			run.forecastTease = profile.forecastTease
+		end
 		if profile.lateStartHours > 0 and run.lateStartHours <= 0 and run.lateStartHoursNext <= 0 then
 			local serveNow = phase == "DayAhead"
 				or phase == "Boot"
@@ -1391,6 +1634,7 @@ function RoundService.start()
 	responseEvent = makeEvent(folder, Net.ScenarioResponse)
 	dismissEvent = makeEvent(folder, Net.DismissTutorial)
 	debugEvent = makeEvent(folder, Net.DebugForce)
+	local advanceEvent = makeEvent(folder, Net.Advance)
 
 	bind(setScheduleEvent, onSetSchedule)
 	bind(responseEvent, onResponse)
@@ -1398,6 +1642,16 @@ function RoundService.start()
 		onDismiss(player)
 	end)
 	bind(debugEvent, onDebug)
+	bind(advanceEvent, function(player: Player)
+		if phase ~= "Summary" then
+			return
+		end
+		local run = runs[player]
+		if run == nil then
+			return
+		end
+		skipFlag = true
+	end)
 
 	World.start()
 	Leaderboard.start()

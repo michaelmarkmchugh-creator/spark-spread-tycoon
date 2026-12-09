@@ -353,6 +353,8 @@ local Config = {
 	DataStores = {
 		PlayerProfile = "SST_PlayerProfile_v1",
 		Leaderboard = "SST_BestDayProfit_v1",
+		Lifetime = "SST_LifetimeEarnings_v1",
+		DailyPrefix = "SST_DailyProfit_v1_",
 	},
 
 	-- 0 skips MarketplaceService entirely. Paste a real pass id only after the
