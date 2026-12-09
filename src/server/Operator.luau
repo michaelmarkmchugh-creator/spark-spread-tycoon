@@ -64,12 +64,15 @@ function Operator.build(parent: Instance): Handle
 	local mug = limb(model, "Mug", Vector3.new(0.45, 0.6, 0.45), MUG, Enum.Material.SmoothPlastic)
 	mug.Shape = Enum.PartType.Cylinder
 
+	-- The head sits inside the control room. A billboard there is cut off by
+	-- the walls (the heat line was showing as "…ter, and" through the side).
+	-- Park the bubble above the roof and just outside the glass, toward spawn.
 	local bubble = Instance.new("BillboardGui")
 	bubble.Name = "Speech"
-	bubble.Size = UDim2.fromOffset(240, 72)
-	bubble.StudsOffsetWorldSpace = Vector3.new(0, 2.6, 0)
-	bubble.AlwaysOnTop = false
-	bubble.MaxDistance = 70
+	bubble.Size = UDim2.fromOffset(320, 104)
+	bubble.StudsOffsetWorldSpace = Vector3.new(0, 4.6, 10)
+	bubble.AlwaysOnTop = true
+	bubble.MaxDistance = 80
 	bubble.LightInfluence = 0
 	bubble.Parent = head
 	local plate = Instance.new("TextLabel")
@@ -79,9 +82,18 @@ function Operator.build(parent: Instance): Handle
 	plate.Font = Enum.Font.GothamMedium
 	plate.TextSize = 15
 	plate.TextWrapped = true
+	plate.TextXAlignment = Enum.TextXAlignment.Center
+	plate.TextYAlignment = Enum.TextYAlignment.Center
+	plate.ClipsDescendants = true
 	plate.TextColor3 = Color3.fromRGB(236, 240, 245)
 	plate.Text = LINES.idle
 	plate.Parent = bubble
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, 8)
+	pad.PaddingBottom = UDim.new(0, 8)
+	pad.PaddingLeft = UDim.new(0, 10)
+	pad.PaddingRight = UDim.new(0, 10)
+	pad.Parent = plate
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, 8)
 	corner.Parent = plate
