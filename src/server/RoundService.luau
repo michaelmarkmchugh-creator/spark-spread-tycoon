@@ -78,6 +78,10 @@ type Run = {
 	filterChoice: string,
 	filterOfflineLeft: number,
 	filterTripHour: number,
+	choices: { [string]: string },
+	secureOfflineLeft: number,
+	rideTripHour: number,
+	rideAlarmId: string,
 	heatChoice: string,
 	tripChoice: string,
 	startupFuelPerHour: number,
@@ -197,6 +201,10 @@ local function blankRun(player: Player, fullDay: boolean): Run
 		filterChoice = "",
 		filterOfflineLeft = 0,
 		filterTripHour = 0,
+		choices = {},
+		secureOfflineLeft = 0,
+		rideTripHour = 0,
+		rideAlarmId = "",
 		heatChoice = "",
 		tripChoice = "",
 		startupFuelPerHour = -1,
@@ -455,6 +463,18 @@ local function stepPlayer(run: Run, hour: number, price: number)
 	resolveBypass(run)
 	activateDue(run.scenarios, run.queued, hour)
 	expire(run.scenarios, hour)
+	if run.rideTripHour > 0 and hour >= run.rideTripHour then
+		local alarmId = run.rideAlarmId
+		run.rideTripHour = 0
+		run.rideAlarmId = ""
+		if alarmId ~= "" then
+			resolveNamed(run.scenarios, alarmId)
+		end
+		if findActive(run.scenarios, "UnitTrip") == nil then
+			activate(run.scenarios, "UnitTrip", hour)
+		end
+		table.insert(run.decisionLines, "The alarm was left in. The unit tripped.")
+	end
 	if run.filterChoice == "RunDerated" and run.filterTripHour > 0 and hour >= run.filterTripHour then
 		resolveNamed(run.scenarios, "CloggedFuelGasFilter")
 		run.filterChoice = "Tripped"
@@ -485,7 +505,7 @@ local function stepPlayer(run: Run, hour: number, price: number)
 		scheduled = 0
 		run.schedule[hour] = 0
 	end
-	if run.filterOfflineLeft > 0 then
+	if run.filterOfflineLeft > 0 or run.secureOfflineLeft > 0 then
 		scheduled = 0
 	end
 	if run.forcedOutage or (run.lateStartHours > 0 and hour <= run.lateStartHours) then
@@ -516,6 +536,9 @@ local function stepPlayer(run: Run, hour: number, price: number)
 	})
 	if run.filterOfflineLeft > 0 then
 		run.filterOfflineLeft = run.filterOfflineLeft - 1
+	end
+	if run.secureOfflineLeft > 0 then
+		run.secureOfflineLeft = run.secureOfflineLeft - 1
 	end
 	if run.repeatOfflineLeft > 0 then
 		run.repeatOfflineLeft = run.repeatOfflineLeft - 1
@@ -1040,6 +1063,12 @@ local function onResponse(player: Player, payload: any)
 		return
 	end
 	if response.choice ~= "" then
+		if run.choices[def.id] ~= nil then
+			setNotice(run, "You already chose on this alarm.")
+			broadcast()
+			return
+		end
+		run.choices[def.id] = response.choice
 		local locked = (def.id == "CloggedFuelGasFilter" and run.filterChoice ~= "")
 			or (def.id == "HeatWave" and run.heatChoice ~= "")
 			or (def.id == "UnitTrip" and run.tripChoice ~= "")
@@ -1115,6 +1144,19 @@ local function onResponse(player: Player, payload: any)
 			run.gtMW = mw * gtShare
 			run.stMW = mw - run.gtMW
 			setNotice(run, "Back on the line. The trip is bypassed in the DCS.")
+		elseif response.choice == "SecureOffline" then
+			active.resolved = true
+			run.secureOfflineLeft = Config.Decisions.AlarmSecureOfflineHours
+			run.outputMW = 0
+			run.gtMW = 0
+			run.stMW = 0
+			setNotice(run, "Secured. Offline for about an hour, then the alarm is clear.")
+		elseif response.choice == "HoldDerate" then
+			setNotice(run, "Derated until it clears. Less MW, and no trip from this alarm.")
+		elseif response.choice == "RideAlarm" then
+			run.rideAlarmId = def.id
+			run.rideTripHour = math.max(hourIndex, active.startedHour) + Config.Decisions.AlarmRideHours
+			setNotice(run, "Holding load. If it is still out of limits, the unit trips.")
 		end
 		broadcast()
 		return

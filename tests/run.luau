@@ -1988,6 +1988,33 @@ test("six day types change the market and announce themselves", function()
 	end
 end)
 
+test("new plant alarms have three free responses and a worse ride", function()
+	if Scenarios.validate() ~= nil then
+		error(Scenarios.validate())
+	end
+	for _, id in { "HrsgDrumLevel", "LubeOilTemp", "FuelGasPressure", "InletFilterDp" } do
+		local alarm = Scenarios.get(id)
+		if alarm == nil or #alarm.responses ~= 3 then
+			error(id)
+		end
+		for _, response in alarm.responses do
+			if response.cost ~= 0 then
+				error(id .. " charges")
+			end
+			local lower = string.lower(response.label)
+			if string.find(lower, "robux", 1, true) then
+				error(id)
+			end
+		end
+	end
+	local secure = Decisions.impact("SecureOffline", 80, 300, 3, 8, 1)
+	local hold = Decisions.impact("HoldDerate", 80, 300, 3, 8, 1)
+	local ride = Decisions.impact("RideAlarm", 80, 300, 3, 8, 1)
+	if not (ride < secure and secure < hold and hold < 0) then
+		error(string.format("ride %.0f secure %.0f hold %.0f", ride, secure, hold))
+	end
+end)
+
 for _, case in cases do
 	local ok, err = pcall(case.fn)
 	if ok then

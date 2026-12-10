@@ -66,6 +66,10 @@ local ALIASES: { [string]: string } = {
 	heatwave = "HeatWave",
 	trip = "UnitTrip",
 	unittrip = "UnitTrip",
+	drum = "HrsgDrumLevel",
+	lube = "LubeOilTemp",
+	pressure = "FuelGasPressure",
+	inlet = "InletFilterDp",
 }
 
 local cached: { Scenario }? = nil
