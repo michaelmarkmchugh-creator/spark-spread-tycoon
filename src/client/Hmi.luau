@@ -53,7 +53,7 @@ local COLOR = {
 	amberDeep = Color3.fromRGB(122, 92, 11),
 	ink = Color3.fromRGB(23, 20, 10),
 	red = Color3.fromRGB(229, 72, 77),
-	redDeep = Color3.fromRGB(141, 31, 38),
+	redDeep = Color3.fromRGB(92, 18, 24),
 	gold = Color3.fromRGB(216, 189, 106),
 	steel = Color3.fromRGB(43, 62, 90),
 	white = Color3.fromRGB(255, 255, 255),
@@ -528,7 +528,7 @@ local function statusCopy(snapshot: any): (string, string, Color3, Color3)
 		return "DERATED", string.format("%d MW · %s", mw, name), COLOR.ink, COLOR.amber
 	end
 	if kind == "off" then
-		return "OFF", "By plan · 0 MW", COLOR.white, Color3.fromRGB(58, 64, 72)
+		return "OFF", "By plan · 0 MW", COLOR.white, Color3.fromRGB(32, 36, 42)
 	end
 	if kind == "standby" then
 		return "STANDBY", "Awaiting dispatch · 0 MW", COLOR.white, COLOR.steel
@@ -829,7 +829,7 @@ local function openSummary(snapshot: any)
 			card.LayoutOrder = order
 			card.Parent = gui.panelBody
 			order = order + 1
-			local caption = label(card, captionText, 12, COLOR.muted, Enum.Font.GothamBold)
+			local caption = label(card, captionText, 13, COLOR.muted, Enum.Font.GothamBold)
 			caption.Size = UDim2.new(1, 0, 0, 14)
 			local plot = Instance.new("Frame")
 			plot.BackgroundTransparency = 1
@@ -1296,7 +1296,7 @@ local function build(playerGui: PlayerGui)
 	gui.phaseClock.Position = UDim2.fromScale(0.88, 0)
 	gui.phaseClock.Size = UDim2.fromScale(0.12, 1)
 	gui.phaseClock.TextXAlignment = Enum.TextXAlignment.Right
-	gui.phaseName = label(home, "Day ahead", 12, COLOR.muted, Enum.Font.GothamBold)
+	gui.phaseName = label(home, "Day ahead", 13, COLOR.muted, Enum.Font.GothamBold)
 	gui.phaseName.Size = UDim2.new(1, 0, 0, 16)
 	gui.phaseName.LayoutOrder = 4
 
@@ -1312,7 +1312,7 @@ local function build(playerGui: PlayerGui)
 	meter.Parent = home
 	corner(meter, 10)
 	gui.profitMeter = meter
-	label(meter, "Market-day profit", 12, COLOR.muted, Enum.Font.GothamBold).Size = UDim2.new(0.48, -8, 0, 18)
+	label(meter, "Market-day profit", 13, COLOR.muted, Enum.Font.GothamBold).Size = UDim2.new(0.48, -8, 0, 18)
 	local profit = label(meter, "$0", 40, COLOR.green, Enum.Font.GothamBold)
 	profit.Position = UDim2.fromOffset(8, 28)
 	profit.Size = UDim2.new(0.48, -12, 0, 52)
@@ -1337,10 +1337,10 @@ local function build(playerGui: PlayerGui)
 	gui.loadValue = cell(0.75, 0, "Load")
 	gui.priceValue = cell(0.5, 0.5, "Real-time price")
 	gui.outputValue = cell(0.75, 0.5, "Output")
-	gui.gt = label(meter, "", 12, COLOR.muted, Enum.Font.GothamMedium)
+	gui.gt = label(meter, "", 13, COLOR.muted, Enum.Font.GothamMedium)
 	gui.gt.Position = UDim2.new(0.5, 8, 1, -36)
 	gui.gt.Size = UDim2.new(0.5, -12, 0, 16)
-	gui.heat = label(meter, "", 12, COLOR.muted, Enum.Font.GothamMedium)
+	gui.heat = label(meter, "", 13, COLOR.muted, Enum.Font.GothamMedium)
 	gui.heat.Position = UDim2.new(0.5, 8, 1, -18)
 	gui.heat.Size = UDim2.new(0.5, -12, 0, 16)
 
@@ -1385,7 +1385,7 @@ local function build(playerGui: PlayerGui)
 
 	local viewToggle = metalButton(home, "Advanced view")
 	viewToggle.LayoutOrder = 8
-	viewToggle.Size = UDim2.new(1, 0, 0, 40)
+	viewToggle.Size = UDim2.new(1, 0, 0, 44)
 	viewToggle.MouseButton1Click:Connect(function()
 		gui.advancedView = not gui.advancedView
 		if lastSnapshot then
@@ -1494,7 +1494,7 @@ local function build(playerGui: PlayerGui)
 		card.Parent = strips
 		corner(card, 8)
 		stroke(card, COLOR.line)
-		local caption = label(card, captionText, 12, COLOR.muted, Enum.Font.GothamBold)
+		local caption = label(card, captionText, 13, COLOR.muted, Enum.Font.GothamBold)
 		caption.Position = UDim2.fromOffset(8, 4)
 		caption.Size = UDim2.new(1, -16, 0, 14)
 		local plot = Instance.new("Frame")
@@ -1660,7 +1660,7 @@ local function build(playerGui: PlayerGui)
 		end
 		gui.trip.Visible = false
 	end)
-	label(trip, "Unit status", 12, COLOR.amber, Enum.Font.GothamBold).Position = UDim2.fromOffset(12, 8)
+	label(trip, "Unit status", 13, COLOR.amber, Enum.Font.GothamBold).Position = UDim2.fromOffset(12, 8)
 	local tripped = label(trip, "Tripped", 36, COLOR.text, Enum.Font.GothamBold)
 	tripped.Position = UDim2.fromOffset(12, 28)
 	tripped.Size = UDim2.new(1, -24, 0, 42)
@@ -1745,7 +1745,7 @@ local function build(playerGui: PlayerGui)
 	corner(coach, 12)
 	stroke(coach, COLOR.gold)
 	gui.coach = coach
-	gui.coachCount = label(coach, "Step 1 of 6", 12, COLOR.ink, Enum.Font.GothamBold)
+	gui.coachCount = label(coach, "Step 1 of 6", 13, COLOR.ink, Enum.Font.GothamBold)
 	gui.coachCount.Position = UDim2.fromOffset(12, 8)
 	gui.coachCount.Size = UDim2.new(1, -24, 0, 16)
 	gui.coachCount.ZIndex = 31
@@ -1759,18 +1759,21 @@ local function build(playerGui: PlayerGui)
 	gui.coachBody.Size = UDim2.new(1, -24, 0, 40)
 	gui.coachBody.TextWrapped = true
 	gui.coachBody.ZIndex = 31
-	gui.coachWait = label(coach, "", 12, COLOR.greenDeep, Enum.Font.GothamBold)
+	gui.coachWait = label(coach, "", 13, COLOR.greenDeep, Enum.Font.GothamBold)
 	gui.coachWait.Position = UDim2.fromOffset(12, 108)
-	gui.coachWait.Size = UDim2.new(1, -90, 0, 18)
+	gui.coachWait.Size = UDim2.new(1, -148, 0, 18)
 	gui.coachWait.ZIndex = 31
 	local skip = Instance.new("TextButton")
 	skip.BackgroundTransparency = 1
 	skip.Font = Enum.Font.GothamMedium
-	skip.TextSize = 13
+	skip.TextSize = 14
 	skip.TextColor3 = COLOR.ink
 	skip.Text = "Skip tutorial"
-	skip.Size = UDim2.fromOffset(90, 22)
-	skip.Position = UDim2.new(1, -100, 1, -28)
+	skip.BackgroundColor3 = COLOR.gold
+	skip.BackgroundTransparency = 0
+	skip.Size = UDim2.fromOffset(132, 44)
+	skip.Position = UDim2.new(1, -144, 1, -48)
+	corner(skip, 8)
 	skip.ZIndex = 31
 	skip.Parent = coach
 	skip.MouseButton1Click:Connect(function()

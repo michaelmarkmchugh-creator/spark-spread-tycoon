@@ -23,6 +23,7 @@ local RemoteGuard = loadShared("RemoteGuard")
 local UiBudget = loadShared("UiBudget")
 local Progression = loadShared("Progression")
 local DayReport = loadShared("DayReport")
+local Contrast = loadShared("Contrast")
 local Settings = loadShared("Settings")
 local TutorialAnalytics = loadShared("TutorialAnalytics")
 local ViewMode = loadShared("ViewMode")
@@ -1875,6 +1876,31 @@ test("the day report names the grade, the best hour, and one change", function()
 	end
 	if review.price[16] ~= 90 or review.output[16] ~= 300 or review.profit[16] <= 0 then
 		error("hour bars")
+	end
+end)
+
+test("status colors clear contrast and taps are at least 44 px", function()
+	for _, pair in Contrast.statusPairs() do
+		local score = Contrast.ratio(pair.ink, pair.fill)
+		if not Contrast.passes(pair.ink, pair.fill) then
+			error(string.format("%s contrast %.2f", pair.name, score))
+		end
+	end
+	if not Contrast.tap(120, 44) or Contrast.tap(90, 22) or Contrast.tap(40, 44) then
+		error("tap target rule")
+	end
+	if Contrast.MinimumBodyPx < 13 then
+		error("body text floor")
+	end
+	local hmi = fs.readFile("src/client/Hmi.luau")
+	if string.find(hmi, "58, 64, 72", 1, true) or string.find(hmi, "141, 31, 38", 1, true) then
+		error("a status fill is still below the contrast bar")
+	end
+	if string.find(hmi, "fromOffset(132, 44)", 1, true) == nil then
+		error("the skip control should be a 44 px target")
+	end
+	if string.find(hmi, "viewToggle.Size = UDim2.new(1, 0, 0, 44)", 1, true) == nil then
+		error("advanced view should be a 44 px target")
 	end
 end)
 
