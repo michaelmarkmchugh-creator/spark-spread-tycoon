@@ -153,13 +153,17 @@ local function signCell(parent: Instance, xScale: number, yScale: number): TextL
 	label.Position = UDim2.new(xScale, if xScale > 0 then 8 else 10, yScale, if yScale > 0 then 4 else 2)
 	label.Size = UDim2.new(0.5, -16, 0.5, -8)
 	label.Font = Enum.Font.GothamBold
-	label.TextSize = 28
-	label.TextWrapped = false
+	label.TextScaled = true
+	label.TextWrapped = true
 	label.TextColor3 = SIGN_AMBER
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	label.TextYAlignment = Enum.TextYAlignment.Center
-	label.TextTruncate = Enum.TextTruncate.AtEnd
+	label.TextTruncate = Enum.TextTruncate.None
 	label.Text = ""
+	local limit = Instance.new("UITextSizeConstraint")
+	limit.MinTextSize = 8
+	limit.MaxTextSize = 28
+	limit.Parent = label
 	label.ZIndex = 2
 	label.Parent = parent
 	return label

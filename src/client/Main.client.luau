@@ -3,6 +3,8 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local function loadModule(parent: Instance, name: string): any
 	local child = parent:WaitForChild(name)
@@ -13,6 +15,7 @@ local function loadModule(parent: Instance, name: string): any
 end
 
 local Config = loadModule(ReplicatedStorage:WaitForChild("Shared"), "Config")
+local ControlRoom = loadModule(ReplicatedStorage:WaitForChild("Shared"), "ControlRoom")
 local Hmi = loadModule(script.Parent, "Hmi")
 
 print(("[%s] client started"):format(Config.GameName))
@@ -51,6 +54,25 @@ local function mountTestBanner()
 end
 
 mountTestBanner()
+
+-- The shift lead's line is a billboard. It stays off unless this player is
+-- inside the control room. There is no enterable interior yet.
+local speechGui: BillboardGui? = nil
+RunService.Heartbeat:Connect(function()
+	if speechGui == nil or speechGui.Parent == nil then
+		local plant = Workspace:FindFirstChild("Plant")
+		local found = if plant then plant:FindFirstChild("Speech", true) else nil
+		speechGui = if found and found:IsA("BillboardGui") then found else nil
+	end
+	local gui = speechGui
+	if gui == nil then
+		return
+	end
+	local character = Players.LocalPlayer.Character
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	local inside = root ~= nil and root:IsA("BasePart") and ControlRoom.contains(root.Position)
+	gui.Enabled = inside
+end)
 
 local ok, err = pcall(function()
 	Hmi.start()

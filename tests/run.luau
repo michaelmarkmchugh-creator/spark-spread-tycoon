@@ -1117,10 +1117,10 @@ end)
 
 test("control-room sign is a 2x2 hour, price, load, and output board", function()
 	local hourLine, loadLine, priceLine, outputLine = TickerBoard.cells(TickerBoard.blank())
-	if hourLine ~= "H.E. - --" or loadLine ~= "Load - --%" then
+	if hourLine ~= "Hour ending —" or loadLine ~= "Load —%" then
 		error(hourLine .. " / " .. loadLine)
 	end
-	if priceLine ~= "R.T.P. - $--.--/MWh" or outputLine ~= "Output - --- MW" then
+	if priceLine ~= "Real-time price $—/MWh" or outputLine ~= "Output — MW" then
 		error(priceLine .. " / " .. outputLine)
 	end
 
@@ -1133,16 +1133,16 @@ test("control-room sign is a 2x2 hour, price, load, and output board", function(
 		summary = false,
 	}
 	hourLine, loadLine, priceLine, outputLine = TickerBoard.cells(live)
-	if hourLine ~= "H.E. - 08" then
+	if hourLine ~= "Hour ending 08" then
 		error(hourLine)
 	end
-	if loadLine ~= "Load - 70%" then
+	if loadLine ~= "Load 70%" then
 		error(loadLine)
 	end
-	if priceLine ~= "R.T.P. - $48.00/MWh" then
+	if priceLine ~= "Real-time price $48.00/MWh" then
 		error(priceLine)
 	end
-	if outputLine ~= "Output - 210 MW" then
+	if outputLine ~= "Output 210 MW" then
 		error(outputLine)
 	end
 	if TickerBoard.loadPercent(0, 300) ~= 0 or TickerBoard.loadPercent(-5, 300) ~= 0 then
@@ -1160,10 +1160,10 @@ test("control-room sign is a 2x2 hour, price, load, and output board", function(
 		summary = false,
 	}
 	hourLine, loadLine, priceLine, outputLine = TickerBoard.cells(offline)
-	if hourLine ~= "H.E. - 24" or loadLine ~= "Load - 0%" then
+	if hourLine ~= "Hour ending 24" or loadLine ~= "Load 0%" then
 		error(hourLine .. " / " .. loadLine)
 	end
-	if priceLine ~= "R.T.P. - $180.50/MWh" or outputLine ~= "Output - 0 MW" then
+	if priceLine ~= "Real-time price $180.50/MWh" or outputLine ~= "Output 0 MW" then
 		error(priceLine .. " / " .. outputLine)
 	end
 	if TickerBoard.signature(live) ~= TickerBoard.signature(live) then
@@ -1184,7 +1184,7 @@ test("control-room sign is a 2x2 hour, price, load, and output board", function(
 		error("spike flag is part of the scene key")
 	end
 	local _, _, spikedPrice = TickerBoard.cells(spiked)
-	if spikedPrice ~= "R.T.P. - $48.00/MWh" then
+	if spikedPrice ~= "Real-time price $48.00/MWh" then
 		error(spikedPrice)
 	end
 	local _, _, bigPrice = TickerBoard.cells({
@@ -1195,15 +1195,52 @@ test("control-room sign is a 2x2 hour, price, load, and output board", function(
 		spiked = false,
 		summary = false,
 	})
-	-- The sign is sized for the comma form, which is the longer of the two.
-	if #bigPrice > #"R.T.P. - $1,234.56/MWh" then
+	if bigPrice ~= "Real-time price $1234.56/MWh" then
 		error(bigPrice)
 	end
-	if TickerBoard.outputText(999) ~= "Output - 999 MW" then
+	if string.find(bigPrice, "/MWh", 1, true) == nil then
+		error("price is missing its unit")
+	end
+	if TickerBoard.outputText(999) ~= "Output 999 MW" then
 		error(TickerBoard.outputText(999))
 	end
-	if TickerBoard.loadText(100) ~= "Load - 100%" then
+	if TickerBoard.loadText(100) ~= "Load 100%" then
 		error(TickerBoard.loadText(100))
+	end
+end)
+
+local ControlRoom = loadShared("ControlRoom")
+local Tutorial = loadShared("Tutorial")
+
+test("shift-lead speech stays hidden until the control room can be entered", function()
+	if ControlRoom.contains({ X = -18, Y = 4.5, Z = -28 } :: any) then
+		error("a solid control room has no interior")
+	end
+	ControlRoom.enterable = true
+	if not ControlRoom.contains({ X = -18, Y = 4.5, Z = -28 } :: any) then
+		ControlRoom.enterable = false
+		error("the chair should sit inside the room once it can be entered")
+	end
+	if ControlRoom.contains({ X = 22, Y = 3, Z = 12 } :: any) then
+		ControlRoom.enterable = false
+		error("spawn is outside the control room")
+	end
+	ControlRoom.enterable = false
+end)
+
+test("the first-day notes show until they have been seen, and can be replayed by step", function()
+	if not Tutorial.shouldShow(false) then
+		error("an unseen tutorial should show")
+	end
+	if Tutorial.shouldShow(true) then
+		error("a seen tutorial should stay quiet")
+	end
+	if #Tutorial.stepIds ~= 3 then
+		error("expected three tutorial steps")
+	end
+	local first = Tutorial.step(1)
+	if first == nil or first.Body ~= "Pick how hard to run in each part of the day." then
+		error("step 1 drifted from the tutorial copy")
 	end
 end)
 

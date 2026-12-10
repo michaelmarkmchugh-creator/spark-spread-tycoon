@@ -25,6 +25,7 @@ local Decisions = loadModule(Shared, "Decisions")
 local DebugCommands = loadModule(Shared, "DebugCommands")
 local Format = loadModule(Shared, "Format")
 local TickerBoard = loadModule(Shared, "TickerBoard")
+local Tutorial = loadModule(Shared, "Tutorial")
 local MarketModel = loadModule(Shared, "MarketModel")
 local Modifiers = loadModule(Shared, "Modifiers")
 local Net = loadModule(Shared, "Net")
@@ -718,7 +719,7 @@ local function buildSnapshot(player: Player, run: Run)
 		notice = notice,
 		statusLine = statusFor(run, env),
 		bestProfit = best,
-		tutorial = run.profileReady and not run.tutorialSeen,
+		tutorial = Tutorial.shouldShow(run.tutorialSeen),
 		supporter = player:GetAttribute("Supporter") == true,
 		debug = debugAllowed(),
 		leaderboardNote = if phase == "Summary" then run.summaryNote else "",
@@ -783,6 +784,9 @@ function statusKindFor(run: Run, env: Env): string
 	end
 	if phase == "RealTime" and run.outputMW <= 0 then
 		return "off"
+	end
+	if phase == "DayAhead" or phase == "Boot" or hourIndex < 1 then
+		return "standby"
 	end
 	if phase ~= "RealTime" then
 		local anyMw = false

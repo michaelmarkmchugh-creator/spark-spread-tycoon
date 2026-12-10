@@ -72,9 +72,12 @@ function Operator.build(parent: Instance): Handle
 	bubble.Name = "Speech"
 	bubble.Size = UDim2.fromOffset(320, 104)
 	bubble.StudsOffsetWorldSpace = Vector3.new(0, 4.6, 10)
-	bubble.AlwaysOnTop = true
-	bubble.MaxDistance = 80
+	bubble.AlwaysOnTop = false
+	bubble.MaxDistance = 40
 	bubble.LightInfluence = 0
+	-- Hidden until a client confirms the player is inside the control room.
+	-- There is no enterable interior yet, so this stays off.
+	bubble.Enabled = false
 	bubble.Parent = head
 	local plate = Instance.new("TextLabel")
 	plate.BackgroundColor3 = Color3.fromRGB(16, 18, 24)

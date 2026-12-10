@@ -46,34 +46,34 @@ end
 function TickerBoard.hourText(hourEnding: number?): string
 	local hour = finite(hourEnding)
 	if hour == nil or hour < 1 then
-		return "H.E. - --"
+		return "Hour ending —"
 	end
-	return string.format("H.E. - %02d", math.clamp(math.floor(hour), 1, 24))
+	return string.format("Hour ending %02d", math.clamp(math.floor(hour), 1, 24))
 end
 
 function TickerBoard.loadText(loadPercent: number?): string
 	local load = finite(loadPercent)
 	if load == nil then
-		return "Load - --%"
+		return "Load —%"
 	end
 	local pct = math.clamp(math.floor(load + 0.5), 0, 100)
-	return string.format("Load - %d%%", pct)
+	return string.format("Load %d%%", pct)
 end
 
 function TickerBoard.priceText(price: number?): string
 	local value = finite(price)
 	if value == nil then
-		return "R.T.P. - $--.--/MWh"
+		return "Real-time price $—/MWh"
 	end
-	return string.format("R.T.P. - $%.2f/MWh", value)
+	return string.format("Real-time price $%.2f/MWh", value)
 end
 
 function TickerBoard.outputText(outputMW: number?): string
 	local mw = finite(outputMW)
 	if mw == nil then
-		return "Output - --- MW"
+		return "Output — MW"
 	end
-	return string.format("Output - %.0f MW", math.max(0, mw))
+	return string.format("Output %.0f MW", math.max(0, mw))
 end
 
 function TickerBoard.cells(board: Board): (string, string, string, string)

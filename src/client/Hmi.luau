@@ -51,6 +51,7 @@ local hud = HudPolicy.initial()
 local tripHidden = ""
 local coachStep = 0
 local coachDismissed = false
+local replayCoach = false
 local shownProfit = 0
 local targetProfit = 0
 local shakeUntil = 0
@@ -184,6 +185,9 @@ local function statusCopy(snapshot: any): (string, string, Color3, Color3)
 	end
 	if kind == "off" then
 		return "OFF", "By plan · 0 MW", COLOR.text, COLOR.raised
+	end
+	if kind == "standby" then
+		return "STANDBY", "Awaiting dispatch · 0 MW", COLOR.text, COLOR.raised
 	end
 	return "RUNNING", string.format("As bid · %d MW", mw), COLOR.ink, COLOR.green
 end
@@ -511,6 +515,18 @@ local function openHelp()
 		body.LayoutOrder = order
 		order = order + 1
 	end
+	local replay = metalButton(gui.panelBody, "Show the notes")
+	replay.Size = UDim2.new(1, 0, 0, 48)
+	replay.LayoutOrder = order
+	replay.MouseButton1Click:Connect(function()
+		coachDismissed = false
+		coachStep = 1
+		replayCoach = true
+		gui.coach.Visible = true
+		local page = Config.Tutorial[1]
+		gui.coachText.Text = if page then page.Body else ""
+		gui.coachCount.Text = string.format("1 / %d", #Config.Tutorial)
+	end)
 end
 
 local function openSupporter(snapshot: any)
@@ -561,16 +577,19 @@ local function apply(raw: any)
 	end
 	gui.phaseClock.Text = Format.clock(snapshot.phaseSecondsLeft or 0)
 	gui.phaseName.Text = phaseLabel
-	local hour = if (snapshot.hourIndex or 0) >= 1 then snapshot.hourIndex else 0
-	gui.heValue.Text = if hour >= 1 then string.format("%02d", hour) else "--"
+	local clearing = (snapshot.hourIndex or 0) >= 1 and snapshot.phase == "RealTime"
+	local hour = if clearing then snapshot.hourIndex else 1
+	gui.heValue.Text = string.format("%02d", hour)
 	gui.loadValue.Text = if typeof(snapshot.loadPercent) == "number"
 		then string.format("%d%%", math.floor(snapshot.loadPercent + 0.5))
-		else "--%"
-	gui.priceValue.Text = Format.price(snapshot.price or 0)
+		else "0%"
+	gui.priceValue.Text = Format.price(snapshot.price or 0) .. "/MWh"
 	gui.outputValue.Text = string.format("%d MW", math.floor((snapshot.outputMW or 0) + 0.5))
 	gui.gt.Text = string.format("GT %.0f MW · ST %.0f MW", snapshot.gtMW or 0, snapshot.stMW or 0)
 	local heat = snapshot.heatRate or 0
-	gui.heat.Text = if heat > 0 then string.format("Heat rate %s Btu/kWh", Format.grouped(heat)) else "Heat rate —"
+	gui.heat.Text = if heat > 0
+		then string.format("Heat rate %s Btu/kWh", Format.grouped(heat))
+		else "Heat rate — Btu/kWh"
 	local title, detail, ink, fill = statusCopy(snapshot)
 	gui.statusWord.Text = title
 	gui.statusWord.TextColor3 = ink
@@ -581,12 +600,15 @@ local function apply(raw: any)
 		shakeUntil = os.clock() + 0.45
 	end
 	lastStatus = title
-	gui.phaseStrip.Text = string.format(
-		"%s · Hour %d of %d is clearing now. Profit this hour is price × actual MW, minus fuel.",
-		string.upper(snapshot.phase),
-		math.max(hour, 0),
-		HOURS
-	)
+	if clearing then
+		gui.phaseStrip.Text = string.format(
+			"Hour ending %02d of %d is clearing now. Profit this hour is price × actual MW, minus fuel.",
+			hour,
+			HOURS
+		)
+	else
+		gui.phaseStrip.Text = "Day ahead. Hour ending 01 has not cleared. Output is 0 MW."
+	end
 	local count = alarmCount(snapshot)
 	gui.alarmBadge.Text = if count > 0 then tostring(count) else ""
 	gui.alarmBadge.Visible = count > 0
@@ -600,10 +622,11 @@ local function apply(raw: any)
 		gui.tripPrice.Text = Format.price(snapshot.price or 0) .. "/MWh"
 		gui.tripOut.Text = "0 MW"
 	end
-	if snapshot.tutorial == true and not coachDismissed and coachStep == 0 then
+	local showCoach = snapshot.tutorial == true or replayCoach
+	if showCoach and not coachDismissed and coachStep == 0 then
 		coachStep = 1
 	end
-	gui.coach.Visible = coachStep > 0 and snapshot.tutorial == true and not coachDismissed
+	gui.coach.Visible = coachStep > 0 and showCoach and not coachDismissed
 	if gui.coach.Visible then
 		local page = Config.Tutorial[coachStep]
 		gui.coachText.Text = if page then page.Body else ""
@@ -712,9 +735,15 @@ local function build(playerGui: PlayerGui)
 		local value = label(meter, "--", 22, COLOR.text, Enum.Font.GothamBold)
 		value.Position = UDim2.new(x, 8, y, 26)
 		value.Size = UDim2.new(0.25, -12, 0, 28)
+		value.TextScaled = true
+		value.TextWrapped = true
+		local capLimit = Instance.new("UITextSizeConstraint")
+		capLimit.MinTextSize = 10
+		capLimit.MaxTextSize = 22
+		capLimit.Parent = value
 		return value
 	end
-	gui.heValue = cell(0.5, 0, "H.E.")
+	gui.heValue = cell(0.5, 0, "Hour ending")
 	gui.loadValue = cell(0.75, 0, "Load")
 	gui.priceValue = cell(0.5, 0.5, "Real-time price")
 	gui.outputValue = cell(0.75, 0.5, "Output")
@@ -735,12 +764,26 @@ local function build(playerGui: PlayerGui)
 	status.Parent = home
 	corner(status, 10)
 	gui.statusBox = status
-	gui.statusWord = label(status, "Running", 28, COLOR.ink, Enum.Font.GothamBold)
-	gui.statusWord.Position = UDim2.fromOffset(12, 6)
-	gui.statusWord.Size = UDim2.new(1, -24, 0, 32)
-	gui.statusDetail = label(status, "As bid", 14, COLOR.ink, Enum.Font.GothamMedium)
-	gui.statusDetail.Position = UDim2.fromOffset(12, 40)
-	gui.statusDetail.Size = UDim2.new(1, -24, 0, 22)
+	local statusCopyFrame = Instance.new("Frame")
+	statusCopyFrame.Name = "StatusCopy"
+	statusCopyFrame.BackgroundTransparency = 1
+	statusCopyFrame.Size = UDim2.fromScale(1, 1)
+	statusCopyFrame.Active = false
+	statusCopyFrame.Parent = status
+	local statusLayout = Instance.new("UIListLayout")
+	statusLayout.FillDirection = Enum.FillDirection.Vertical
+	statusLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	statusLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	statusLayout.Padding = UDim.new(0, 2)
+	statusLayout.Parent = statusCopyFrame
+	gui.statusWord = label(statusCopyFrame, "Standby", 28, COLOR.ink, Enum.Font.GothamBold)
+	gui.statusWord.Size = UDim2.new(1, -16, 0, 32)
+	gui.statusWord.TextXAlignment = Enum.TextXAlignment.Center
+	gui.statusWord.TextYAlignment = Enum.TextYAlignment.Center
+	gui.statusDetail = label(statusCopyFrame, "Awaiting dispatch · 0 MW", 14, COLOR.ink, Enum.Font.GothamMedium)
+	gui.statusDetail.Size = UDim2.new(1, -16, 0, 20)
+	gui.statusDetail.TextXAlignment = Enum.TextXAlignment.Center
+	gui.statusDetail.TextYAlignment = Enum.TextYAlignment.Center
 	status.MouseButton1Click:Connect(function()
 		if lastSnapshot and lastSnapshot.statusKind == "derated" then
 			openRadio(lastSnapshot)
@@ -957,6 +1000,7 @@ local function build(playerGui: PlayerGui)
 	local function finishCoach()
 		coachDismissed = true
 		coachStep = 0
+		replayCoach = false
 		gui.coach.Visible = false
 		if dismissEvent then
 			dismissEvent:FireServer()
