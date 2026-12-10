@@ -1418,6 +1418,40 @@ test("career ranks, quiet shifts, grades, and goals are earned", function()
 	if Career.rankFor(250).id ~= "operator" or Career.rankFor(9000).name ~= "Plant Manager" then
 		error("rank thresholds")
 	end
+	local ranks = Career.ranks()
+	local previousXp = 0
+	local previousGap = 0
+	for index, rank in ranks do
+		if index > 1 then
+			local gap = rank.xp - previousXp
+			if gap < 200 then
+				error(rank.id .. " is too cheap")
+			end
+			if previousGap > 0 and gap > previousGap * 3 then
+				error(rank.id .. " is a rank wall")
+			end
+			previousGap = gap
+		end
+		previousXp = rank.xp
+	end
+	local loss = Career.applyDay(Career.blankStats(), {
+		profit = -1000,
+		prices = Config.Market.ForecastPricePerMwh,
+		hadTrip = true,
+		investigated = false,
+		swappedFilter = false,
+		rodeDerate = false,
+		hotRestart = false,
+		captureRate = 0,
+		captureHours = 0,
+		eveningMwh = 0,
+		quiet = false,
+		onlineDuringSpike = false,
+		fullDay = true,
+	})
+	if loss.xpGain < 50 then
+		error("a losing day should still move the rank")
+	end
 	if Career.wantsQuietShift(0, 0) then
 		error("the teaching day is not a quiet shift")
 	end
