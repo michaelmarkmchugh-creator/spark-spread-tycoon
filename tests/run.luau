@@ -1917,6 +1917,27 @@ test("the day report names the grade, the best hour, and one change", function()
 	if review.price[16] ~= 90 or review.output[16] ~= 300 or review.profit[16] <= 0 then
 		error("hour bars")
 	end
+	if DayReport.dayNote("gas", -4000) ~= "Gas spike. Fuel was about $91/MWh, so hours left online lost money." then
+		error(DayReport.dayNote("gas", -4000))
+	end
+	if string.find(DayReport.dayNote("wind", -1), "$0/MWh", 1, true) == nil then
+		error(DayReport.dayNote("wind", -1))
+	end
+	if string.find(DayReport.dayNote("shoulder", -20), "$46/MWh", 1, true) == nil then
+		error(DayReport.dayNote("shoulder", -20))
+	end
+	if string.find(DayReport.dayNote("heat", 160000), "$30/MWh", 1, true) == nil then
+		error(DayReport.dayNote("heat", 160000))
+	end
+	if string.find(DayReport.dayNote("emergency", 130000), "$250/MWh", 1, true) == nil then
+		error(DayReport.dayNote("emergency", 130000))
+	end
+	if DayReport.dayNote("heat", 20000) ~= "" or DayReport.dayNote("ordinary", -9000) ~= "" then
+		error("a quiet result should not blame the day type")
+	end
+	if DayReport.dayNote("gas", 1100) ~= "" then
+		error("a small gas-spike profit is not a loss")
+	end
 end)
 
 test("status colors clear contrast and taps are at least 44 px", function()
