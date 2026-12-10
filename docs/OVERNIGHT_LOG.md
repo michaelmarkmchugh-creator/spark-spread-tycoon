@@ -79,19 +79,13 @@ The seven drafts stay open. This stack sits on the integration branch so each di
 | Gas-spike buttons | `cursor/overnight-gas-buttons-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/32 | Buttons score the day's fuel, windy floor, and emergency cap. Gas spike suggestion goes from -$17,610 to $1,108. Hour-by-hour stays $9,600. Full table in `docs/BALANCE.md`. Stacked on #31. | A short sample of seeds can still settle a few hundred dollars red from real-time noise. The forecast bid itself does not lose. |
 | Bid invariant | `cursor/overnight-bid-invariant-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/33 | For 12 seeds of every day type, the block suggestion does not lose money on the forecast, and hour-by-hour is at least as good. Stacked on #32. | None. |
 | Day report | `cursor/overnight-day-report-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/34 | One line when a gas spike, windy night, or shoulder day lost money, or when a heat wave or grid emergency was a large win. Stacked on #33. | None. |
-| Copy | `cursor/overnight-copy-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/35 | Units and capitalization tightened. Windy nights clear below $0/MWh. The three locked tutorial sentences are unchanged. Stacked on #34. | Open https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/35 . That is the tip. |
+| Copy | `cursor/overnight-copy-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/35 | Units and capitalization tightened. Windy nights clear below $0/MWh. The three locked tutorial sentences are unchanged. Stacked on #34. | None. |
 
 ## Round 7
 
-Stopped before any branch. No code, no table, no tests. The tip is still pull request 35.
-
-| Item | Status |
-| --- | --- |
-| Define naive | Not done. `docs/BALANCE.md` still has only the one-line habit. |
-| Untouched default | Not done. No suggested-plan label, and no untouched-default column. |
-| Onboarding window | Not done. The first three days are not limited to Ordinary or Heat wave. |
-| Projected-loss warning | Not done. The live plan estimate has no warning. |
-| Tests | Not done. No pre-fill test and no onboarding-window test. |
+| Item | Branch | PR | Summary | Needs Mike |
+| --- | --- | --- | --- | --- |
+| New-player protection | `cursor/overnight-newplayer-protection-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/36 | Naive is Medium at 210 MW all day. An unsubmitted window closes on the block suggestion. The first three days are Ordinary or Heat wave. A projected loss shows the dollar figure and Use suggested plan. 56 tests. Stacked on #35. | Open https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/36 . That is the tip. Play one day without bidding, then a losing plan, and confirm the warning. |
 
 
 
