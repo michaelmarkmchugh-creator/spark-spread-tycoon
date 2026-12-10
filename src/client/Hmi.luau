@@ -26,6 +26,7 @@ local HudPolicy = loadModule(Shared, "HudPolicy")
 local Net = loadModule(Shared, "Net")
 local PlanEstimate = loadModule(Shared, "PlanEstimate")
 local PlantModel = loadModule(Shared, "PlantModel")
+local Progression = loadModule(Shared, "Progression")
 local Settings = loadModule(Shared, "Settings")
 local TutorialAnalytics = loadModule(Shared, "TutorialAnalytics")
 local TutorialGate = loadModule(Shared, "TutorialGate")
@@ -791,7 +792,9 @@ local function openSummary(snapshot: any)
 	local goals = if typeof(snapshot.goals) == "table" then snapshot.goals else {}
 	for _, goal in goals do
 		if typeof(goal) == "table" then
-			local mark = if goal.done == true then "Done" else "Open"
+			local mark = if typeof(goal.mark) == "string"
+				then goal.mark
+				else (if goal.done == true then "Done" else "Open")
 			table.insert(lines, string.format("%s · %s", mark, tostring(goal.title)))
 		end
 	end
@@ -1084,17 +1087,20 @@ function apply(raw: any)
 		paint(gui.profitBars, snapshot.profitByHour, profitPeak, COLOR.green)
 	end
 	if gui.goals then
-		local bits = {}
 		local goals = if typeof(snapshot.goals) == "table" then snapshot.goals else {}
+		local views = {}
 		for _, goal in goals do
-			if typeof(goal) == "table" then
-				local mark = if goal.done == true then "On track" else "Not yet"
-				table.insert(bits, string.format("%s · %s", tostring(goal.title), mark))
+			if typeof(goal) == "table" and typeof(goal.title) == "string" and typeof(goal.mark) == "string" then
+				table.insert(views, {
+					id = tostring(goal.id or ""),
+					title = goal.title,
+					detail = tostring(goal.detail or ""),
+					done = goal.done == true,
+					mark = goal.mark,
+				})
 			end
 		end
-		gui.goals.Text = if #bits > 0
-			then "Goals  " .. table.concat(bits, "   ")
-			else "Goals  Optional. No penalty for skipping."
+		gui.goals.Text = if #views > 0 then Progression.cardText(views) else "Goals  Optional. No penalty for skipping."
 	end
 	gui.rank.Text = tostring(snapshot.rankName or "Trainee Operator")
 	gui.shift.Text = "Shift lead"
@@ -1481,7 +1487,7 @@ local function build(playerGui: PlayerGui)
 	strip("Output vs bid", "output")
 	strip("Profit vs best day", "profit")
 	local goals = label(home, "Goals  —", 13, COLOR.muted, Enum.Font.GothamMedium)
-	goals.Size = UDim2.new(1, 0, 0, 32)
+	goals.Size = UDim2.new(1, 0, 0, 108)
 	goals.LayoutOrder = 10
 	goals.TextWrapped = true
 	gui.goals = goals
