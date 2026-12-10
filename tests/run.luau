@@ -1322,11 +1322,14 @@ test("shift-lead speech shows only inside the control room", function()
 	if string.find(desk, "+ ADVANCED", 1, true) == nil or string.find(desk, "ON TRACK", 1, true) == nil then
 		error("nav and goals should use the Variant A chips")
 	end
-	if string.find(desk, "GAS TURBINE", 1, true) == nil or string.find(desk, "DesktopFlow", 1, true) == nil then
+	if string.find(desk, "HRSG", 1, true) == nil or string.find(desk, "DesktopFlow", 1, true) == nil then
 		error("the plant train should be a schematic with flow dots")
 	end
 	if string.find(desk, "%d active", 1, true) ~= nil then
 		error("the alarm count belongs in the circle, not beside it")
+	end
+	if string.find(desk, "ALARMS · ALL CLEAR", 1, true) == nil or string.find(desk, "$/MWh", 1, true) == nil then
+		error("the idle alarm card and the price unit should stay on the desktop board")
 	end
 	local yard = fs.readFile("src/server/Yard.luau")
 	if
@@ -1518,8 +1521,18 @@ test("a brand-new day 1 snapshot survives nil fields", function()
 		end
 	end
 	local today = HmiSnapshot.goalsToday(fresh)
-	if today.personal_best or today.five_days or today.afternoon_max then
+	if today.personal_best or today.five_days or today.afternoon_max or today.no_outage then
 		error("nil day 1 aims should be open")
+	end
+	local early = HmiSnapshot.goalsToday({
+		phase = "DayAhead",
+		fullDay = true,
+		hadTrip = false,
+		bestProfit = 100,
+		profit = 0,
+	})
+	if early.no_outage or early.personal_best then
+		error("a day that has not started is not on track")
 	end
 	local skipped = HmiSnapshot.field("demo", function()
 		error("boom")

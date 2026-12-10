@@ -47,9 +47,11 @@ function HmiSnapshot.goalsToday(run: any): Today
 	local days = HmiSnapshot.num(record.daysPlayed, 0)
 	local full = record.fullDay == true
 	local rate = if captureHours > 0 then captureSum / captureHours else 0
+	local phase = if typeof(record.phase) == "string" then record.phase else "DayAhead"
+	local started = phase == "RealTime" or phase == "Summary"
 	return {
-		personal_best = best > 0 and profit > best,
-		no_outage = full and record.hadTrip ~= true,
+		personal_best = started and best > 0 and profit > best,
+		no_outage = phase == "Summary" and full and record.hadTrip ~= true,
 		afternoon_max = Progression.afternoonMax(schedule, output),
 		offline_overnight = Progression.offlineOvernight(schedule, profit, full),
 		accurate = full and captureHours > 0 and rate >= 0.95,
