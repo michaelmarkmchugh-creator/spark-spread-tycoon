@@ -78,6 +78,8 @@ The seven drafts stay open. This stack sits on the integration branch so each di
 | --- | --- | --- | --- | --- |
 | Gas-spike buttons | `cursor/overnight-gas-buttons-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/32 | Buttons score the day's fuel, windy floor, and emergency cap. Gas spike suggestion goes from -$17,610 to $1,108. Hour-by-hour stays $9,600. Full table in `docs/BALANCE.md`. Stacked on #31. | A short sample of seeds can still settle a few hundred dollars red from real-time noise. The forecast bid itself does not lose. |
 | Bid invariant | `cursor/overnight-bid-invariant-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/33 | For 12 seeds of every day type, the block suggestion does not lose money on the forecast, and hour-by-hour is at least as good. Stacked on #32. | None. |
-| Day report | `cursor/overnight-day-report-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/34 | One line when a gas spike, windy night, or shoulder day lost money, or when a heat wave or grid emergency was a large win. Stacked on #33. | Open https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/34 . That is the tip. |
+| Day report | `cursor/overnight-day-report-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/34 | One line when a gas spike, windy night, or shoulder day lost money, or when a heat wave or grid emergency was a large win. Stacked on #33. | None. |
+| Copy | `cursor/overnight-copy-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/35 | Units and capitalization tightened. Windy nights clear below $0/MWh. The three locked tutorial sentences are unchanged. Stacked on #34. | Open https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/35 . That is the tip. |
+
 
 
