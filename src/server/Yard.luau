@@ -553,9 +553,164 @@ function Yard.build(): Handles
 	far.Color = STEEL
 	far.Parent = yardArea
 
-	-- Control room, near spawn, glass toward the player so the operator reads.
-	local room = CFrame.new(-18, 4.5, -28)
-	block(admin, "ControlRoom", Vector3.new(18, 8, 14), room, Color3.fromRGB(54, 58, 66), Enum.Material.Concrete, true)
+	local function consoleReadout(part: BasePart, title: string)
+		local gui = Instance.new("SurfaceGui")
+		gui.Name = "ConsoleHmi"
+		gui.Face = Enum.NormalId.Back
+		gui.CanvasSize = Vector2.new(400, 240)
+		gui.Parent = part
+		local panel = Instance.new("Frame")
+		panel.Size = UDim2.fromScale(1, 1)
+		panel.BackgroundColor3 = Color3.fromRGB(14, 16, 19)
+		panel.BorderSizePixel = 0
+		panel.Parent = gui
+		local function line(name: string, text: string, y: number, size: number, color: Color3, font: Enum.Font)
+			local label = Instance.new("TextLabel")
+			label.Name = name
+			label.BackgroundTransparency = 1
+			label.Font = font
+			label.TextSize = size
+			label.TextColor3 = color
+			label.TextXAlignment = Enum.TextXAlignment.Left
+			label.Text = text
+			label.Position = UDim2.fromOffset(12, y)
+			label.Size = UDim2.new(1, -24, 0, size + 8)
+			label.Parent = panel
+		end
+		line("Title", title, 12, 22, Color3.fromRGB(152, 163, 176), Enum.Font.GothamBold)
+		line("Status", "Standby", 48, 28, Color3.fromRGB(236, 240, 245), Enum.Font.GothamBold)
+		line("Detail", "Awaiting dispatch · 0 MW", 88, 18, Color3.fromRGB(152, 163, 176), Enum.Font.GothamMedium)
+		line("Output", "Output 0 MW", 128, 22, Color3.fromRGB(216, 189, 106), Enum.Font.GothamBold)
+		line("Price", "$—/MWh", 164, 18, Color3.fromRGB(236, 240, 245), Enum.Font.GothamMedium)
+	end
+
+	-- Control room, matched to the entrance / operator / shift-lead mockups.
+	-- Parts only. The door faces spawn. The window faces the plant. Screens
+	-- carry the HMI. The speech box is unchanged.
+	local wall = Color3.fromRGB(62, 70, 82)
+	local gold = Color3.fromRGB(216, 189, 106)
+	local screenColor = Color3.fromRGB(16, 28, 26)
+	block(
+		admin,
+		"ControlFloor",
+		Vector3.new(18, 0.4, 14),
+		CFrame.new(-18, 0.2, -28),
+		Color3.fromRGB(24, 36, 42),
+		Enum.Material.Concrete,
+		true
+	)
+	block(
+		admin,
+		"ControlBack",
+		Vector3.new(18, 8, 0.6),
+		CFrame.new(-18, 4.5, -34.7),
+		wall,
+		Enum.Material.Concrete,
+		true
+	)
+	block(
+		admin,
+		"ControlLeft",
+		Vector3.new(0.6, 8, 14),
+		CFrame.new(-26.7, 4.5, -28),
+		wall,
+		Enum.Material.Concrete,
+		true
+	)
+	block(
+		admin,
+		"ControlRight",
+		Vector3.new(0.6, 8, 14),
+		CFrame.new(-9.3, 4.5, -28),
+		wall,
+		Enum.Material.Concrete,
+		true
+	)
+	block(
+		admin,
+		"ControlFrontL",
+		Vector3.new(6.2, 8, 0.6),
+		CFrame.new(-23.6, 4.5, -21.3),
+		wall,
+		Enum.Material.Concrete,
+		true
+	)
+	block(
+		admin,
+		"ControlFrontR",
+		Vector3.new(6.2, 8, 0.6),
+		CFrame.new(-12.4, 4.5, -21.3),
+		wall,
+		Enum.Material.Concrete,
+		true
+	)
+	block(
+		admin,
+		"ControlLintel",
+		Vector3.new(5.6, 1.2, 0.6),
+		CFrame.new(-18, 7.9, -21.3),
+		wall,
+		Enum.Material.Concrete,
+		true
+	)
+	block(
+		admin,
+		"ControlDoor",
+		Vector3.new(4.2, 6.4, 0.16),
+		CFrame.new(-20.6, 3.6, -22.8) * CFrame.Angles(0, math.rad(62), 0),
+		Color3.fromRGB(236, 228, 210),
+		Enum.Material.SmoothPlastic,
+		false
+	)
+	block(
+		admin,
+		"DoorJambL",
+		Vector3.new(0.28, 6.6, 0.28),
+		CFrame.new(-20.6, 3.6, -21.3),
+		gold,
+		Enum.Material.Metal,
+		false
+	)
+	block(
+		admin,
+		"DoorJambR",
+		Vector3.new(0.28, 6.6, 0.28),
+		CFrame.new(-15.4, 3.6, -21.3),
+		gold,
+		Enum.Material.Metal,
+		false
+	)
+	block(
+		admin,
+		"DoorHead",
+		Vector3.new(5.5, 0.28, 0.28),
+		CFrame.new(-18, 6.95, -21.3),
+		gold,
+		Enum.Material.Metal,
+		false
+	)
+	local doorSign = block(
+		admin,
+		"DoorSign",
+		Vector3.new(4.4, 1.1, 0.2),
+		CFrame.new(-18, 7.7, -21.05),
+		Color3.fromRGB(16, 18, 22),
+		Enum.Material.Metal,
+		false
+	)
+	local plaque = Instance.new("SurfaceGui")
+	plaque.Name = "DoorPlaque"
+	plaque.Face = Enum.NormalId.Back
+	plaque.CanvasSize = Vector2.new(440, 110)
+	plaque.Parent = doorSign
+	local plaqueText = Instance.new("TextLabel")
+	plaqueText.BackgroundTransparency = 1
+	plaqueText.Size = UDim2.fromScale(1, 1)
+	plaqueText.Font = Enum.Font.GothamBold
+	plaqueText.TextSize = 28
+	plaqueText.TextColor3 = gold
+	plaqueText.Text = "Control room"
+	plaqueText.Parent = plaque
 	wedge(
 		admin,
 		"ControlRoof",
@@ -564,42 +719,143 @@ function Yard.build(): Handles
 		STEEL_DARK,
 		Enum.Material.Metal
 	)
-	-- Front wall is +Z (toward spawn). Leave a glass band instead of a solid face.
-	local front = CFrame.new(-18, 5.2, -21.2)
-	local window = neon(windows, "ControlGlass", Vector3.new(12, 4.2, 0.3), front, GLASS)
-	window.Material = Enum.Material.Glass
-	window.Transparency = 0.35
-	window.Color = Color3.fromRGB(255, 214, 160)
-	neon(windows, "SideWindow", Vector3.new(0.3, 3, 6), CFrame.new(-26.8, 5, -28), Color3.fromRGB(255, 206, 150))
+	-- Window faces the plant (−Z), not the door. Side glass matches the mockup.
+	local plantWindow = neon(windows, "PlantWindow", Vector3.new(6.5, 3.2, 0.18), CFrame.new(-22.2, 5.1, -34.25), GLASS)
+	plantWindow.Material = Enum.Material.Glass
+	plantWindow.Transparency = 0.4
+	plantWindow.Color = Color3.fromRGB(255, 176, 120)
+	local sideGlass = neon(windows, "SideWindow", Vector3.new(0.18, 2.6, 5), CFrame.new(-26.55, 5, -28), GLASS)
+	sideGlass.Material = Enum.Material.Glass
+	sideGlass.Transparency = 0.4
+	sideGlass.Color = Color3.fromRGB(255, 176, 120)
+	-- Operator desk: bidding, faceplate, trends. The chair faces the plant window.
 	block(
 		model,
-		"Console",
-		Vector3.new(8, 1.1, 2.4),
-		CFrame.new(-18, 2.4, -32.4),
-		Color3.fromRGB(28, 30, 34),
+		"Desk",
+		Vector3.new(8.4, 0.2, 2.6),
+		CFrame.new(-18, 2.5, -30.6),
+		Color3.fromRGB(36, 40, 46),
 		Enum.Material.Metal,
+		true
+	)
+	block(
+		model,
+		"DeskLip",
+		Vector3.new(8.4, 0.12, 0.12),
+		CFrame.new(-18, 2.62, -29.35),
+		gold,
+		Enum.Material.Neon,
 		false
 	)
-	neon(screens, "ScreenA", Vector3.new(2.2, 1.2, 0.15), CFrame.new(-20, 3.3, -31.2), Color3.fromRGB(84, 196, 120))
-	neon(screens, "ScreenB", Vector3.new(2.2, 1.2, 0.15), CFrame.new(-16.4, 3.3, -31.2), Color3.fromRGB(84, 196, 120))
+	local screenBid =
+		neon(screens, "ScreenBid", Vector3.new(2.1, 1.5, 0.12), CFrame.new(-20.6, 3.5, -31.2), screenColor)
+	local screenFace =
+		neon(screens, "ScreenFace", Vector3.new(2.6, 1.8, 0.12), CFrame.new(-18, 3.7, -31.2), screenColor)
+	local screenTrend =
+		neon(screens, "ScreenTrend", Vector3.new(2.1, 1.5, 0.12), CFrame.new(-15.4, 3.5, -31.2), screenColor)
+	consoleReadout(screenBid, "Bidding")
+	consoleReadout(screenFace, "Faceplate")
+	consoleReadout(screenTrend, "Trends")
+	-- Video wall on the plant side, to the right of the window.
+	local video = neon(screens, "VideoWall", Vector3.new(5.2, 2.4, 0.12), CFrame.new(-13.6, 5.4, -34.2), screenColor)
+	consoleReadout(video, "HMI")
+	cylinder(
+		model,
+		"Coffee",
+		0.35,
+		0.28,
+		up(Vector3.new(-16.6, 2.7, -30.2)),
+		Color3.fromRGB(20, 16, 14),
+		Enum.Material.SmoothPlastic,
+		false
+	)
 	block(
 		model,
 		"Chair",
-		Vector3.new(2.2, 0.4, 2.2),
-		CFrame.new(-18, 1.8, -29.2),
-		Color3.fromRGB(42, 44, 48),
+		Vector3.new(1.6, 0.2, 1.6),
+		CFrame.new(-18, 1.5, -28.4),
+		Color3.fromRGB(32, 36, 42),
 		Enum.Material.Fabric,
 		false
 	)
 	block(
 		model,
 		"ChairBack",
-		Vector3.new(2.2, 2.2, 0.3),
-		CFrame.new(-18, 3, -28.2),
-		Color3.fromRGB(42, 44, 48),
+		Vector3.new(1.6, 1.8, 0.2),
+		CFrame.new(-18, 2.4, -27.7),
+		Color3.fromRGB(32, 36, 42),
 		Enum.Material.Fabric,
 		false
 	)
+	block(
+		model,
+		"SlipperA",
+		Vector3.new(0.7, 0.22, 0.4),
+		CFrame.new(-16.6, 0.5, -22.6),
+		Color3.fromRGB(176, 84, 42),
+		Enum.Material.Fabric,
+		false
+	)
+	block(
+		model,
+		"SlipperB",
+		Vector3.new(0.7, 0.22, 0.4),
+		CFrame.new(-15.6, 0.5, -22.4),
+		Color3.fromRGB(232, 196, 150),
+		Enum.Material.Fabric,
+		false
+	)
+	block(
+		model,
+		"Pot",
+		Vector3.new(0.6, 0.4, 0.6),
+		CFrame.new(-24.6, 0.6, -33.4),
+		Color3.fromRGB(48, 42, 36),
+		Enum.Material.Concrete,
+		false
+	)
+	block(
+		model,
+		"Plant",
+		Vector3.new(0.7, 1.2, 0.7),
+		CFrame.new(-24.6, 1.4, -33.4),
+		Color3.fromRGB(46, 120, 72),
+		Enum.Material.Grass,
+		false
+	)
+	block(
+		model,
+		"FloorLine",
+		Vector3.new(14, 0.04, 0.08),
+		CFrame.new(-18, 0.42, -23.2),
+		gold,
+		Enum.Material.Neon,
+		false
+	)
+	block(
+		model,
+		"FloorLineB",
+		Vector3.new(0.08, 0.04, 10),
+		CFrame.new(-24.8, 0.42, -28),
+		gold,
+		Enum.Material.Neon,
+		false
+	)
+	for index, x in { -22, -18, -14 } do
+		local lamp = neon(
+			windows,
+			"Ceiling" .. tostring(index),
+			Vector3.new(2.4, 0.12, 0.8),
+			CFrame.new(x, 8.2, -28),
+			Color3.fromRGB(255, 244, 220)
+		)
+		local glow = Instance.new("PointLight")
+		glow.Color = Color3.fromRGB(255, 236, 210)
+		glow.Range = 12
+		glow.Brightness = 0.6
+		glow.Shadows = false
+		glow.Parent = lamp
+	end
 
 	-- Facade sign, in front of the control-room glass and under the roof.
 	-- Wide enough that TextSize 28 still fits "R.T.P. - $1,234.56/MWh" and "Output - 999 MW".

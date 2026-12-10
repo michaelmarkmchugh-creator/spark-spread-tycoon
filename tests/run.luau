@@ -1215,20 +1215,25 @@ local PlanEstimate = loadShared("PlanEstimate")
 local TutorialGate = loadShared("TutorialGate")
 local TutorialPointer = loadShared("TutorialPointer")
 
-test("shift-lead speech stays hidden until the control room can be entered", function()
-	if ControlRoom.contains({ X = -18, Y = 4.5, Z = -28 } :: any) then
-		error("a solid control room has no interior")
+test("shift-lead speech shows only inside the control room", function()
+	if ControlRoom.enterable ~= true then
+		error("the control room should be enterable")
 	end
-	ControlRoom.enterable = true
 	if not ControlRoom.contains({ X = -18, Y = 4.5, Z = -28 } :: any) then
-		ControlRoom.enterable = false
-		error("the chair should sit inside the room once it can be entered")
+		error("the chair should sit inside the room")
 	end
 	if ControlRoom.contains({ X = 22, Y = 3, Z = 12 } :: any) then
-		ControlRoom.enterable = false
 		error("spawn is outside the control room")
 	end
+	if ControlRoom.contains({ X = -18, Y = 4.5, Z = -10 } :: any) then
+		error("the yard in front of the door is outside")
+	end
 	ControlRoom.enterable = false
+	if ControlRoom.contains({ X = -18, Y = 4.5, Z = -28 } :: any) then
+		ControlRoom.enterable = true
+		error("turning the room off hides the speech")
+	end
+	ControlRoom.enterable = true
 end)
 
 test("the first-day notes show until they have been seen, and can be replayed by step", function()
