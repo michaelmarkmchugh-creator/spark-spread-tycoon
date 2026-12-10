@@ -1325,6 +1325,9 @@ test("shift-lead speech shows only inside the control room", function()
 	if string.find(desk, "GAS TURBINE", 1, true) == nil or string.find(desk, "DesktopFlow", 1, true) == nil then
 		error("the plant train should be a schematic with flow dots")
 	end
+	if string.find(desk, "%d active", 1, true) ~= nil then
+		error("the alarm count belongs in the circle, not beside it")
+	end
 	local yard = fs.readFile("src/server/Yard.luau")
 	if
 		string.find(yard, "BuilderSans.json", 1, true) == nil

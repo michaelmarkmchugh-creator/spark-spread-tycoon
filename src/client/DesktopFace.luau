@@ -13,7 +13,7 @@ local PIPE = {
 }
 
 local PLOT_W = 432
-local PLOT_H = 74
+local PLOT_H = 60
 local INK = Color3.fromRGB(236, 240, 245)
 local MUTED = Color3.fromRGB(152, 163, 176)
 local GOLD = Color3.fromRGB(216, 189, 106)
@@ -111,7 +111,7 @@ end
 
 local function chart(parent: Instance, title: string, ink: Color3): { [string]: any }
 	local card = box(parent, Color3.fromRGB(18, 22, 27), 10)
-	card.Size = UDim2.new(1, 0, 0, 114)
+	card.Size = UDim2.new(1, 0, 0, 96)
 	local caption = text(card, title, 12, MUTED, true)
 	caption.Position = UDim2.fromOffset(8, 4)
 	caption.Size = UDim2.new(0.55, 0, 0, 16)
@@ -122,22 +122,22 @@ local function chart(parent: Instance, title: string, ink: Color3): { [string]: 
 	value.TextXAlignment = Enum.TextXAlignment.Right
 	value.AnchorPoint = Vector2.new(1, 0)
 	local yHigh = text(card, "—", 11, Color3.fromRGB(108, 118, 132), false)
-	yHigh.Position = UDim2.fromOffset(0, 16)
+	yHigh.Position = UDim2.fromOffset(0, 14)
 	yHigh.Size = UDim2.fromOffset(32, 14)
 	yHigh.TextXAlignment = Enum.TextXAlignment.Right
 	local yMid = text(card, "—", 11, Color3.fromRGB(108, 118, 132), false)
-	yMid.Position = UDim2.fromOffset(0, 48)
+	yMid.Position = UDim2.fromOffset(0, 40)
 	yMid.Size = UDim2.fromOffset(32, 14)
 	yMid.TextXAlignment = Enum.TextXAlignment.Right
 	local yLow = text(card, "0", 11, Color3.fromRGB(108, 118, 132), false)
-	yLow.Position = UDim2.fromOffset(0, 78)
+	yLow.Position = UDim2.fromOffset(0, 64)
 	yLow.Size = UDim2.fromOffset(32, 14)
 	yLow.TextXAlignment = Enum.TextXAlignment.Right
 	local plot = Instance.new("Frame")
 	plot.Name = "Plot"
 	plot.BackgroundColor3 = Color3.fromRGB(15, 19, 23)
 	plot.BorderSizePixel = 0
-	plot.Position = UDim2.fromOffset(36, 22)
+	plot.Position = UDim2.fromOffset(36, 18)
 	plot.Size = UDim2.fromOffset(PLOT_W, PLOT_H)
 	plot.ClipsDescendants = true
 	plot.Parent = card
@@ -154,7 +154,7 @@ local function chart(parent: Instance, title: string, ink: Color3): { [string]: 
 	for index, label in ticks do
 		local tick = text(card, label, 11, Color3.fromRGB(108, 118, 132), false)
 		tick.AnchorPoint = Vector2.new(0.5, 0)
-		tick.Position = UDim2.fromOffset(36 + ((index - 1) / 4) * PLOT_W, 96)
+		tick.Position = UDim2.fromOffset(36 + ((index - 1) / 4) * PLOT_W, 80)
 		tick.Size = UDim2.fromOffset(36, 14)
 		tick.TextXAlignment = Enum.TextXAlignment.Center
 		local mark = Instance.new("Frame")
@@ -690,9 +690,12 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: any }): { [str
 			local badgeRound = Instance.new("UICorner")
 			badgeRound.CornerRadius = UDim.new(1, 0)
 			badgeRound.Parent = badgeFrame
-			local badge = text(badgeFrame, "0", 14, Color3.fromRGB(255, 255, 255), true)
+			local badge = text(badgeFrame, "", 14, Color3.fromRGB(255, 255, 255), true)
+			badge.AnchorPoint = Vector2.new(0.5, 0.5)
+			badge.Position = UDim2.fromScale(0.5, 0.5)
 			badge.Size = UDim2.fromScale(1, 1)
 			badge.TextXAlignment = Enum.TextXAlignment.Center
+			badge.TextYAlignment = Enum.TextYAlignment.Center
 			badge.ZIndex = 7
 			alarmBadge = badge
 			sub.Size = UDim2.new(1, -46, 0, 28)
@@ -779,22 +782,22 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: any }): { [str
 	local outputInk = Color3.fromRGB(232, 184, 46)
 	local profitInk = Color3.fromRGB(102, 208, 143)
 	local priceChart = chart(right, "REAL-TIME PRICE", priceInk)
-	priceChart.value.Parent.Position = UDim2.fromOffset(0, 20)
+	priceChart.value.Parent.Position = UDim2.fromOffset(0, 18)
 	local outputChart = chart(right, "OUTPUT VS BID", outputInk)
-	outputChart.value.Parent.Position = UDim2.fromOffset(0, 140)
+	outputChart.value.Parent.Position = UDim2.fromOffset(0, 118)
 	local profitChart = chart(right, "PROFIT VS BEST DAY", profitInk)
-	profitChart.value.Parent.Position = UDim2.fromOffset(0, 260)
+	profitChart.value.Parent.Position = UDim2.fromOffset(0, 218)
 
 	local alarm = box(right, Color3.fromRGB(42, 21, 23), 12)
-	alarm.Position = UDim2.fromOffset(0, 380)
-	alarm.Size = UDim2.new(1, 0, 0, 152)
+	alarm.Position = UDim2.fromOffset(0, 320)
+	alarm.Size = UDim2.new(1, 0, 0, 116)
 	alarm.Visible = false
 	local alarmTitle = text(alarm, "ALARM", 13, Color3.fromRGB(215, 221, 229), true)
-	alarmTitle.Position = UDim2.fromOffset(12, 6)
-	alarmTitle.Size = UDim2.new(1, -24, 0, 16)
+	alarmTitle.Position = UDim2.fromOffset(12, 4)
+	alarmTitle.Size = UDim2.new(1, -24, 0, 14)
 	local alarmBody = text(alarm, "", 13, Color3.fromRGB(228, 233, 239), false)
-	alarmBody.Position = UDim2.fromOffset(12, 22)
-	alarmBody.Size = UDim2.new(1, -24, 0, 16)
+	alarmBody.Position = UDim2.fromOffset(12, 18)
+	alarmBody.Size = UDim2.new(1, -24, 0, 14)
 	alarmBody.TextTruncate = Enum.TextTruncate.AtEnd
 	local function choiceRow(y: number): { [string]: any }
 		local button = Instance.new("TextButton")
@@ -808,7 +811,7 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: any }): { [str
 		button.TextTruncate = Enum.TextTruncate.AtEnd
 		button.Text = ""
 		button.Position = UDim2.fromOffset(12, y)
-		button.Size = UDim2.new(0.62, -12, 0, 28)
+		button.Size = UDim2.new(0.62, -12, 0, 24)
 		button.Visible = false
 		button.Parent = alarm
 		local buttonCorner = Instance.new("UICorner")
@@ -821,11 +824,11 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: any }): { [str
 		local impact = text(alarm, "", 14, Color3.fromRGB(232, 184, 46), true)
 		impact.AnchorPoint = Vector2.new(1, 0)
 		impact.Position = UDim2.new(1, -12, 0, y)
-		impact.Size = UDim2.fromOffset(120, 28)
+		impact.Size = UDim2.fromOffset(120, 24)
 		impact.TextXAlignment = Enum.TextXAlignment.Right
 		impact.Visible = false
 		local detail = text(alarm, "", 12, MUTED, false)
-		detail.Position = UDim2.fromOffset(12, y + 28)
+		detail.Position = UDim2.fromOffset(12, y + 24)
 		detail.Size = UDim2.new(1, -24, 0, 16)
 		detail.TextTruncate = Enum.TextTruncate.AtEnd
 		detail.Visible = false
@@ -839,17 +842,17 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: any }): { [str
 		end)
 		return { button = button, impact = impact, detail = detail }
 	end
-	local choices = { choiceRow(42), choiceRow(92) }
+	local choices = { choiceRow(36), choiceRow(74) }
 
 	local goals = box(right, Color3.fromRGB(18, 22, 27), 10)
-	goals.Position = UDim2.fromOffset(0, 544)
-	goals.Size = UDim2.new(1, 0, 0, 136)
+	goals.Position = UDim2.fromOffset(0, 442)
+	goals.Size = UDim2.new(1, 0, 0, 108)
 	local goalsTitle = text(goals, "TODAY'S GOALS  ·  OPTIONAL, NO PENALTY", 12, MUTED, true)
 	goalsTitle.Position = UDim2.fromOffset(10, 6)
 	goalsTitle.Size = UDim2.new(1, -20, 0, 16)
 	local goalRows = {}
-	for index = 1, 4 do
-		local y = 24 + (index - 1) * 27
+	for index = 1, 3 do
+		local y = 20 + (index - 1) * 28
 		local name = text(goals, "", 14, INK, true)
 		name.Position = UDim2.fromOffset(10, y)
 		name.Size = UDim2.new(1, -100, 0, 14)
@@ -1117,9 +1120,7 @@ function DesktopFace.paint(
 	end
 	local alarmOpen = firstAlarm ~= nil
 	local alarmName = if alarmOpen then tostring(firstAlarm.text or "Alarm") else "Alarm"
-	widgets.alarmSub.Text = if alarms > 0
-		then string.format("%d active  ·  %s", alarms, alarmName)
-		else "No active alarms"
+	widgets.alarmSub.Text = if alarms > 0 then alarmName else "No active alarms"
 	widgets.alarms.BackgroundColor3 = if alarms > 0 then Color3.fromRGB(58, 29, 32) else Color3.fromRGB(28, 33, 39)
 	if widgets.alarmBadge then
 		widgets.alarmBadge.Text = tostring(alarms)
@@ -1129,7 +1130,7 @@ function DesktopFace.paint(
 		end
 	end
 	widgets.alarm.Visible = alarmOpen
-	widgets.goals.Position = if alarmOpen then UDim2.fromOffset(0, 538) else UDim2.fromOffset(0, 380)
+	widgets.goals.Position = if alarmOpen then UDim2.fromOffset(0, 442) else UDim2.fromOffset(0, 320)
 	if alarmOpen then
 		widgets.alarmTitle.Text = "ALARM  ·  " .. string.upper(alarmName)
 		local alarmId = tostring(firstAlarm.id or "")
