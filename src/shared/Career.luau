@@ -88,7 +88,7 @@ local ACHIEVEMENTS: { Achievement } = {
 	{
 		id = "offline_overnight",
 		name = "Offline overnight",
-		detail = "Take hours 1 to 6 Off and still finish in the green.",
+		detail = "Take hours 1 to 6 Off and still finish with a profit.",
 	},
 }
 
