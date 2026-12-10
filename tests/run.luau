@@ -729,6 +729,10 @@ test("tutorial is three short steps", function()
 			error(Config.Tutorial[index].Body)
 		end
 	end
+	local Strings = loadShared("Strings")
+	if Config.Tutorial ~= Strings.HowToPlay or Config.PlayerGuide ~= Strings.PlayerGuide then
+		error("how to play copy should live in Strings")
+	end
 	if #Config.PlayerGuide < 4 then
 		error("how to play is missing the extra lines")
 	end

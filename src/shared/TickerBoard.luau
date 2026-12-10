@@ -4,6 +4,8 @@
 -- Load is output as a percent of the unit's current available capacity.
 -- Nil fields are the idle board (dashes). Zero output during the hour is 0%, not a dash.
 
+local Strings = require(script.Parent:WaitForChild("Strings"))
+
 local TickerBoard = {}
 
 export type Board = {
@@ -46,34 +48,34 @@ end
 function TickerBoard.hourText(hourEnding: number?): string
 	local hour = finite(hourEnding)
 	if hour == nil or hour < 1 then
-		return "Hour ending —"
+		return Strings.Ticker.hourBlank
 	end
-	return string.format("Hour ending %02d", math.clamp(math.floor(hour), 1, 24))
+	return string.format(Strings.Ticker.hour, math.clamp(math.floor(hour), 1, 24))
 end
 
 function TickerBoard.loadText(loadPercent: number?): string
 	local load = finite(loadPercent)
 	if load == nil then
-		return "Load —%"
+		return Strings.Ticker.loadBlank
 	end
 	local pct = math.clamp(math.floor(load + 0.5), 0, 100)
-	return string.format("Load %d%%", pct)
+	return string.format(Strings.Ticker.load, pct)
 end
 
 function TickerBoard.priceText(price: number?): string
 	local value = finite(price)
 	if value == nil then
-		return "Real-time price $—/MWh"
+		return Strings.Ticker.priceBlank
 	end
-	return string.format("Real-time price $%.2f/MWh", value)
+	return string.format(Strings.Ticker.price, value)
 end
 
 function TickerBoard.outputText(outputMW: number?): string
 	local mw = finite(outputMW)
 	if mw == nil then
-		return "Output — MW"
+		return Strings.Ticker.outputBlank
 	end
-	return string.format("Output %.0f MW", math.max(0, mw))
+	return string.format(Strings.Ticker.output, math.max(0, mw))
 end
 
 function TickerBoard.cells(board: Board): (string, string, string, string)

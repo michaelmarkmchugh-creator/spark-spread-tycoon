@@ -3,6 +3,7 @@
 -- The grade sentence matches Career.grade bands. The tip is one change, not a lecture.
 
 local Format = require(script.Parent:WaitForChild("Format"))
+local Strings = require(script.Parent:WaitForChild("Strings"))
 
 local DayReport = {}
 
@@ -17,21 +18,21 @@ export type Review = {
 
 function DayReport.gradeLine(grade: string): string
 	if grade == "A" then
-		return "Grade A  Within 10% of a perfect bid."
+		return Strings.Grade.A
 	end
 	if grade == "B" then
-		return "Grade B  At least 75% of a perfect bid."
+		return Strings.Grade.B
 	end
 	if grade == "C" then
-		return "Grade C  At least 55% of a perfect bid."
+		return Strings.Grade.C
 	end
 	if grade == "D" then
-		return "Grade D  At least 35% of a perfect bid."
+		return Strings.Grade.D
 	end
 	if grade == "F" then
-		return "Grade F  Below 35% of a perfect bid."
+		return Strings.Grade.F
 	end
-	return "Grade  The day has not been scored."
+	return Strings.Grade.none
 end
 
 local function hourProfit(cumulative: { number }, hour: number): number
@@ -79,25 +80,21 @@ function DayReport.review(grade: string, prices: { number }, output: { number },
 			missedHour = hour
 		end
 	end
-	local bestCall = "Best call  No hour paid more than it burned."
+	local bestCall = Strings.Report.bestNone
 	if bestHour > 0 then
 		bestCall = string.format(
-			"Best call  Hour ending %02d made %s at %d MW.",
+			Strings.Report.best,
 			bestHour,
 			Format.money(bestProfit),
 			math.floor(outputBars[bestHour] + 0.5)
 		)
 	end
-	local tryTomorrow = "One thing to try tomorrow  Keep this shape. The hours you ran were the ones that paid."
+	local tryTomorrow = Strings.Report.tryKeep
 	if worstHour > 0 and worstProfit < -1 then
-		tryTomorrow = string.format(
-			"One thing to try tomorrow  Take hour ending %02d Off. It lost %s.",
-			worstHour,
-			Format.money(math.abs(worstProfit))
-		)
+		tryTomorrow = string.format(Strings.Report.tryOff, worstHour, Format.money(math.abs(worstProfit)))
 	elseif missedHour > 0 and missedPrice >= 60 then
 		tryTomorrow = string.format(
-			"One thing to try tomorrow  Hour ending %02d cleared at %s/MWh with %d MW.",
+			Strings.Report.tryThin,
 			missedHour,
 			Format.money(missedPrice),
 			math.floor(outputBars[missedHour] + 0.5)
