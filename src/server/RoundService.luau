@@ -33,6 +33,7 @@ local MarketModel = loadModule(Shared, "MarketModel")
 local Modifiers = loadModule(Shared, "Modifiers")
 local Net = loadModule(Shared, "Net")
 local PlantModel = loadModule(Shared, "PlantModel")
+local Progression = loadModule(Shared, "Progression")
 local Rng = loadModule(Shared, "Rng")
 local Scenarios = loadModule(Shared, "Scenarios")
 
@@ -781,20 +782,13 @@ local function buildSnapshot(player: Player, run: Run)
 		daysPlayed = run.daysPlayed,
 		bestCaptureRate = run.bestCaptureRate,
 		tripsAvoided = run.tripsAvoided,
-		goals = Career.scoreGoals({
-			profit = run.profit,
-			prices = actual,
-			hadTrip = run.hadTrip,
-			investigated = run.investigated,
-			swappedFilter = run.swappedFilter,
-			rodeDerate = run.rodeDerate,
-			hotRestart = run.hotRestart,
-			captureRate = if run.captureHours > 0 then run.captureSum / run.captureHours else 0,
-			captureHours = run.captureHours,
-			eveningMwh = run.eveningMwh,
-			quiet = run.quietShift,
-			onlineDuringSpike = run.onlineDuringSpike,
-			fullDay = run.fullDay,
+		goals = Progression.view(run.achievements, {
+			personal_best = run.bestProfit > 0 and run.profit > run.bestProfit,
+			no_outage = run.fullDay and not run.hadTrip,
+			afternoon_max = Progression.afternoonMax(run.schedule, run.outputByHour),
+			offline_overnight = Progression.offlineOvernight(run.schedule, run.profit, run.fullDay),
+			accurate = run.fullDay and run.captureHours > 0 and (run.captureSum / run.captureHours) >= 0.95,
+			five_days = run.daysPlayed >= 5,
 		}),
 		achievements = run.achievements,
 		boards = Leaderboard.boards(),
@@ -1370,6 +1364,8 @@ local function finalize()
 			quiet = run.quietShift,
 			onlineDuringSpike = run.onlineDuringSpike,
 			fullDay = true,
+			afternoonMax = Progression.afternoonMax(run.schedule, run.outputByHour),
+			offlineOvernight = Progression.offlineOvernight(run.schedule, run.profit, true),
 		}
 		local achieved: { [string]: boolean } = {}
 		for _, id in run.achievements do

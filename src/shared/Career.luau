@@ -41,6 +41,8 @@ export type DayFacts = {
 	quiet: boolean,
 	onlineDuringSpike: boolean,
 	fullDay: boolean,
+	afternoonMax: boolean?,
+	offlineOvernight: boolean?,
 }
 
 export type GoalView = {
@@ -82,6 +84,12 @@ local ACHIEVEMENTS: { Achievement } = {
 	{ id = "rank_lead", name = "Lead on shift", detail = "Reach Lead Operator." },
 	{ id = "rank_cro", name = "Control room", detail = "Reach Control Room Operator." },
 	{ id = "lifetime_1m", name = "Seven figures", detail = "Accumulate $1,000,000 of lifetime earnings." },
+	{ id = "afternoon_max", name = "Afternoon peak at Max", detail = "Hold Max through hours 13 to 18." },
+	{
+		id = "offline_overnight",
+		name = "Offline overnight",
+		detail = "Take hours 1 to 6 Off and still finish in the green.",
+	},
 }
 
 local GOALS = {
@@ -338,6 +346,8 @@ local function earned(stats: Stats, facts: DayFacts, newBest: boolean, rankId: s
 	grant("rank_lead", rankId == "lead" or rankId == "cro" or rankId == "supervisor" or rankId == "manager")
 	grant("rank_cro", rankId == "cro" or rankId == "supervisor" or rankId == "manager")
 	grant("lifetime_1m", stats.lifetimeEarnings >= 1000000)
+	grant("afternoon_max", facts.afternoonMax == true)
+	grant("offline_overnight", facts.offlineOvernight == true)
 	return ids
 end
 

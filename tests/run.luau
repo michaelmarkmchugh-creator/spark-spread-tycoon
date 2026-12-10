@@ -21,6 +21,7 @@ local TickerBoard = loadShared("TickerBoard")
 local BalanceSim = loadShared("BalanceSim")
 local RemoteGuard = loadShared("RemoteGuard")
 local UiBudget = loadShared("UiBudget")
+local Progression = loadShared("Progression")
 local Settings = loadShared("Settings")
 local TutorialAnalytics = loadShared("TutorialAnalytics")
 local ViewMode = loadShared("ViewMode")
@@ -1801,6 +1802,47 @@ test("hidden faceplate work stays off", function()
 	end
 	if UiBudget.changed("Standby", "Standby") then
 		error("the same console string should not write")
+	end
+end)
+
+test("week aims invite one goal and never reset", function()
+	local fresh = Progression.view({}, {})
+	if fresh[1].mark ~= "When you want" or fresh[2].mark ~= "Later" then
+		error(fresh[1].mark .. " " .. fresh[2].mark)
+	end
+	local text = string.lower(Progression.cardText(fresh))
+	if
+		string.find(text, "streak", 1, true)
+		or string.find(text, "expires", 1, true)
+		or string.find(text, "hurry", 1, true)
+	then
+		error("the goals card uses a dark pattern")
+	end
+	if string.find(text, "no penalty", 1, true) == nil then
+		error("skipping a goal should stay free")
+	end
+	local done = Progression.view({ "personal_best", "no_outage" }, {})
+	if done[1].mark ~= "Done" or done[3].mark ~= "When you want" then
+		error("a finished aim should stay done and the next one should invite")
+	end
+	local schedule = table.create(24, 0)
+	local output = table.create(24, -1)
+	for hour = 13, 18 do
+		schedule[hour] = 300
+		output[hour] = 300
+	end
+	if not Progression.afternoonMax(schedule, output) then
+		error("afternoon Max")
+	end
+	output[18] = -1
+	if Progression.afternoonMax(schedule, output) then
+		error("the peak is not done until hour 18 clears")
+	end
+	if not Progression.offlineOvernight(table.create(24, 0), 100, true) then
+		error("offline overnight in the green")
+	end
+	if Progression.offlineOvernight(table.create(24, 0), -5, true) then
+		error("a losing day is not the overnight aim")
 	end
 end)
 
