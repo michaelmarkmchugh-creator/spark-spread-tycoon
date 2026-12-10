@@ -265,29 +265,58 @@ local function tutorialNote(action: string)
 	refreshTutorial(lastSnapshot)
 end
 
-local function targetForStep(): GuiObject?
-	if coachStep == 1 then
-		return gui.bidButton
-	end
-	if coachStep == 2 then
-		return gui.bidAnchor or gui.bidButton
-	end
-	if coachStep == 3 then
-		return gui.runButton or gui.bidButton
-	end
-	if coachStep == 4 then
-		return gui.profitMeter
-	end
-	if coachStep == 5 then
-		if gui.trip and gui.trip.Visible then
-			return gui.trip
+local function chainVisible(object: Instance?): boolean
+	local current = object
+	while current do
+		if current:IsA("GuiObject") and not current.Visible then
+			return false
 		end
-		return gui.alarmButton
+		if current:IsA("ScreenGui") and not current.Enabled then
+			return false
+		end
+		current = current.Parent
 	end
-	if coachStep == 6 then
-		return gui.summaryButton
+	return object ~= nil
+end
+
+local function usableTarget(object: GuiObject?): GuiObject?
+	if object == nil or not chainVisible(object) or object.AbsoluteSize.X < 2 or object.AbsoluteSize.Y < 2 then
+		return nil
 	end
-	return nil
+	return object
+end
+
+local function targetForStep(): GuiObject?
+	local picked: GuiObject? = nil
+	if coachStep == 1 then
+		picked = gui.bidButton
+	elseif coachStep == 2 then
+		picked = gui.bidAnchor or gui.bidButton
+	elseif coachStep == 3 then
+		picked = gui.runButton or gui.bidButton
+	elseif coachStep == 4 then
+		picked = gui.profitMeter
+	elseif coachStep == 5 then
+		picked = if gui.trip and gui.trip.Visible then gui.trip else gui.alarmButton
+	elseif coachStep == 6 then
+		picked = gui.summaryButton
+	end
+	return usableTarget(picked) or usableTarget(gui.bidButton) or usableTarget(gui.profitMeter)
+end
+
+local function revealTarget(target: GuiObject)
+	local home = gui.home
+	if home == nil or not home:IsA("ScrollingFrame") then
+		return
+	end
+	if not target:IsDescendantOf(home) then
+		return
+	end
+	local relative = target.AbsolutePosition.Y - home.AbsolutePosition.Y + home.CanvasPosition.Y
+	local view = home.AbsoluteSize.Y
+	if relative < home.CanvasPosition.Y or relative > home.CanvasPosition.Y + view - 80 then
+		home.CanvasPosition = Vector2.new(0, math.max(0, relative - 24))
+	end
 end
 
 function placePointer()
@@ -364,6 +393,9 @@ function placePointer()
 		gui.arrow = arrow
 	end
 	local target = targetForStep()
+	if target then
+		revealTarget(target)
+	end
 	if target == nil or target.AbsoluteSize.X < 2 then
 		top.Visible = false
 		bottom.Visible = false
@@ -832,6 +864,7 @@ local function openHelp()
 		coachDismissed = false
 		coachStep = 1
 		replayCoach = true
+		reviewedBlocks = {}
 		refreshTutorial(lastSnapshot)
 	end)
 end
