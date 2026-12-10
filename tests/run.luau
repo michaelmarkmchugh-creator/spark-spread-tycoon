@@ -724,6 +724,15 @@ test("tutorial is three short steps", function()
 			error(Config.Tutorial[index].Body)
 		end
 	end
+	if #Config.PlayerGuide < 4 then
+		error("how to play is missing the extra lines")
+	end
+	for _, line in Config.PlayerGuide do
+		local first = string.sub(line, 1, 1)
+		if first ~= string.upper(first) then
+			error("how to play line should start with a capital: " .. line)
+		end
+	end
 end)
 
 test("presets stay inside plant limits", function()
