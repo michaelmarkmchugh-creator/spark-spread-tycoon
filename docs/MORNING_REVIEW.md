@@ -6,11 +6,11 @@ One page. Nothing here publishes or merges.
 
 Open the tip of the stack, not an earlier snapshot.
 
-Branch `cursor/overnight-test-coverage-cd8b`.
+Branch `cursor/overnight-cleanup-cd8b`.
 
-Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/30
+Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/31
 
-That branch is the tip. It adds tests for profile merge, price caps, and alarm outcomes. Leave pull request 10, 19, and 29 as earlier snapshots.
+That branch is the tip. It removes unused helpers and the old price-band cutoffs. Behavior is unchanged. Leave pull request 10, 19, and 30 as earlier snapshots.
 
 `rojo serve`, connect the plugin to `localhost:34873`, press Play. Studio shows the red TEST banner. That is expected. It is not the live place.
 
@@ -37,3 +37,5 @@ In Studio you can type `/skip` to move the phase. `/force trip`, `/force drum`, 
 **Control room look.** Cream door, gold frame, plant-side window, three screens, video wall, slippers, coffee. The footprint is the original shell so the outdoor ticker and the speech box still match. Recommendation: play it against views A, B, and C. Say if the room should get wider. Do not add more props until the size feels right.
 
 **Advanced view.** Off until the player turns it on. Four stations and a fuel-gas line, not a drawing of every pipe. Recommendation: keep it off by default. Say if the four stations are enough.
+
+**Gas-spike buttons.** The buttons now know a normal day's fuel cost. They do not yet know when fuel is 1.6×. On a gas spike the block suggestion still averages about -$17,610, while an hour-by-hour plan makes about $9,600. Recommendation: teach the buttons that day's fuel multiplier next. Not built yet.
