@@ -6,11 +6,11 @@ One page. Nothing here publishes or merges.
 
 Open the tip of the stack, not an earlier snapshot.
 
-Branch `cursor/overnight-monetization-cd8b`.
+Branch `cursor/overnight-shoulder-fix-cd8b`.
 
-Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/26
+Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/27
 
-That branch is the tip. It adds the cosmetic-only notes on top of the hints, alarms, and day types. Leave pull request 10, 19, and 25 as earlier snapshots.
+That branch is the tip. Shoulder days now finish green on the block buttons, and an hour-by-hour plan still wins. Leave pull request 10, 19, and 26 as earlier snapshots.
 
 `rojo serve`, connect the plugin to `localhost:34873`, press Play. Studio shows the red TEST banner. That is expected. It is not the live place.
 
@@ -28,7 +28,7 @@ In Studio you can type `/skip` to move the phase. `/force trip`, `/force drum`, 
 
 ## Decisions
 
-**Fuel at $8.10/MMBtu.** A cheap hour loses money. Over 400 days, always-Max averaged $81,867 and was the best habit on 71 days. The block suggestion averaged $103,373. A naive Medium-all-day still finished at $14,313. Recommendation: keep $8.10. If a day feels harsh, move `BlockLowAtOrAbove` (now 52) before you put the price floor back above the fuel cost.
+**Fuel at $8.10/MMBtu.** A cheap hour loses money. Over 400 days, always-Max averaged $81,867 and was the best habit on 71 days. The block suggestion averaged $103,373. A naive Medium-all-day still finished at $14,313. Recommendation: keep $8.10. The block buttons now pick the level that makes money, so a shoulder day finishes green. If a day feels harsh, say so before changing the fuel price.
 
 **Cross-server rejoin.** Leaving and coming back on the same server keeps the live plan. A different server starts fresh. Recommendation: leave that. Saving a half-finished day is worse than a clean start.
 

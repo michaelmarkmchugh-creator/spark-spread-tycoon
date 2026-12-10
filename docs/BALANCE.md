@@ -29,12 +29,23 @@ Each row is 200 days of that type alone. The morning ticker names the type. The 
 | --- | --- | --- | --- | --- |
 | Ordinary | $13,340 | $101,726 | $107,942 | $80,476 |
 | Heat wave | $90,978 | $212,638 | $218,854 | $191,388 |
-| Shoulder | -$38,908 | -$7,346 | $24,111 | $5,837 |
+| Shoulder | -$38,908 | $16,159 | $24,111 | $5,837 |
 | Gas spike | -$184,432 | -$17,610 | $9,600 | -$165,203 |
 | Windy night | -$60,778 | $101,726 | $107,942 | -$25,405 |
 | Grid emergency | $43,436 | $144,722 | $150,938 | $123,472 |
 
-On every special day the hour-by-hour plan beats always-Max. A shoulder day is the one where the four block buttons lose money and always-Max finishes slightly green, because the buttons are coarse and the peak is only a little above fuel cost. Turning those thin hours Off is the skill. A gas spike and a windy night punish staying online overnight.
+On every special day the hour-by-hour plan beats always-Max. A gas spike and a windy night punish staying online overnight.
+
+### Shoulder buttons, before and after
+
+The block buttons are the main way to bid. The first shoulder cut used fixed price bands, so a thin afternoon was labeled Medium. Medium's heat rate is worse than full load, and that button lost money.
+
+| Shoulder, 200 days | Block suggestion | Hour-by-hour | Always Max |
+| --- | --- | --- | --- |
+| Before, price bands | -$7,346 | $24,111 | $5,837 |
+| After, profit-tested buttons | $16,159 | $24,111 | $5,837 |
+
+Each day-part is now scored by simulating Off, Low, Medium, and Max on those hours. The button keeps the level that makes money. Off wins a tie. On a shoulder day the afternoon button is Max, which is a small profit, and the other three day-parts are Off. Hour-by-hour still wins, about 1.5× the buttons, because it can drop the one thin hour inside that afternoon block. The button has to hold the whole block.
 
 ## How to re-run
 

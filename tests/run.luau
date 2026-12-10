@@ -1973,6 +1973,20 @@ test("six day types change the market and announce themselves", function()
 		if id ~= "ordinary" and report.expert <= report.alwaysMax then
 			error(string.format("%s expert %.0f did not beat always-max %.0f", id, report.expert, report.alwaysMax))
 		end
+		if id == "shoulder" then
+			if report.average < 0 then
+				error(string.format("shoulder block suggestion lost money: %.0f", report.average))
+			end
+			if report.expert < report.average * 1.2 then
+				error(
+					string.format(
+						"shoulder hour-by-hour %.0f should clearly beat blocks %.0f",
+						report.expert,
+						report.average
+					)
+				)
+			end
+		end
 	end
 	local announced = TickerBoard.cells({
 		hourEnding = nil,
