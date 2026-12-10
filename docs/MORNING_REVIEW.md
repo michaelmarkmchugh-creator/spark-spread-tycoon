@@ -1,0 +1,36 @@
+# Morning review
+
+One page. Nothing here publishes or merges.
+
+## Open this first
+
+Branch `cursor/overnight-integration-2-cd8b`.
+
+Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/19
+
+That branch is the whole night plus round 2 plus the two mockup passes. Leave pull request 10 as the earlier snapshot. Do not start from it.
+
+`rojo serve`, connect the plugin to `localhost:34873`, press Play. Studio shows the red TEST banner. That is expected. It is not the live place.
+
+## Ten-minute play
+
+1. You should be standing on the ground with the plant in front of you. An empty dark baseplate means the boot failed. Stop and look at the server output.
+2. The faceplate says Standby, hour ending 01, and every number has a unit. Open Bidding. Set a plan that is not Max all day. Run this plan. The faceplate stays up.
+3. Press H, or Walk the yard. The bottom of the screen stays clear for the thumbstick. Walk in the cream door. The shift lead speaks only inside the room. The desk has Bidding, Faceplate, and Trends. Step back outside. The speech goes away.
+4. Settings. Turn on Reduced motion, then Colorblind shapes. The status word gains a mark. Turn them off. They reset when you leave.
+5. Advanced view is off. Turn it on. You should see gas turbine, HRSG, steam turbine, and grid export. Turn it off. The short train and the trends come back.
+6. If you have time, finish the day. The summary has three bars, a one-line grade, a best call, and one thing to try tomorrow. The goals card invites one aim and does not mention a streak.
+
+In Studio you can type `/skip` to move the phase, and `/force trip` if you want the alarm card. Those commands are Studio only.
+
+## Decisions
+
+**Fuel at $8.10/MMBtu.** A cheap hour loses money. Over 400 days, always-Max averaged $81,867 and was the best habit on 71 days. The block suggestion averaged $103,373. A naive Medium-all-day still finished at $14,313. Recommendation: keep $8.10. If a day feels harsh, move `BlockLowAtOrAbove` (now 52) before you put the price floor back above the fuel cost.
+
+**Cross-server rejoin.** Leaving and coming back on the same server keeps the live plan. A different server starts fresh. Recommendation: leave that. Saving a half-finished day is worse than a clean start.
+
+**Settings persistence.** Reduced motion and colorblind shapes last for the session only. Recommendation: leave them unpersisted until a player asks for them to stick.
+
+**Control room look.** Cream door, gold frame, plant-side window, three screens, video wall, slippers, coffee. The footprint is the original shell so the outdoor ticker and the speech box still match. Recommendation: play it against views A, B, and C. Say if the room should get wider. Do not add more props until the size feels right.
+
+**Advanced view.** Off until the player turns it on. Four stations and a fuel-gas line, not a drawing of every pipe. Recommendation: keep it off by default. Say if the four stations are enough.
