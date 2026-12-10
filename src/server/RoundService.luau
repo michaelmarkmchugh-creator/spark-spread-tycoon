@@ -24,6 +24,7 @@ local ProfileRecord = loadModule(Shared, "ProfileRecord")
 local DayType = loadModule(Shared, "DayType")
 local Decisions = loadModule(Shared, "Decisions")
 local DebugCommands = loadModule(Shared, "DebugCommands")
+local FirstHint = loadModule(Shared, "FirstHint")
 local Format = loadModule(Shared, "Format")
 local OfferWindow = loadModule(Shared, "OfferWindow")
 local RemoteGuard = loadModule(Shared, "RemoteGuard")
@@ -118,6 +119,7 @@ type Run = {
 	rankedUp: boolean,
 	rankName: string,
 	teaseText: string,
+	hintsSeen: { string },
 }
 
 type Env = {
@@ -230,6 +232,7 @@ local function blankRun(player: Player, fullDay: boolean): Run
 		onlineDuringSpike = false,
 		quietShift = false,
 		forecastTease = "",
+		hintsSeen = {},
 		xp = 0,
 		lifetimeEarnings = 0,
 		daysPlayed = 0,
@@ -737,6 +740,13 @@ local function buildSnapshot(player: Player, run: Run)
 	local displayHour = math.clamp(if hourIndex < 1 then 1 else hourIndex, 1, HOURS)
 	local price = if priceIsActual then currentPrice else (forecast[displayHour] or 0)
 	local notice = if os.clock() < run.noticeUntil then run.notice else ""
+	local hint = FirstHint.pick(run.hintsSeen, {
+		dayId = dayKind.id,
+		price = price,
+		derated = env.derate > 0.01,
+		tripped = run.tripped,
+		tutorialOpen = run.tutorialSeen ~= true,
+	})
 	local best = if run.bestProfit ~= nil then run.bestProfit else -1
 	local actualCopy = table.create(HOURS, -1)
 	local forecastCopy = table.create(HOURS, 0)
@@ -808,6 +818,8 @@ local function buildSnapshot(player: Player, run: Run)
 		teaseText = run.teaseText,
 		dayWord = dayKind.word,
 		daySubline = dayKind.subline,
+		hintId = if hint then hint.id else "",
+		hintText = if hint then hint.text else "",
 		xp = run.xp,
 		lifetimeEarnings = run.lifetimeEarnings,
 		daysPlayed = run.daysPlayed,
@@ -1635,6 +1647,7 @@ local function onPlayer(player: Player)
 		run.bestCaptureRate = profile.bestCaptureRate
 		run.tripsAvoided = profile.tripsAvoided
 		run.achievements = profile.achievements
+		run.hintsSeen = profile.hintsSeen
 		run.rankName = Career.rankFor(profile.xp).name
 		if profile.forecastTease ~= "" and run.forecastTease == "" then
 			run.forecastTease = profile.forecastTease
@@ -1719,6 +1732,7 @@ function RoundService.start()
 	dismissEvent = makeEvent(folder, Net.DismissTutorial)
 	debugEvent = makeEvent(folder, Net.DebugForce)
 	local advanceEvent = makeEvent(folder, Net.Advance)
+	local hintEvent = makeEvent(folder, Net.DismissHint)
 
 	bind(setScheduleEvent, onSetSchedule)
 	bind(responseEvent, onResponse)
@@ -1726,6 +1740,30 @@ function RoundService.start()
 		onDismiss(player)
 	end)
 	bind(debugEvent, onDebug)
+	bind(hintEvent, function(player: Player, payload: any)
+		if not allowRemote(player) then
+			return
+		end
+		local run = runs[player]
+		local id = if typeof(payload) == "string" then payload else ""
+		if run == nil or not FirstHint.known(id) then
+			return
+		end
+		for _, seen in run.hintsSeen do
+			if seen == id then
+				broadcast()
+				return
+			end
+		end
+		table.insert(run.hintsSeen, id)
+		local userId = player.UserId
+		local name = player.DisplayName
+		local list = table.clone(run.hintsSeen)
+		task.spawn(function()
+			Persistence.save(userId, { hintsSeen = list, displayName = name })
+		end)
+		broadcast()
+	end)
 	bind(advanceEvent, function(player: Player)
 		if not allowRemote(player) or not RemoteGuard.advance(phase) then
 			return
