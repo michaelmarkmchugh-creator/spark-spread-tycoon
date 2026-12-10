@@ -6,11 +6,11 @@ One page. Nothing here publishes or merges.
 
 Open the tip of the stack, not an earlier snapshot.
 
-Branch `cursor/overnight-bid-daytype-cd8b`.
+Branch `cursor/overnight-rank-curve-cd8b`.
 
-Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/28
+Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/29
 
-That branch is the tip. Bidding shows the day type and its unit before you run the plan. Leave pull request 10, 19, and 27 as earlier snapshots.
+That branch is the tip. It documents the rank ladder. The thresholds did not change. Leave pull request 10, 19, and 28 as earlier snapshots.
 
 `rojo serve`, connect the plugin to `localhost:34873`, press Play. Studio shows the red TEST banner. That is expected. It is not the live place.
 
