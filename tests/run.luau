@@ -2123,6 +2123,72 @@ test("cosmetic passes are test placeholders at zero", function()
 	end
 end)
 
+test("profile merge keeps hints, achievements, and the tutorial", function()
+	local old = {
+		tutorialSeen = true,
+		achievements = { "first_day" },
+		hintsSeen = { "dayType" },
+		xp = 100,
+		sessionLock = { jobId = "mine", at = 1000 },
+	}
+	local merged =
+		ProfileRecord.merge(old, { hintsSeen = { "negative" }, achievements = { "green_day" }, xp = 40 }, "mine", 2000)
+	if merged == nil then
+		error("own lock should allow the save")
+	end
+	local hints = ProfileRecord.readAchievements(merged.hintsSeen)
+	if hints.dayType ~= true or hints.negative ~= true then
+		error("hints should only grow")
+	end
+	local achievements = ProfileRecord.readAchievements(merged.achievements)
+	if achievements.first_day ~= true or achievements.green_day ~= true then
+		error("achievements should only grow")
+	end
+	if merged.tutorialSeen ~= true or merged.xp ~= 100 then
+		error("a smaller incoming xp must not walk the rank backward")
+	end
+end)
+
+test("market clearing respects a windy floor and an emergency cap", function()
+	local negative = MarketModel.clearPrice(Rng.new(11), -30, 0, -80, nil)
+	if negative >= 0 then
+		error("windy overnight should be allowed to print below $0/MWh")
+	end
+	local capped = MarketModel.clearPrice(Rng.new(11), 900, 50, nil, 250)
+	if capped > 250.001 then
+		error("a capped hour cleared at " .. tostring(capped))
+	end
+	local floored = MarketModel.clearPrice(Rng.new(11), 10, 0, nil, nil)
+	if floored < Config.Market.PriceFloorPerMwh - 0.001 then
+		error("the normal floor dropped")
+	end
+end)
+
+test("riding a new alarm is the worst of its three outcomes", function()
+	for _, id in { "HrsgDrumLevel", "LubeOilTemp", "FuelGasPressure", "InletFilterDp" } do
+		local alarm = Scenarios.get(id)
+		if alarm == nil then
+			error(id)
+		end
+		local worst = math.huge
+		local ride = 0
+		local sawRide = false
+		for _, response in alarm.responses do
+			local impact = Decisions.impact(response.choice, 80, 300, 3, 8, 2)
+			if impact < worst then
+				worst = impact
+			end
+			if response.choice == "RideAlarm" then
+				ride = impact
+				sawRide = true
+			end
+		end
+		if not sawRide or ride ~= worst then
+			error(id .. " ride should be the worst outcome")
+		end
+	end
+end)
+
 for _, case in cases do
 	local ok, err = pcall(case.fn)
 	if ok then
