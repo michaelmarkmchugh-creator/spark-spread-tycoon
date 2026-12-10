@@ -20,6 +20,7 @@ local ProfileRecord = loadShared("ProfileRecord")
 local TickerBoard = loadShared("TickerBoard")
 local BalanceSim = loadShared("BalanceSim")
 local RemoteGuard = loadShared("RemoteGuard")
+local UiBudget = loadShared("UiBudget")
 local Settings = loadShared("Settings")
 local TutorialAnalytics = loadShared("TutorialAnalytics")
 local ViewMode = loadShared("ViewMode")
@@ -1126,6 +1127,10 @@ test("plant detail stays dense enough for a phone", function()
 	if built.parts < 1500 or built.parts > 3000 then
 		error("plant part count " .. tostring(built.parts) .. " is outside 1500-3000")
 	end
+	local surfaces = built.classes.SurfaceGui or 0
+	if surfaces > 16 then
+		error("surface gui count " .. tostring(surfaces))
+	end
 	local function need(name: string, least: number)
 		local have = built.names[name] or 0
 		if have < least then
@@ -1772,6 +1777,30 @@ test("a client cannot set profit, output, or a grade", function()
 	allowed, bucket = RemoteGuard.takeToken(11.3, bucket, RemoteGuard.MaxPerSecond)
 	if not allowed then
 		error("a new second should open the budget")
+	end
+end)
+
+test("hidden faceplate work stays off", function()
+	if UiBudget.tickFlow(false, true) or UiBudget.tickFlow(true, false) then
+		error("flow dots should stop when the train or the face is hidden")
+	end
+	if not UiBudget.tickFlow(true, true) then
+		error("flow dots should move on an open train")
+	end
+	if UiBudget.tickProfit(false, 0, 1000) then
+		error("a closed face should not roll the profit")
+	end
+	if not UiBudget.tickProfit(true, 0, 1000) then
+		error("an open face should roll a new profit")
+	end
+	if UiBudget.tickProfit(true, 10, 10.2) then
+		error("a settled profit should not keep rewriting")
+	end
+	if not UiBudget.changed("Output 0 MW", "Output 10 MW") then
+		error("a new console string should write")
+	end
+	if UiBudget.changed("Standby", "Standby") then
+		error("the same console string should not write")
 	end
 end)
 
