@@ -26,6 +26,9 @@ function DebugCommands.parse(message: string): Parsed?
 	if text == "/skip" then
 		return { kind = "skip" }
 	end
+	if text == "/tutorial" then
+		return { kind = "tutorial" }
+	end
 	local scaleText = string.match(text, "^/timescale%s+([%d%.]+)$")
 	if scaleText then
 		local scale = tonumber(scaleText)
@@ -48,7 +51,7 @@ function DebugCommands.parse(message: string): Parsed?
 	if text == "/force" or text == "/timescale" then
 		return {
 			kind = "invalid",
-			notice = "Try /force filter, /force heat, /force trip, /skip, or /timescale 8.",
+			notice = "Try /force filter, /force heat, /force trip, /skip, /tutorial, or /timescale 8.",
 		}
 	end
 	return nil

@@ -100,15 +100,18 @@ function Decisions.impact(
 		local derated = hourProfit(mw, price, ambient, 0.18, Config.Decisions.FilterDerateHeatRateMultiplier)
 		return (derated - full) * Config.Decisions.FilterTripAfterHours
 	end
-	if choice == "InletFogging" or choice == "RideItOut" then
+	if choice == "InletFogging" then
 		local hot = hourProfit(mw, price, 102, 0, 1)
 		local cooled = hourProfit(mw, price, Config.Decisions.FoggingEffectiveAmbientF, 0, 1)
-		local operatingGain = (cooled - hot) * hours
-		local net = operatingGain - Config.Decisions.FoggingCostDollars
-		if choice == "InletFogging" then
-			return net
-		end
-		return -net
+		return (cooled - hot) * hours - Config.Decisions.FoggingCostDollars
+	end
+	if choice == "RideItOut" then
+		local normal = hourProfit(mw, price, ambient, 0, 1)
+		local hot = hourProfit(mw, price, 102, 0, 1)
+		return (hot - normal) * hours
+	end
+	if choice == "BypassTrip" then
+		return Decisions.bypassExpectedImpact(price, offeredMW, hours)
 	end
 	if choice == "HotRestart" then
 		local startupHours = Config.Plant.StartupHours

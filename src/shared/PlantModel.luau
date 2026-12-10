@@ -37,6 +37,30 @@ export type HourResult = {
 	clampedToAvailable: boolean,
 }
 
+export type ColdStart = {
+	startupHoursRemaining: number,
+	spoolIssued: boolean,
+}
+
+function PlantModel.armColdStart(state: {
+	scheduledMW: number,
+	previousMW: number,
+	startupHoursRemaining: number,
+	spoolIssued: boolean,
+	blocked: boolean,
+}): ColdStart
+	local startup = state.startupHoursRemaining
+	local spool = state.spoolIssued
+	if state.scheduledMW > 0 and state.previousMW <= 0 and startup <= 0 and not spool and not state.blocked then
+		startup = Config.Plant.StartupHours
+		spool = true
+	end
+	return {
+		startupHoursRemaining = startup,
+		spoolIssued = spool,
+	}
+end
+
 function PlantModel.availableMW(ambientF: number, derateFraction: number, modifiers: Modifiers.ModifierContext?): number
 	local plant = Config.Plant
 	local mods = Modifiers.sanitize(modifiers)

@@ -1,6 +1,8 @@
 --!strict
 -- Desktop Variant A board. Two columns inside a fixed frame. The phone column stays separate.
 
+local GoalChips = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("GoalChips"))
+
 local DesktopFace = {}
 
 local PIPE = {
@@ -217,7 +219,7 @@ end
 local function placeSeries(dots: { Frame }, values: { number }?, peak: number)
 	for hour, dot in dots do
 		local value = if typeof(values) == "table" then values[hour] else nil
-		local show = typeof(value) == "number" and value == value
+		local show = typeof(value) == "number" and value == value and value >= 0
 		dot.Visible = show
 		if show and typeof(value) == "number" then
 			local y = 1 - math.clamp(value / math.max(peak, 0.001), 0, 1)
@@ -230,7 +232,7 @@ local function placeArea(cols: { Frame }, values: { number }?, peak: number)
 	local slot = PLOT_W / 24
 	for hour, col in cols do
 		local value = if typeof(values) == "table" then values[hour] else nil
-		local show = typeof(value) == "number" and value == value
+		local show = typeof(value) == "number" and value == value and value >= 0
 		col.Visible = show
 		if show and typeof(value) == "number" then
 			local y = (1 - math.clamp(value / math.max(peak, 0.001), 0, 1)) * PLOT_H
@@ -247,8 +249,10 @@ local function placeLines(segs: { Frame }, values: { number }?, peak: number, da
 		local rightValue = if typeof(values) == "table" then values[index + 1] else nil
 		local finite = typeof(leftValue) == "number"
 			and leftValue == leftValue
+			and leftValue >= 0
 			and typeof(rightValue) == "number"
 			and rightValue == rightValue
+			and rightValue >= 0
 		seg.Visible = finite
 		if finite and typeof(leftValue) == "number" and typeof(rightValue) == "number" then
 			local x1 = ((index - 0.5) / 24) * PLOT_W
@@ -298,7 +302,7 @@ local function hasSignal(values: { number }?): boolean
 	end
 	for hour = 1, 24 do
 		local value = values[hour]
-		if typeof(value) == "number" and value == value and math.abs(value) > 0.5 then
+		if typeof(value) == "number" and value == value and value >= 0 and value > 0.5 then
 			return true
 		end
 	end
@@ -311,7 +315,7 @@ local function placeSteps(bars: { Frame }, rises: { Frame }, values: { number }?
 	end
 	for hour, bar in bars do
 		local value = if typeof(values) == "table" then values[hour] else nil
-		local show = typeof(value) == "number" and value == value
+		local show = typeof(value) == "number" and value == value and value >= 0
 		bar.Visible = show
 		bar.Rotation = 0
 		if show and typeof(value) == "number" then
@@ -642,11 +646,11 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: any }): { [str
 		stroke(card, accent, 1.5)
 		local name = text(card, caption, 11, MUTED, true)
 		name.Position = UDim2.fromOffset(8, 4)
-		name.Size = UDim2.new(1, -12, 0, 14)
+		name.Size = UDim2.new(1, -70, 0, 14)
 		local chipLabel = text(card, "OFFLINE", 10, MUTED, true)
 		chipLabel.BackgroundTransparency = 0
 		chipLabel.BackgroundColor3 = Color3.fromRGB(42, 48, 56)
-		chipLabel.Position = UDim2.new(1, -66, 0, 22)
+		chipLabel.Position = UDim2.new(1, -66, 0, 3)
 		chipLabel.Size = UDim2.fromOffset(58, 16)
 		chipLabel.TextXAlignment = Enum.TextXAlignment.Center
 		local chipCorner = Instance.new("UICorner")
@@ -654,7 +658,7 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: any }): { [str
 		chipCorner.Parent = chipLabel
 		local value = text(card, "—", 16, INK, true)
 		value.Position = UDim2.fromOffset(8, 20)
-		value.Size = UDim2.new(1, -74, 0, 18)
+		value.Size = UDim2.new(1, -12, 0, 18)
 		return value, chipLabel
 	end
 	local fuel, fuelChip = valueTag(8, "FUEL", PIPE.fuel)
@@ -1074,7 +1078,7 @@ end
 local function chipInk(state: string): (Color3, Color3, Color3)
 	if state == "ONLINE" then
 		return Color3.fromRGB(62, 194, 123), Color3.fromRGB(18, 48, 31), Color3.fromRGB(62, 194, 123)
-	elseif state == "DERATED" then
+	elseif state == "DERATED" or state == "STARTING" then
 		return Color3.fromRGB(232, 184, 46), Color3.fromRGB(59, 48, 16), Color3.fromRGB(232, 184, 46)
 	end
 	return MUTED, Color3.fromRGB(42, 48, 56), PIPE.idle
@@ -1104,7 +1108,14 @@ local function impactLine(dollars: number): string
 end
 
 local function unitState(mw: number, kind: string, derateThis: boolean): string
-	if kind == "tripped" or kind == "off" or kind == "standby" or kind == "restarting" or mw < 1 then
+	if
+		kind == "tripped"
+		or kind == "off"
+		or kind == "standby"
+		or kind == "restarting"
+		or kind == "starting"
+		or mw < 1
+	then
 		return "OFFLINE"
 	end
 	if derateThis and kind == "derated" then
@@ -1176,7 +1187,7 @@ function DesktopFace.paint(
 	local kind = tostring(snapshot.statusKind or "standby")
 	local gtMW = if typeof(snapshot.gtMW) == "number" then snapshot.gtMW else 0
 	local stMW = if typeof(snapshot.stMW) == "number" then snapshot.stMW else 0
-	local gtState = unitState(gtMW, kind, true)
+	local gtState = if kind == "starting" then "STARTING" else unitState(gtMW, kind, true)
 	local steamState = unitState(math.max(gtMW, outputMW), kind, false)
 	local stState = unitState(stMW, kind, false)
 	local gridState = unitState(outputMW, kind, false)
@@ -1185,7 +1196,16 @@ function DesktopFace.paint(
 	widgets.gt.Text = string.format("%.0f MW", gtMW)
 	widgets.st.Text = string.format("%.0f MW", stMW)
 	widgets.grid.Text = string.format("%.0f MW", outputMW)
-	widgets.fuel.Text = if fuelFlow > 0 then string.format("%.0f MMBtu/h", fuelFlow) else "— MMBtu/h"
+	local function grouped(amount: number): string
+		local digits = tostring(math.floor(amount + 0.5))
+		local groupedText = ""
+		while #digits > 3 do
+			groupedText = "," .. string.sub(digits, -3) .. groupedText
+			digits = string.sub(digits, 1, #digits - 3)
+		end
+		return digits .. groupedText
+	end
+	widgets.fuel.Text = if fuelFlow > 0 then grouped(fuelFlow) .. " MMBtu/h" else "— MMBtu/h"
 	widgets.hrsg.Text = if steamState == "OFFLINE" then "—" else "Steam"
 	widgets.fans.Text = if outputMW > 1 then string.format("ACC %.0f%%", load) else "ACC Idle"
 	applyChip(widgets.gtChip, gtState)
@@ -1229,6 +1249,13 @@ function DesktopFace.paint(
 			"REAL-TIME  ·  Hour %d of 24 is clearing now. Profit this hour is price × actual MW, minus fuel.",
 			hour
 		)
+		local hourLoss = if typeof(snapshot.lastProfit) == "number" then snapshot.lastProfit else 0
+		if outputMW > 0 and hourLoss < -500 then
+			widgets.banner.Text = widgets.banner.Text
+				.. "  Running below cost. Losing about "
+				.. axisMoney(math.abs(hourLoss))
+				.. "/hr."
+		end
 		widgets.hourCap.Text = "THIS HOUR"
 	else
 		widgets.banner.Text = "DAY-AHEAD  ·  Set the plan. Each hour then clears at the real-time price."
@@ -1261,13 +1288,21 @@ function DesktopFace.paint(
 		widgets.alarmStroke.Color = Color3.fromRGB(229, 72, 77)
 		widgets.clearDot.Visible = false
 		widgets.alarmTitle.Position = UDim2.fromOffset(12, 4)
-		widgets.alarmTitle.Text = "ALARM  ·  " .. string.upper(alarmName)
 		local alarmId = tostring(firstAlarm.id or "")
-		local report = "Field report: " .. alarmName .. "."
+		local alarmWord = if typeof(firstAlarm.name) == "string" and firstAlarm.name ~= ""
+			then string.upper(firstAlarm.name)
+			else "ALARM"
+		widgets.alarmTitle.Text = "ALARM  ·  " .. alarmWord
+		local report = "Open Alarms to choose a response. There is no fee."
 		if alarmId == "CloggedFuelGasFilter" then
-			report = "Field report: fuel-gas filter differential is high."
+			report = "Fuel-gas filter differential is high."
 		elseif alarmId == "HeatWave" then
-			report = "Field report: inlet air is hot."
+			report = "Inlet air is hot and the real-time price is up."
+		elseif alarmId == "UnitTrip" then
+			report = "Output is 0 MW. Restart it, or check the cause."
+		end
+		if alarms > 1 then
+			report = report .. "  +" .. tostring(alarms - 1) .. " more"
 		end
 		widgets.alarmBody.Text = report
 		local responses = firstAlarm.responses
@@ -1297,9 +1332,12 @@ function DesktopFace.paint(
 		widgets.clearDot.Visible = true
 		widgets.alarmTitle.Position = UDim2.fromOffset(30, 4)
 		widgets.alarmTitle.Text = "ALARMS · ALL CLEAR"
-		widgets.alarmBody.Text = if kind == "standby" or kind == "off"
+		local health = if kind == "standby"
+				or kind == "off"
+				or kind == "starting"
 			then "Plant offline. Awaiting dispatch."
 			else "No active alarms. Plant health normal."
+		widgets.alarmBody.Text = health .. "  " .. gtState .. " GT · " .. steamState .. " HRSG · " .. stState .. " ST"
 		for _, row in widgets.choices do
 			row.button.Visible = false
 			row.impact.Visible = false
@@ -1314,6 +1352,7 @@ function DesktopFace.paint(
 		off = Color3.fromRGB(58, 64, 72),
 		tripped = Color3.fromRGB(168, 42, 42),
 		restarting = Color3.fromRGB(92, 18, 24),
+		starting = Color3.fromRGB(36, 48, 72),
 	}
 	local ink = if kind == "derated" then Color3.fromRGB(23, 20, 10) else Color3.fromRGB(255, 255, 255)
 	widgets.status.BackgroundColor3 = fills[kind] or fills.standby
@@ -1372,15 +1411,36 @@ function DesktopFace.paint(
 			row.name.Text = tostring(goal.title or "")
 			row.chip.Visible = true
 			local goalId = tostring(goal.id or "")
-			local notStarted = phase ~= "RealTime" and phase ~= "Summary"
-			local held = notStarted and (goalId == "personal_best" or goalId == "no_outage")
-			local done = not held and (goal.done == true or goal.mark == "Done")
-			if done then
-				applyChip(row.chip, "ONLINE")
-				row.chip.Text = "ON TRACK"
-			elseif goal.mark == "When you want" then
+			local produced = false
+			local hoursOut = if typeof(snapshot.outputByHour) == "table" then snapshot.outputByHour else {}
+			for step = 1, 24 do
+				local made = hoursOut[step]
+				if typeof(made) == "number" and made > 0 then
+					produced = true
+					break
+				end
+			end
+			local best = if typeof(bestValue) == "number" then bestValue else 0
+			local todayMark = GoalChips.mark(goalId, {
+				phase = phase,
+				hour = hour,
+				profit = profitValue,
+				best = best,
+				produced = produced,
+				tripped = snapshot.tripped == true,
+				savedDone = goal.done == true,
+				savedMark = tostring(goal.mark or ""),
+			})
+			if todayMark == "BEHIND" then
+				row.chip.Text = "BEHIND"
+				row.chip.TextColor3 = Color3.fromRGB(229, 72, 77)
+				row.chip.BackgroundColor3 = Color3.fromRGB(42, 21, 23)
+			elseif todayMark == "AT RISK" then
 				applyChip(row.chip, "DERATED")
 				row.chip.Text = "AT RISK"
+			elseif todayMark == "ON TRACK" then
+				applyChip(row.chip, "ONLINE")
+				row.chip.Text = "ON TRACK"
 			else
 				row.chip.Text = "NOT YET"
 				row.chip.TextColor3 = Color3.fromRGB(111, 141, 179)

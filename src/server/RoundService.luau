@@ -122,6 +122,7 @@ type Run = {
 	rankName: string,
 	teaseText: string,
 	hintsSeen: { string },
+	spoolIssued: boolean,
 	planSubmitted: boolean,
 	autoNotice: string,
 	autoPlanDay: number,
@@ -252,6 +253,7 @@ local function blankRun(player: Player, fullDay: boolean): Run
 		rankedUp = false,
 		rankName = "Trainee Operator",
 		teaseText = "",
+		spoolIssued = false,
 		planSubmitted = false,
 		autoNotice = "",
 		autoPlanDay = 0,
@@ -534,6 +536,15 @@ local function stepPlayer(run: Run, hour: number, price: number)
 		ambient = math.min(ambient, Config.Decisions.FoggingEffectiveAmbientF)
 	end
 	local tripped = env.trip or run.repeatOfflineLeft > 0
+	local armed = PlantModel.armColdStart({
+		scheduledMW = scheduled,
+		previousMW = run.previousMW,
+		startupHoursRemaining = run.startupHoursRemaining,
+		spoolIssued = run.spoolIssued,
+		blocked = tripped or run.filterOfflineLeft > 0 or run.secureOfflineLeft > 0 or run.forcedOutage,
+	})
+	run.startupHoursRemaining = armed.startupHoursRemaining
+	run.spoolIssued = armed.spoolIssued
 	local startupFuel = if run.startupFuelPerHour >= 0 then run.startupFuelPerHour else nil
 	local result = PlantModel.simulateHour({
 		previousMW = run.previousMW,
@@ -543,7 +554,12 @@ local function stepPlayer(run: Run, hour: number, price: number)
 		ambientF = ambient,
 		capacityDerateFraction = env.derate,
 		pricePerMwh = price,
-		holdSetpoint = hour == 1 and not tripped and run.startupHoursRemaining <= 0 and run.filterOfflineLeft <= 0,
+		holdSetpoint = run.startupHoursRemaining <= 0
+			and run.previousMW <= 0
+			and scheduled > 0
+			and run.spoolIssued
+			and not tripped
+			and run.filterOfflineLeft <= 0,
 		modifiers = mods,
 		startupFuelPerHour = startupFuel,
 	})
@@ -566,6 +582,9 @@ local function stepPlayer(run: Run, hour: number, price: number)
 	run.heatRate = result.heatRateBtuPerKwh
 	run.tripped = result.tripped
 	run.startupHoursRemaining = result.startupHoursRemaining
+	if result.outputMW > 0 then
+		run.spoolIssued = false
+	end
 	run.profit = finite(run.profit + result.profit)
 	run.revenueTotal = finite(run.revenueTotal + result.revenue)
 	run.fuelTotal = finite(run.fuelTotal + result.fuelCost)
@@ -706,9 +725,10 @@ local function collectAlarms(run: Run)
 		end
 		table.insert(list, {
 			id = active.id,
+			name = def.name,
 			text = def.alarmText,
 			responses = responses,
-			urgent = true,
+			urgent = active.id == "UnitTrip",
 		})
 	end
 	for _, active in marketActives do
@@ -717,6 +737,12 @@ local function collectAlarms(run: Run)
 	for _, active in run.scenarios do
 		push(active)
 	end
+	table.sort(list, function(a, b)
+		local rank = function(id: string): number
+			return if id == "UnitTrip" then 0 else 1
+		end
+		return rank(a.id) < rank(b.id)
+	end)
 	return list
 end
 
@@ -808,6 +834,14 @@ local function buildSnapshot(player: Player, run: Run)
 		statusLine = statusFor(run, env),
 		bestProfit = best,
 		tutorial = Tutorial.shouldShow(run.tutorialSeen),
+		walkthroughOffer = (function(): boolean
+			for _, seen in run.hintsSeen do
+				if seen == "walkthroughOffer" then
+					return false
+				end
+			end
+			return true
+		end)(),
 		supporter = player:GetAttribute("Supporter") == true,
 		debug = debugAllowed(),
 		leaderboardNote = if phase == "Summary" then run.summaryNote else "",
@@ -865,6 +899,7 @@ function statusKindFor(run: Run, env: Env): string
 		startupHoursRemaining = startup,
 		derate = env.derate,
 		filterChoice = run.filterChoice,
+		tripChoice = run.tripChoice,
 	})
 end
 
@@ -1331,6 +1366,16 @@ local function applyDebug(player: Player, parsed: any)
 		return
 	elseif parsed.kind == "invalid" and typeof(parsed.notice) == "string" then
 		setNotice(run, parsed.notice)
+	elseif parsed.kind == "tutorial" then
+		run.tutorialSeen = false
+		local kept = {}
+		for _, seen in run.hintsSeen do
+			if seen ~= "walkthroughOffer" then
+				table.insert(kept, seen)
+			end
+		end
+		run.hintsSeen = kept
+		setNotice(run, "Tutorial reset. The guided walkthrough will show again.")
 	end
 	broadcast()
 end
@@ -1395,6 +1440,7 @@ local function carry(from: Run?, into: Run)
 	into.achievements = table.clone(from.achievements)
 	into.forecastTease = from.forecastTease
 	into.rankName = from.rankName
+	into.spoolIssued = false
 end
 
 local function resetRunsForNewDay()
@@ -1788,7 +1834,7 @@ function RoundService.start()
 			broadcast()
 			return
 		end
-		if not FirstHint.known(id) then
+		if id ~= "walkthroughOffer" and not FirstHint.known(id) then
 			return
 		end
 		for _, seen in run.hintsSeen do

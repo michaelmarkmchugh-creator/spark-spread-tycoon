@@ -1902,8 +1902,16 @@ test("a market day walks standby, running, derate, trip, restart, and a grade", 
 	restart.startupHoursRemaining = 2
 	restart.outputMW = 0
 	restart.tripped = false
+	restart.tripChoice = "HotRestart"
 	if StatusKind.kind(restart) ~= "restarting" then
 		error(StatusKind.kind(restart))
+	end
+	local spool = table.clone(running)
+	spool.hourIndex = 1
+	spool.outputMW = 0
+	spool.startupHoursRemaining = 1
+	if StatusKind.kind(spool) ~= "starting" then
+		error(StatusKind.kind(spool))
 	end
 	local prices = Config.Market.ForecastPricePerMwh
 	local profit = 0
@@ -2583,6 +2591,155 @@ test("for every day type, blocks do not lose and hour-by-hour keeps up", functio
 				)
 			end
 		end
+	end
+end)
+
+test("a cold unit with a full-day bid is starting at hour 1, then online at the offer", function()
+	local schedule = PlantModel.scheduleFromBlocks({
+		Overnight = "Max",
+		Morning = "Max",
+		Afternoon = "Max",
+		Evening = "Max",
+	})
+	for hour = 1, 24 do
+		if (schedule[hour] or 0) <= 0 then
+			error("hour " .. hour .. " has no bid")
+		end
+	end
+	local previous = 0
+	local startup = 0
+	local spool = false
+	local firstOutput = 0
+	local onlineHour = 0
+	for hour = 1, 6 do
+		local armed = PlantModel.armColdStart({
+			scheduledMW = schedule[hour],
+			previousMW = previous,
+			startupHoursRemaining = startup,
+			spoolIssued = spool,
+			blocked = false,
+		})
+		startup = armed.startupHoursRemaining
+		spool = armed.spoolIssued
+		local kind = StatusKind.kind({
+			phase = "RealTime",
+			hourIndex = hour,
+			outputMW = previous,
+			scheduledMW = schedule,
+			tripped = false,
+			startupHoursRemaining = startup,
+			derate = 0,
+			filterChoice = "",
+		})
+		if hour == 1 and kind ~= "starting" then
+			error("hour 1 should be starting, got " .. kind)
+		end
+		local result = PlantModel.simulateHour({
+			previousMW = previous,
+			scheduledMW = schedule[hour],
+			tripped = false,
+			startupHoursRemaining = startup,
+			ambientF = Config.Plant.DefaultAmbientF,
+			capacityDerateFraction = 0,
+			pricePerMwh = 80,
+			holdSetpoint = startup <= 0 and previous <= 0 and spool,
+		})
+		if hour == 1 and result.outputMW > 0.5 then
+			error("hour 1 should still be spooling")
+		end
+		startup = result.startupHoursRemaining
+		if result.outputMW > 0.5 and onlineHour == 0 then
+			onlineHour = hour
+			firstOutput = result.outputMW
+		end
+		if result.outputMW > 0 then
+			spool = false
+		end
+		previous = result.outputMW
+	end
+	if onlineHour ~= Config.Plant.StartupHours + 1 then
+		error("expected online at hour " .. tostring(Config.Plant.StartupHours + 1) .. ", got " .. tostring(onlineHour))
+	end
+	if math.abs(firstOutput - schedule[onlineHour]) > 0.5 then
+		error("the first producing hour should hit the bid")
+	end
+end)
+
+test("heat-wave choices are independent and a bypass names a dollar figure", function()
+	local fog = Decisions.impact("InletFogging", 180, 300, 8, 12, 3)
+	local ride = Decisions.impact("RideItOut", 180, 300, 8, 12, 3)
+	if math.abs(fog + ride) < 1 then
+		error("fog and ride are still mirrors")
+	end
+	local bypass = Decisions.impact("BypassTrip", 180, 300, 8, 12, 3)
+	if bypass == 0 then
+		error("bypass impact is blank")
+	end
+	local hold = Decisions.hourMargin(180, 300) * 8
+	if hold <= 0 then
+		error("the hold case should be a gain at $180/MWh")
+	end
+end)
+
+test("today's goal chips ignore a saved achievement until the day has output", function()
+	local GoalChips = loadShared("GoalChips")
+	local quiet = GoalChips.mark("personal_best", {
+		phase = "RealTime",
+		hour = 1,
+		profit = 0,
+		best = 159647,
+		produced = false,
+		tripped = false,
+		savedDone = true,
+		savedMark = "Done",
+	})
+	if quiet ~= "NOT YET" then
+		error(quiet)
+	end
+	local behind = GoalChips.mark("personal_best", {
+		phase = "RealTime",
+		hour = 12,
+		profit = -13856,
+		best = 159647,
+		produced = true,
+		tripped = true,
+		savedDone = true,
+		savedMark = "Done",
+	})
+	if behind ~= "BEHIND" then
+		error(behind)
+	end
+	local clean = GoalChips.mark("no_outage", {
+		phase = "RealTime",
+		hour = 12,
+		profit = -13856,
+		best = 159647,
+		produced = true,
+		tripped = true,
+		savedDone = true,
+		savedMark = "Done",
+	})
+	if clean ~= "BEHIND" then
+		error(clean)
+	end
+end)
+
+test("the legacy trip screen is gone and the alarms page is a card", function()
+	local hmi = fs.readFile("src/client/Hmi.luau")
+	if string.find(hmi, 'Name = "Trip"', 1, true) or string.find(hmi, "Unit status", 1, true) then
+		error("the legacy trip screen is still in the HMI")
+	end
+	if string.find(hmi, "CriticalAlarm", 1, true) == nil then
+		error("the critical card is missing")
+	end
+	if string.find(hmi, "Not available while the unit is offline.", 1, true) == nil then
+		error("an offline advisory should say it is unavailable")
+	end
+	if string.find(hmi, "faceStroke.Transparency", 1, true) == nil then
+		error("the full-screen face stroke should hide on the desktop board")
+	end
+	if string.find(hmi, "chance of worse damage", 1, true) == nil then
+		error("bypass should show the damage chance")
 	end
 end)
 

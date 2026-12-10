@@ -23,6 +23,7 @@ local AutoPlanAnalytics = loadModule(Shared, "AutoPlanAnalytics")
 local BidPlan = loadModule(Shared, "BidPlan")
 local Career = loadModule(Shared, "Career")
 local DayType = loadModule(Shared, "DayType")
+local Decisions = loadModule(Shared, "Decisions")
 local Config = loadModule(Shared, "Config")
 local FaceLayout = loadModule(Shared, "FaceLayout")
 local Format = loadModule(Shared, "Format")
@@ -70,6 +71,7 @@ local chosenLevels: { [string]: string } = {}
 local schedule: { number } = {}
 local hud = HudPolicy.initial()
 local tripHidden = ""
+local walkOfferHidden = false
 local coachStep = 0
 local coachDismissed = false
 local replayCoach = false
@@ -324,7 +326,7 @@ local function targetForStep(): GuiObject?
 	elseif coachStep == 4 then
 		picked = gui.profitMeter
 	elseif coachStep == 5 then
-		picked = if gui.trip and gui.trip.Visible then gui.trip else gui.alarmButton
+		picked = if gui.critical and gui.critical.Visible then gui.critical else gui.alarmButton
 	elseif coachStep == 6 then
 		picked = gui.summaryButton
 	end
@@ -524,6 +526,14 @@ local function statusCopy(snapshot: any): (string, string, Color3, Color3)
 			name = Strings.Status.heatAlarm
 		end
 		return Strings.Status.derated, string.format(Strings.Status.deratedDetail, mw, name), COLOR.ink, COLOR.amber
+	end
+	if kind == "starting" then
+		local left = if typeof(snapshot.startupHoursRemaining) == "number" then snapshot.startupHoursRemaining else 0
+		local online = (snapshot.hourIndex or 1) + left + 1
+		return Strings.Status.starting,
+			string.format(Strings.Status.startingDetail, online),
+			COLOR.white,
+			Color3.fromRGB(36, 48, 72)
 	end
 	if kind == "off" then
 		return Strings.Status.off, Strings.Status.offDetail, COLOR.white, Color3.fromRGB(32, 36, 42)
@@ -779,31 +789,150 @@ local function openBidding()
 	redraw()
 end
 
+local function choiceMeta(choice: string, badge: string): (string, string, string)
+	local hours = 0
+	local risk = "Low"
+	if choice == "HotRestart" then
+		hours = Config.Plant.StartupHours
+		risk = "Med"
+	elseif choice == "InvestigateFirst" then
+		hours = Config.Decisions.InvestigateHours
+		risk = "Low"
+	elseif choice == "SwapFilterNow" or choice == "SecureOffline" then
+		hours = 1
+		risk = "Low"
+	elseif choice == "RunDerated" or choice == "HoldDerate" or choice == "RideItOut" then
+		risk = "Med"
+	elseif choice == "BypassTrip" or choice == "RideAlarm" then
+		risk = "High"
+	end
+	if badge == "HIGH RISK" then
+		risk = "High"
+	end
+	local time = if hours <= 0 then "Online now" else string.format("Online in %d h", hours)
+	return time, risk, choice
+end
+
 local function openAlarms(snapshot: any)
 	showSection("alarms")
 	gui.panelTitle.Text = "Alarms"
 	local alarms = if typeof(snapshot.alarms) == "table" then snapshot.alarms else {}
-	local any = false
-	local order = 1
+	local ordered = {}
+	local rest = {}
 	for _, alarm in alarms do
-		if typeof(alarm) == "table" then
-			local responses = if typeof(alarm.responses) == "table" then alarm.responses else {}
-			if #responses > 0 then
-				any = true
-				local title =
-					label(gui.panelBody, capitalize(tostring(alarm.text)), 15, COLOR.text, Enum.Font.GothamMedium)
-				title.Size = UDim2.new(1, 0, 0, 48)
-				title.TextWrapped = true
-				title.LayoutOrder = order
-				order = order + 1
-				fillChoices(gui.panelBody, alarm, order)
-				order = order + #responses
+		if typeof(alarm) == "table" and typeof(alarm.responses) == "table" and #alarm.responses > 0 then
+			if alarm.id == "UnitTrip" then
+				table.insert(ordered, alarm)
+			else
+				table.insert(rest, alarm)
 			end
 		end
 	end
-	if not any then
+	for _, alarm in rest do
+		table.insert(ordered, alarm)
+	end
+	if #ordered == 0 then
 		local empty = label(gui.panelBody, "No active alarms.", 16, COLOR.muted, Enum.Font.GothamMedium)
 		empty.Size = UDim2.new(1, 0, 0, 32)
+		return
+	end
+	local tripped = snapshot.statusKind == "tripped" or snapshot.tripped == true
+	local hour = if typeof(snapshot.hourIndex) == "number" then snapshot.hourIndex else 1
+	local offer = if typeof(snapshot.schedule) == "table" then snapshot.schedule[hour] or 0 else 0
+	local hoursLeft = math.max(1, 24 - hour + 1)
+	local order = 1
+	for _, alarm in ordered do
+		local blocked = tripped and alarm.id == "HeatWave"
+		local card = Instance.new("Frame")
+		card.BackgroundColor3 = if alarm.id == "UnitTrip"
+			then Color3.fromRGB(42, 21, 23)
+			else Color3.fromRGB(28, 33, 39)
+		card.Size = UDim2.new(1, 0, 0, 48 + #alarm.responses * 72)
+		card.LayoutOrder = order
+		card.Parent = gui.panelBody
+		corner(card, 10)
+		local chip = label(
+			card,
+			if alarm.id == "UnitTrip" then "CRITICAL" else "ADVISORY",
+			12,
+			COLOR.white,
+			Enum.Font.GothamBold
+		)
+		chip.BackgroundColor3 = if alarm.id == "UnitTrip" then COLOR.red else COLOR.amber
+		chip.BackgroundTransparency = 0
+		chip.TextColor3 = if alarm.id == "UnitTrip" then COLOR.white else COLOR.ink
+		chip.Position = UDim2.fromOffset(12, 10)
+		chip.Size = UDim2.fromOffset(88, 18)
+		chip.TextXAlignment = Enum.TextXAlignment.Center
+		local name = if typeof(alarm.name) == "string" and alarm.name ~= "" then string.upper(alarm.name) else "ALARM"
+		local heading = label(card, "ALARM  ·  " .. name, 16, COLOR.text, Enum.Font.GothamBold)
+		heading.Position = UDim2.fromOffset(108, 8)
+		heading.Size = UDim2.new(1, -120, 0, 22)
+		local report = "Answer this alarm. There is no fee."
+		if alarm.id == "HeatWave" then
+			report = "Inlet air is hot and the real-time price is up."
+		elseif alarm.id == "UnitTrip" then
+			report = "Output is 0 MW. Restart it, check the cause, or bypass the trip."
+		elseif alarm.id == "CloggedFuelGasFilter" then
+			report = "Fuel-gas filter differential is high."
+		end
+		if blocked then
+			report = "Not available while the unit is offline."
+		end
+		local body = label(card, report, 14, COLOR.muted, Enum.Font.GothamMedium)
+		body.Position = UDim2.fromOffset(12, 32)
+		body.Size = UDim2.new(1, -24, 0, 18)
+		local y = 56
+		for _, response in alarm.responses do
+			if typeof(response) == "table" then
+				local button = Instance.new("TextButton")
+				button.AutoButtonColor = not blocked
+				button.Active = not blocked
+				button.BackgroundColor3 = if blocked then Color3.fromRGB(42, 46, 52) else Color3.fromRGB(36, 42, 50)
+				button.FontFace = SANS_BOLD
+				button.TextSize = 15
+				button.TextColor3 = if blocked then COLOR.muted else COLOR.text
+				button.TextXAlignment = Enum.TextXAlignment.Left
+				button.Text = "  " .. tostring(response.label or "")
+				button.Position = UDim2.fromOffset(12, y)
+				button.Size = UDim2.new(1, -24, 0, 28)
+				button.Parent = card
+				corner(button, 8)
+				local timeText, risk = choiceMeta(tostring(response.id or ""), tostring(response.badge or ""))
+				local impact = if typeof(response.impact) == "number" then response.impact else 0
+				local moneyLine = Format.impact(impact)
+				if response.id == "BypassTrip" then
+					local hold = Decisions.hourMargin(snapshot.price or 0, offer) * hoursLeft
+					moneyLine = string.format(
+						"%s if it holds · %d%% chance of worse damage",
+						Format.impact(hold),
+						Config.Decisions.BypassDamagePercent
+					)
+				end
+				local meta = label(
+					card,
+					if blocked
+						then "Not available while the unit is offline."
+						else moneyLine .. "  ·  " .. timeText .. "  ·  " .. risk,
+					12,
+					COLOR.muted,
+					Enum.Font.GothamMedium
+				)
+				meta.Position = UDim2.fromOffset(12, y + 30)
+				meta.Size = UDim2.new(1, -24, 0, 32)
+				meta.TextWrapped = true
+				if not blocked and typeof(response.id) == "string" then
+					local scenarioId = alarm.id
+					local responseId = response.id
+					button.MouseButton1Click:Connect(function()
+						choose(scenarioId, responseId)
+						showSection("")
+					end)
+				end
+				y = y + 72
+			end
+		end
+		order = order + 1
 	end
 end
 
@@ -1045,7 +1174,7 @@ local function openHelp()
 		order = order + 1
 	end
 	order = appendRankList(order)
-	local replay = metalButton(gui.panelBody, Strings.Button.showNotes)
+	local replay = metalButton(gui.panelBody, Strings.Button.replayWalk)
 	replay.Size = UDim2.new(1, 0, 0, 48)
 	replay.LayoutOrder = order
 	replay.MouseButton1Click:Connect(function()
@@ -1121,6 +1250,9 @@ local function refreshChrome()
 	if wide and gui.desk then
 		gui.face.Visible = true
 		gui.face.BackgroundTransparency = 1
+		if gui.faceStroke then
+			gui.faceStroke.Transparency = 1
+		end
 		gui.face.Position = UDim2.fromScale(0, 0)
 		gui.face.Size = UDim2.fromScale(1, 1)
 		gui.home.Visible = false
@@ -1135,6 +1267,9 @@ local function refreshChrome()
 	else
 		gui.face.Visible = open
 		gui.face.BackgroundTransparency = 0
+		if gui.faceStroke then
+			gui.faceStroke.Transparency = 0
+		end
 		gui.face.Position = UDim2.fromOffset(8, 8)
 		gui.face.Size = UDim2.new(1, -16, 1, -132)
 		if gui.panel.Visible ~= true then
@@ -1148,6 +1283,79 @@ local function refreshChrome()
 			gui.desk.strip.Visible = false
 		end
 		gui.reopen.Visible = not open
+	end
+end
+
+local function paintCritical(snapshot: any, trip: any)
+	gui.criticalTitle.Text = "UNIT TRIP · GT"
+	gui.criticalReport.Text = "Output is 0 MW. Restart it, check the cause, or bypass the trip."
+	local left = if typeof(snapshot.phaseSecondsLeft) == "number" then snapshot.phaseSecondsLeft else 0
+	gui.criticalClock.Text = string.format("Hour %d clearing · %s left", snapshot.hourIndex or 0, Format.clock(left))
+	for _, child in gui.criticalChoices:GetChildren() do
+		if not child:IsA("UIListLayout") then
+			child:Destroy()
+		end
+	end
+	if gui.criticalChoices:FindFirstChildOfClass("UIListLayout") == nil then
+		local layout = Instance.new("UIListLayout")
+		layout.Padding = UDim.new(0, 6)
+		layout.Parent = gui.criticalChoices
+	end
+	local responses = if typeof(trip.responses) == "table" then trip.responses else {}
+	local hour = if typeof(snapshot.hourIndex) == "number" then snapshot.hourIndex else 1
+	local offer = if typeof(snapshot.schedule) == "table" then snapshot.schedule[hour] or 0 else 0
+	local hoursLeft = math.max(1, 24 - hour + 1)
+	for _, response in responses do
+		if typeof(response) == "table" and typeof(response.id) == "string" then
+			local row = Instance.new("Frame")
+			row.BackgroundColor3 = Color3.fromRGB(36, 24, 26)
+			row.Size = UDim2.new(1, 0, 0, 64)
+			row.Parent = gui.criticalChoices
+			corner(row, 8)
+			local button = Instance.new("TextButton")
+			button.BackgroundTransparency = 1
+			button.Size = UDim2.fromScale(1, 1)
+			button.Text = ""
+			button.ZIndex = 44
+			button.Parent = row
+			local title = label(row, tostring(response.label or response.id), 16, COLOR.white, Enum.Font.GothamBold)
+			title.Position = UDim2.fromOffset(12, 6)
+			title.Size = UDim2.new(0.55, 0, 0, 20)
+			title.ZIndex = 44
+			local timeText, risk = choiceMeta(tostring(response.id or ""), tostring(response.badge or ""))
+			local impact = if typeof(response.impact) == "number" then response.impact else 0
+			local moneyLine = Format.impact(impact)
+			if response.id == "BypassTrip" then
+				local hold = Decisions.hourMargin(snapshot.price or 0, offer) * hoursLeft
+				moneyLine = string.format(
+					"%s if it holds · %d%% chance of worse damage",
+					Format.impact(hold),
+					Config.Decisions.BypassDamagePercent
+				)
+			end
+			local meta = label(
+				row,
+				moneyLine .. "  ·  " .. timeText .. "  ·  " .. risk,
+				13,
+				COLOR.gold,
+				Enum.Font.GothamMedium
+			)
+			meta.Position = UDim2.fromOffset(12, 28)
+			meta.Size = UDim2.new(1, -24, 0, 16)
+			meta.ZIndex = 44
+			local detail = label(row, tostring(response.detail or ""), 12, COLOR.muted, Enum.Font.GothamMedium)
+			detail.Position = UDim2.fromOffset(12, 44)
+			detail.Size = UDim2.new(1, -24, 0, 16)
+			detail.ZIndex = 44
+			local responseId = response.id
+			button.MouseButton1Click:Connect(function()
+				choose("UnitTrip", responseId)
+				gui.critical.Visible = false
+				if gui.dimmer then
+					gui.dimmer.Visible = false
+				end
+			end)
+		end
 	end
 end
 
@@ -1347,14 +1555,15 @@ function apply(raw: any)
 			elseif typeof(snapshot.hintText) == "string" then snapshot.hintText
 			else ""
 		local coachUp = gui.coach ~= nil and gui.coach.Visible
-		gui.hint.Visible = text ~= "" and not coachUp
-		if gui.hintText then
-			gui.hintText.Text = text
-		end
 		local hintId = if autoText ~= ""
 			then "autoPlan"
 			elseif typeof(snapshot.hintId) == "string" then snapshot.hintId
 			else ""
+		local tripUp = findAlarm(snapshot, "UnitTrip") ~= nil
+		gui.hint.Visible = text ~= "" and not coachUp and not (tripUp and hintId == "trip")
+		if gui.hintText then
+			gui.hintText.Text = text
+		end
 		gui.hint:SetAttribute("HintId", hintId)
 		if autoText ~= "" then
 			local dayIndex = if typeof(snapshot.autoPlanDay) == "number" then snapshot.autoPlanDay else 0
@@ -1388,13 +1597,19 @@ function apply(raw: any)
 	gui.alarmBadge.Visible = count > 0
 	local trip = findAlarm(snapshot, "UnitTrip")
 	local showTrip = trip ~= nil and tripHidden ~= trip.id
-	gui.trip.Visible = showTrip and hud.panelOpen
-	if showTrip then
-		gui.tripProfit.Text = Format.money(snapshot.profit or 0)
-		gui.tripHe.Text = gui.heValue.Text
-		gui.tripLoad.Text = gui.loadValue.Text
-		gui.tripPrice.Text = Format.price(snapshot.price or 0) .. "/MWh"
-		gui.tripOut.Text = "0 MW"
+	if gui.critical then
+		gui.critical.Visible = showTrip
+		if gui.dimmer then
+			gui.dimmer.Visible = showTrip
+			gui.dimmer.ZIndex = 40
+		end
+		if showTrip then
+			paintCritical(snapshot, trip)
+		end
+	end
+	if gui.walkOffer then
+		local returning = snapshot.tutorial ~= true and (snapshot.roundsCompleted or 0) > 0
+		gui.walkOffer.Visible = returning and snapshot.walkthroughOffer == true and not walkOfferHidden and not showTrip
 	end
 	local showCoach = snapshot.tutorial == true or replayCoach
 	if showCoach and not coachDismissed and coachStep == 0 then
@@ -1439,7 +1654,7 @@ local function build(playerGui: PlayerGui)
 	face.Size = UDim2.new(1, -16, 1, -132)
 	face.Parent = root
 	corner(face, 12)
-	stroke(face, COLOR.line)
+	gui.faceStroke = stroke(face, COLOR.line)
 	gui.face = face
 
 	local home = Instance.new("ScrollingFrame")
@@ -1841,88 +2056,53 @@ local function build(playerGui: PlayerGui)
 	bodyLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	bodyLayout.Parent = body
 
-	local trip = Instance.new("Frame")
-	trip.Name = "Trip"
-	trip.Visible = false
-	trip.BackgroundColor3 = COLOR.redDeep
-	trip.Position = UDim2.fromOffset(12, 12)
-	trip.Size = UDim2.new(1, -24, 1, -24)
-	trip.Parent = face
-	corner(trip, 10)
-	stroke(trip, COLOR.red)
-	gui.trip = trip
-	local hide = metalButton(trip, Strings.Button.hide)
-	hide.Size = UDim2.fromOffset(88, 44)
-	hide.Position = UDim2.new(1, -96, 0, 8)
-	hide.MouseButton1Click:Connect(function()
+	local critical = Instance.new("Frame")
+	critical.Name = "CriticalAlarm"
+	critical.Visible = false
+	critical.AnchorPoint = Vector2.new(0.5, 0.5)
+	critical.Position = UDim2.fromScale(0.5, 0.5)
+	critical.Size = UDim2.fromOffset(640, 400)
+	critical.BackgroundColor3 = Color3.fromRGB(28, 18, 20)
+	critical.ZIndex = 42
+	critical.Parent = root
+	corner(critical, 16)
+	local criticalStroke = stroke(critical, COLOR.red)
+	criticalStroke.Thickness = 2
+	gui.critical = critical
+	gui.criticalTitle = label(critical, "UNIT TRIP · GT", 22, COLOR.white, Enum.Font.GothamBold)
+	gui.criticalTitle.Position = UDim2.fromOffset(20, 16)
+	gui.criticalTitle.Size = UDim2.new(1, -40, 0, 28)
+	gui.criticalTitle.ZIndex = 43
+	gui.criticalReport = label(critical, "", 15, COLOR.text, Enum.Font.GothamMedium)
+	gui.criticalReport.Position = UDim2.fromOffset(20, 50)
+	gui.criticalReport.Size = UDim2.new(1, -40, 0, 36)
+	gui.criticalReport.TextWrapped = true
+	gui.criticalReport.ZIndex = 43
+	gui.criticalClock = label(critical, "", 14, COLOR.gold, Enum.Font.GothamBold)
+	gui.criticalClock.Position = UDim2.fromOffset(20, 90)
+	gui.criticalClock.Size = UDim2.new(1, -40, 0, 20)
+	gui.criticalClock.ZIndex = 43
+	local criticalChoices = Instance.new("Frame")
+	criticalChoices.BackgroundTransparency = 1
+	criticalChoices.Position = UDim2.fromOffset(20, 120)
+	criticalChoices.Size = UDim2.new(1, -40, 1, -168)
+	criticalChoices.ZIndex = 43
+	criticalChoices.Parent = critical
+	gui.criticalChoices = criticalChoices
+	local later = metalButton(critical, "Decide later")
+	later.Size = UDim2.fromOffset(140, 36)
+	later.Position = UDim2.new(1, -160, 1, -48)
+	later.ZIndex = 43
+	later.MouseButton1Click:Connect(function()
 		local alarm = if lastSnapshot then findAlarm(lastSnapshot, "UnitTrip") else nil
 		if alarm then
 			tripHidden = alarm.id
 		end
-		gui.trip.Visible = false
+		critical.Visible = false
+		if gui.dimmer then
+			gui.dimmer.Visible = false
+		end
 	end)
-	label(trip, "Unit status", 13, COLOR.amber, Enum.Font.GothamBold).Position = UDim2.fromOffset(12, 8)
-	local tripped = label(trip, "Tripped", 36, COLOR.text, Enum.Font.GothamBold)
-	tripped.Position = UDim2.fromOffset(12, 28)
-	tripped.Size = UDim2.new(1, -24, 0, 42)
-	local explain = label(
-		trip,
-		"Hot restart is faster but riskier. Investigating takes longer and avoids a repeat trip.",
-		15,
-		COLOR.text,
-		Enum.Font.GothamMedium
-	)
-	explain.Position = UDim2.fromOffset(12, 74)
-	explain.Size = UDim2.new(1, -24, 0, 48)
-	explain.TextWrapped = true
-	gui.tripProfit = label(trip, "$0", 14, COLOR.green, Enum.Font.GothamBold)
-	gui.tripProfit.Position = UDim2.fromOffset(12, 126)
-	gui.tripHe = label(trip, "--", 14, COLOR.text, Enum.Font.GothamBold)
-	gui.tripHe.Position = UDim2.new(0.22, 0, 0, 126)
-	gui.tripLoad = label(trip, "--", 14, COLOR.text, Enum.Font.GothamBold)
-	gui.tripLoad.Position = UDim2.new(0.4, 0, 0, 126)
-	gui.tripPrice = label(trip, "$0.00/MWh", 14, COLOR.text, Enum.Font.GothamBold)
-	gui.tripPrice.Position = UDim2.new(0.56, 0, 0, 126)
-	gui.tripPrice.Size = UDim2.fromScale(0.24, 0)
-	gui.tripOut = label(trip, "0 MW", 14, COLOR.red, Enum.Font.GothamBold)
-	gui.tripOut.Position = UDim2.new(0.8, 0, 0, 126)
-	local tripChoices = Instance.new("Frame")
-	tripChoices.BackgroundTransparency = 1
-	tripChoices.Position = UDim2.fromOffset(12, 160)
-	tripChoices.Size = UDim2.new(1, -24, 1, -172)
-	tripChoices.Parent = trip
-	local tripLayout = Instance.new("UIListLayout")
-	tripLayout.Padding = UDim.new(0, 8)
-	tripLayout.Parent = tripChoices
-	local function tripButton(text: string, detailText: string, responseId: string, risk: boolean)
-		local wrap = Instance.new("Frame")
-		wrap.BackgroundTransparency = 1
-		wrap.Size = UDim2.new(1, 0, 0, 84)
-		wrap.Parent = tripChoices
-		local button = metalButton(wrap, text)
-		button.Size = UDim2.new(0.62, -6, 0, 48)
-		local flag = label(wrap, if risk then "High risk" else "", 16, COLOR.red, Enum.Font.GothamBold)
-		flag.AnchorPoint = Vector2.new(1, 0)
-		flag.Position = UDim2.new(1, 0, 0, 10)
-		flag.Size = UDim2.new(0.36, 0, 0, 24)
-		flag.TextXAlignment = Enum.TextXAlignment.Right
-		local detailLabel = label(wrap, detailText, 13, COLOR.muted, Enum.Font.GothamMedium)
-		detailLabel.Position = UDim2.fromOffset(0, 52)
-		detailLabel.Size = UDim2.new(1, 0, 0, 28)
-		detailLabel.TextWrapped = true
-		button.MouseButton1Click:Connect(function()
-			choose("UnitTrip", responseId)
-			gui.trip.Visible = false
-		end)
-	end
-	tripButton(
-		"Hot restart",
-		"Startup clock and startup fuel. Risks repeat trip if the cause wasn't resolved.",
-		"HotRestart",
-		false
-	)
-	tripButton("Investigate first", "Longer outage, then a clean start. No repeat trip.", "InvestigateFirst", false)
-	tripButton("Bypass trip in DCS", "Protection trips exist for a reason.", "BypassTrip", true)
 
 	local dimmer = Instance.new("Frame")
 	dimmer.Name = "Dimmer"
@@ -1934,6 +2114,51 @@ local function build(playerGui: PlayerGui)
 	dimmer.ZIndex = 20
 	dimmer.Parent = root
 	gui.dimmer = dimmer
+
+	local offer = Instance.new("Frame")
+	offer.Name = "WalkthroughOffer"
+	offer.Visible = false
+	offer.AnchorPoint = Vector2.new(0.5, 0)
+	offer.Position = UDim2.new(0.5, 0, 0, 72)
+	offer.Size = UDim2.fromOffset(520, 88)
+	offer.BackgroundColor3 = Color3.fromRGB(28, 33, 39)
+	offer.ZIndex = 36
+	offer.Parent = root
+	corner(offer, 12)
+	stroke(offer, COLOR.line)
+	local offerText = label(offer, Strings.Button.walkthroughOffer, 16, COLOR.text, Enum.Font.GothamBold)
+	offerText.Position = UDim2.fromOffset(16, 12)
+	offerText.Size = UDim2.new(1, -32, 0, 24)
+	offerText.ZIndex = 37
+	local take = metalButton(offer, Strings.Button.walkthroughYes)
+	take.Position = UDim2.fromOffset(16, 44)
+	take.Size = UDim2.fromOffset(140, 32)
+	take.ZIndex = 37
+	local skipOffer = metalButton(offer, Strings.Button.walkthroughNo)
+	skipOffer.Position = UDim2.fromOffset(168, 44)
+	skipOffer.Size = UDim2.fromOffset(140, 32)
+	skipOffer.ZIndex = 37
+	take.MouseButton1Click:Connect(function()
+		walkOfferHidden = true
+		offer.Visible = false
+		if hintEvent then
+			hintEvent:FireServer("walkthroughOffer")
+		end
+		coachDismissed = false
+		coachStep = 1
+		replayCoach = true
+		reviewedBlocks = {}
+		reportFunnel("step", 1)
+		refreshTutorial(lastSnapshot)
+	end)
+	skipOffer.MouseButton1Click:Connect(function()
+		walkOfferHidden = true
+		offer.Visible = false
+		if hintEvent then
+			hintEvent:FireServer("walkthroughOffer")
+		end
+	end)
+	gui.walkOffer = offer
 
 	local hint = Instance.new("Frame")
 	hint.Name = "Hint"
