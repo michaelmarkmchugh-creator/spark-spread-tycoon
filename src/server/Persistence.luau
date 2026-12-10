@@ -196,6 +196,20 @@ function Persistence.save(userId: number, profile: Profile): boolean
 	return false
 end
 
+local function retryWrite(write: () -> ()): boolean
+	for attempt = 1, 3 do
+		local ok, err = pcall(write)
+		if ok then
+			return true
+		end
+		noteFailure(err)
+		if attempt < 3 then
+			task.wait(0.4 * attempt)
+		end
+	end
+	return false
+end
+
 function Persistence.submitScore(userId: number, profit: number): boolean
 	if userId == 0 or profit <= 0 then
 		return false
@@ -208,7 +222,7 @@ function Persistence.submitScore(userId: number, profit: number): boolean
 	if stored <= 0 then
 		return false
 	end
-	local ok, err = pcall(function()
+	return retryWrite(function()
 		store:UpdateAsync(keyFor(userId), function(old)
 			local previous = if typeof(old) == "number" then old else 0
 			if stored <= previous then
@@ -217,11 +231,6 @@ function Persistence.submitScore(userId: number, profit: number): boolean
 			return stored
 		end)
 	end)
-	if not ok then
-		noteFailure(err)
-		return false
-	end
-	return true
 end
 
 function Persistence.submitOrdered(storeName: string, userId: number, profit: number): boolean
@@ -239,7 +248,7 @@ function Persistence.submitOrdered(storeName: string, userId: number, profit: nu
 	if stored <= 0 then
 		return false
 	end
-	local ok, err = pcall(function()
+	return retryWrite(function()
 		store:UpdateAsync(keyFor(userId), function(old)
 			local previous = if typeof(old) == "number" then old else 0
 			if stored <= previous then
@@ -248,11 +257,6 @@ function Persistence.submitOrdered(storeName: string, userId: number, profit: nu
 			return stored
 		end)
 	end)
-	if not ok then
-		noteFailure(err)
-		return false
-	end
-	return true
 end
 
 function Persistence.topOrdered(storeName: string): { ScoreRow }?

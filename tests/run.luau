@@ -1442,6 +1442,125 @@ test("career ranks, quiet shifts, grades, and goals are earned", function()
 end)
 
 local failed = 0
+local OfferWindow = loadShared("OfferWindow")
+local StatusKind = loadShared("StatusKind")
+
+test("a market day walks standby, running, derate, trip, restart, and a grade", function()
+	local schedule = table.create(24, 300)
+	local blank = {
+		phase = "DayAhead",
+		hourIndex = 0,
+		outputMW = 0,
+		scheduledMW = schedule,
+		tripped = false,
+		startupHoursRemaining = 0,
+		derate = 0,
+		filterChoice = "",
+	}
+	if StatusKind.kind(blank) ~= "standby" then
+		error(StatusKind.kind(blank))
+	end
+	local running = table.clone(blank)
+	running.phase = "RealTime"
+	running.hourIndex = 8
+	running.outputMW = 300
+	if StatusKind.kind(running) ~= "running" then
+		error(StatusKind.kind(running))
+	end
+	local derated = table.clone(running)
+	derated.derate = 0.18
+	derated.outputMW = 246
+	if StatusKind.kind(derated) ~= "derated" then
+		error(StatusKind.kind(derated))
+	end
+	local tripped = table.clone(running)
+	tripped.tripped = true
+	tripped.outputMW = 0
+	if StatusKind.kind(tripped) ~= "tripped" then
+		error(StatusKind.kind(tripped))
+	end
+	local restart = table.clone(running)
+	restart.startupHoursRemaining = 2
+	restart.outputMW = 0
+	restart.tripped = false
+	if StatusKind.kind(restart) ~= "restarting" then
+		error(StatusKind.kind(restart))
+	end
+	local prices = Config.Market.ForecastPricePerMwh
+	local profit = 0
+	local previous = 0
+	for hour = 1, 24 do
+		local result = PlantModel.simulateHour({
+			previousMW = previous,
+			scheduledMW = 300,
+			tripped = false,
+			startupHoursRemaining = 0,
+			ambientF = Config.Plant.DefaultAmbientF,
+			capacityDerateFraction = 0,
+			pricePerMwh = prices[hour],
+			holdSetpoint = hour == 1,
+			modifiers = Modifiers.identity(),
+		})
+		profit = profit + result.profit
+		previous = result.outputMW
+	end
+	local perfect = Career.perfectProfit(prices)
+	local grade = Career.grade(profit, perfect)
+	if grade ~= "A" and grade ~= "B" then
+		error("a full-load day should grade well, got " .. grade)
+	end
+end)
+
+test("cleared hours and a closed day refuse new bids", function()
+	if OfferWindow.canEdit("Summary", 24, 10) then
+		error("summary is closed")
+	end
+	if OfferWindow.canEdit("RealTime", 14, 14) then
+		error("the clearing hour is locked")
+	end
+	if OfferWindow.canEdit("RealTime", 14, 8) then
+		error("a past hour is locked")
+	end
+	if not OfferWindow.canEdit("RealTime", 14, 15) then
+		error("a future hour stays editable")
+	end
+	if not OfferWindow.canEdit("DayAhead", 0, 1) then
+		error("day-ahead is open")
+	end
+	if OfferWindow.openHours("RealTime", 24) ~= 0 then
+		error("after hour 24 the window is closed")
+	end
+end)
+
+test("the tutorial bubble stays on a phone and a 4:3 tablet", function()
+	local function inside(viewW: number, viewH: number, x: number, y: number)
+		local placed = TutorialPointer.place(viewW, viewH, x, y, 120, 44, math.min(420, viewW - 16), 148)
+		if placed.bubbleX < 0 or placed.bubbleY < 0 then
+			error("bubble origin is off the screen")
+		end
+		if placed.bubbleX + placed.bubbleW > viewW + 1 or placed.bubbleY + placed.bubbleH > viewH + 1 then
+			error("bubble runs off " .. tostring(viewW) .. "x" .. tostring(viewH))
+		end
+		if
+			TutorialPointer.overlaps(
+				placed.bubbleX,
+				placed.bubbleY,
+				placed.bubbleW,
+				placed.bubbleH,
+				placed.holeX,
+				placed.holeY,
+				placed.holeW,
+				placed.holeH
+			)
+		then
+			error("bubble covers the hole")
+		end
+	end
+	inside(390, 844, 16, 640)
+	inside(1024, 768, 40, 620)
+	inside(390, 844, 200, 20)
+end)
+
 for _, case in cases do
 	local ok, err = pcall(case.fn)
 	if ok then
