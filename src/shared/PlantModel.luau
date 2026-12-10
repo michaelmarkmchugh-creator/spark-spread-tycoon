@@ -188,12 +188,13 @@ function PlantModel.recommendBlocks(prices: { number }): { [string]: string }
 			end
 		end
 		local average = if count > 0 then sum / count else 0
+		local lowAt = Config.Market.BlockLowAtOrAbove
 		local level = "Off"
 		if average >= maxAt then
 			level = "Max"
 		elseif average >= mediumAt then
 			level = "Medium"
-		elseif average >= Config.Market.PriceFloorPerMwh then
+		elseif average >= lowAt then
 			level = "Low"
 		end
 		levels[block.id] = level
