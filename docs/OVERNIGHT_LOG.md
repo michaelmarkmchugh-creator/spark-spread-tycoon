@@ -66,4 +66,5 @@ The seven drafts stay open. This stack sits on the integration branch so each di
 
 | Item | Branch | PR | Summary | Needs Mike |
 | --- | --- | --- | --- | --- |
-| Shoulder buttons | `cursor/overnight-shoulder-fix-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/27 | Block buttons simulate each level and keep the one that makes money. Shoulder goes from -$7,346 to $16,159. Hour-by-hour stays at $24,111. Stacked on #26. | Open https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/27 . That is the tip. |
+| Shoulder buttons | `cursor/overnight-shoulder-fix-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/27 | Block buttons simulate each level and keep the one that makes money. Shoulder goes from -$7,346 to $16,159. Hour-by-hour stays at $24,111. Stacked on #26. | None. |
+| Day type in Bidding | `cursor/overnight-bid-daytype-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/28 | Bidding leads with the day word and a subline that includes the unit, before Run this plan. Stacked on #27. | Open https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/28 . That is the tip. |
