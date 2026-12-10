@@ -1,8 +1,10 @@
 --!strict
 -- Many market days for the four bidding habits.
--- Naive holds Medium. Average takes the block suggestion. Expert runs Max only
--- when the forecast covers fuel plus a small spike cushion. Always-Max never is.
+-- Naive holds Medium every hour. The pre-filled default is the block suggestion,
+-- which is also what an untouched player runs. Expert runs Max only when the
+-- forecast covers fuel plus a small spike cushion. Always-Max never is.
 
+local BidPlan = require(script.Parent:WaitForChild("BidPlan"))
 local Config = require(script.Parent:WaitForChild("Config"))
 local DayType = require(script.Parent:WaitForChild("DayType"))
 local MarketModel = require(script.Parent:WaitForChild("MarketModel"))
@@ -16,6 +18,7 @@ export type Report = {
 	days: number,
 	naive: number,
 	average: number,
+	prefilled: number,
 	expert: number,
 	alwaysMax: number,
 	alwaysMaxBestDays: number,
@@ -70,23 +73,10 @@ end
 
 function BalanceSim.schedules(forecast: { number }, day: DayType.Kind?): { [string]: { number } }
 	local hours = Config.Round.MarketHours
-	local naive = table.create(hours, Config.Plant.BlockMediumMW)
+	local naive = BidPlan.naiveSchedule()
 	local alwaysMax = table.create(hours, Config.Plant.NameplateMW)
-	local context: PlantModel.BlockContext? = nil
-	local fuel = 1
-	if day ~= nil then
-		fuel = day.fuelMultiplier
-		context = {
-			fuelMultiplier = day.fuelMultiplier,
-			floorForHour = function(hour: number): number?
-				return DayType.floor(day, hour)
-			end,
-			capForHour = function(hour: number): number?
-				return DayType.cap(day, hour)
-			end,
-		}
-	end
-	local average = PlantModel.scheduleFromBlocks(PlantModel.recommendBlocks(forecast, context))
+	local fuel = if day ~= nil then day.fuelMultiplier else 1
+	local average = BidPlan.suggestedSchedule(forecast, day)
 	local expert = table.create(hours, 0)
 	local cost = BalanceSim.fullLoadCostPerMwh() * fuel
 	for hour = 1, hours do
@@ -105,6 +95,7 @@ function BalanceSim.run(days: number): Report
 	local totals = {
 		naive = 0,
 		average = 0,
+		prefilled = 0,
 		expert = 0,
 		alwaysMax = 0,
 	}
@@ -126,6 +117,7 @@ function BalanceSim.run(days: number): Report
 		}
 		totals.naive = totals.naive + scored.naive
 		totals.average = totals.average + scored.average
+		totals.prefilled = totals.prefilled + scored.average
 		totals.expert = totals.expert + scored.expert
 		totals.alwaysMax = totals.alwaysMax + scored.alwaysMax
 		if
@@ -140,6 +132,7 @@ function BalanceSim.run(days: number): Report
 		days = count,
 		naive = totals.naive / count,
 		average = totals.average / count,
+		prefilled = totals.prefilled / count,
 		expert = totals.expert / count,
 		alwaysMax = totals.alwaysMax / count,
 		alwaysMaxBestDays = maxBest,
@@ -149,7 +142,7 @@ end
 
 function BalanceSim.runKind(days: number, kindId: string): Report
 	local day = DayType.get(kindId)
-	local totals = { naive = 0, average = 0, expert = 0, alwaysMax = 0 }
+	local totals = { naive = 0, average = 0, prefilled = 0, expert = 0, alwaysMax = 0 }
 	local count = math.max(1, math.floor(days))
 	for seed = 1, count do
 		local rng = Rng.new(seed * 997 + 13)
@@ -160,8 +153,11 @@ function BalanceSim.runKind(days: number, kindId: string): Report
 				MarketModel.clearPrice(rng, forecast[hour] or 0, 0, DayType.floor(day, hour), DayType.cap(day, hour))
 		end
 		local plans = BalanceSim.schedules(forecast, day)
-		totals.naive = totals.naive + BalanceSim.play(plans.naive, actual, day.fuelMultiplier)
-		totals.average = totals.average + BalanceSim.play(plans.average, actual, day.fuelMultiplier)
+		local naiveProfit = BalanceSim.play(plans.naive, actual, day.fuelMultiplier)
+		local suggestedProfit = BalanceSim.play(plans.average, actual, day.fuelMultiplier)
+		totals.naive = totals.naive + naiveProfit
+		totals.average = totals.average + suggestedProfit
+		totals.prefilled = totals.prefilled + suggestedProfit
 		totals.expert = totals.expert + BalanceSim.play(plans.expert, actual, day.fuelMultiplier)
 		totals.alwaysMax = totals.alwaysMax + BalanceSim.play(plans.alwaysMax, actual, day.fuelMultiplier)
 	end
@@ -169,6 +165,7 @@ function BalanceSim.runKind(days: number, kindId: string): Report
 		days = count,
 		naive = totals.naive / count,
 		average = totals.average / count,
+		prefilled = totals.prefilled / count,
 		expert = totals.expert / count,
 		alwaysMax = totals.alwaysMax / count,
 		alwaysMaxBestDays = 0,

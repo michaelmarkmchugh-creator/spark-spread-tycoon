@@ -1260,6 +1260,7 @@ end)
 local ControlRoom = loadShared("ControlRoom")
 local Tutorial = loadShared("Tutorial")
 local PlanEstimate = loadShared("PlanEstimate")
+local BidPlan = loadShared("BidPlan")
 local TutorialGate = loadShared("TutorialGate")
 local TutorialPointer = loadShared("TutorialPointer")
 
@@ -1408,6 +1409,108 @@ test("the bidding estimate is energy, revenue, fuel, and margin at the forecast"
 	local offline = PlanEstimate.quote(table.create(24, 0), prices)
 	if offline.energyMwh ~= 0 or offline.revenue ~= 0 or offline.fuel ~= 0 then
 		error("an off plan has no energy, revenue, or fuel")
+	end
+end)
+
+test("an unsubmitted plan becomes the suggestion, not Medium all day", function()
+	local medium = Config.Plant.BlockMediumMW
+	local naive = BidPlan.naiveSchedule()
+	if #naive ~= 24 or naive[1] ~= medium or naive[24] ~= medium then
+		error("naive is Medium every hour")
+	end
+	local day = DayType.get("gas")
+	local forecast = DayType.shape(day, MarketModel.buildForecast(Rng.new(4)))
+	local suggested = BidPlan.suggestedSchedule(forecast, day)
+	local same = true
+	for hour = 1, 24 do
+		if suggested[hour] ~= naive[hour] then
+			same = false
+		end
+	end
+	if same then
+		error("the gas-spike suggestion should not be the naive plan")
+	end
+	local closed = BidPlan.atWindowClose(false, naive, suggested)
+	if not closed.usedSuggestion or closed.schedule[1] ~= suggested[1] then
+		error("a missed window should submit the suggestion")
+	end
+	local kept = BidPlan.atWindowClose(true, naive, suggested)
+	if kept.usedSuggestion or kept.schedule[8] ~= naive[8] then
+		error("a submitted plan should stay")
+	end
+	local forecastProfit = BalanceSim.play(suggested, forecast, day.fuelMultiplier)
+	if forecastProfit < -0.5 then
+		error(string.format("suggested gas plan lost %.0f on the forecast", forecastProfit))
+	end
+	local round = fs.readFile("src/server/RoundService.luau")
+	if string.find(round, "BidPlan.atWindowClose", 1, true) == nil then
+		error("the window close should call the pre-fill")
+	end
+	if string.find(round, "Strings.Notice.suggested", 1, true) == nil then
+		error("the suggested-plan notice should be sent")
+	end
+	local Strings = loadShared("Strings")
+	if Strings.Notice.suggested ~= "We used the suggested plan. Open Bidding to set your own." then
+		error(Strings.Notice.suggested)
+	end
+end)
+
+test("the first three days are ordinary or a heat wave", function()
+	local function rolled(seed: number, completed: number): string
+		return DayType.roll(Rng.new(seed), completed).id
+	end
+	for completed = 0, 2 do
+		if rolled(20000, completed) ~= "ordinary" or rolled(22245, completed) ~= "heat" then
+			error(
+				string.format(
+					"day %d rolled %s and %s",
+					completed + 1,
+					rolled(20000, completed),
+					rolled(22245, completed)
+				)
+			)
+		end
+	end
+	if rolled(20000, 3) == "ordinary" or rolled(20000, 3) == "heat" then
+		error("day 4 should be able to leave the safe pair, got " .. rolled(20000, 3))
+	end
+	if rolled(22245, 3) ~= "gas" then
+		error("expected a gas spike on day 4, got " .. rolled(22245, 3))
+	end
+	if DayType.earliest({}) ~= 0 or DayType.earliest({ 4, 0, 2 }) ~= 0 or DayType.earliest({ 3, 9 }) ~= 3 then
+		error("the shared day follows the least experienced player")
+	end
+end)
+
+test("a projected loss warns with the dollar figure", function()
+	if BidPlan.lossWarning(0) ~= nil or BidPlan.lossWarning(1200) ~= nil or BidPlan.lossWarning(-0.4) ~= nil then
+		error("a scratch or a profit should stay quiet")
+	end
+	local warned = BidPlan.lossWarning(-1500)
+	if
+		warned == nil
+		or string.find(warned, "Projected loss", 1, true) == nil
+		or string.find(warned, "-$1,500", 1, true) == nil
+	then
+		error(warned or "missing warning")
+	end
+	local prices = table.create(24, 40)
+	local full = table.create(24, 300)
+	local cheap = PlanEstimate.quote(full, prices, 1)
+	local gas = PlanEstimate.quote(full, prices, 1.6)
+	if gas.fuel <= cheap.fuel then
+		error("a gas spike should burn more fuel in the estimate")
+	end
+	if gas.margin >= 0 then
+		error(string.format("300 MW at $40/MWh on a gas spike should lose, got %.0f", gas.margin))
+	end
+	local gasWarning = BidPlan.lossWarning(gas.margin)
+	if gasWarning == nil or string.find(gasWarning, "$", 1, true) == nil then
+		error("the gas estimate should warn with a dollar figure")
+	end
+	local face = fs.readFile("src/client/Hmi.luau")
+	if string.find(face, "Strings.Button.useSuggested", 1, true) == nil then
+		error("the warning needs a one-tap suggested plan")
 	end
 end)
 
@@ -1969,9 +2072,9 @@ test("six day types change the market and announce themselves", function()
 	if #DayType.ids() ~= 6 then
 		error("expected 6 day types")
 	end
-	local teaching = DayType.roll(Rng.new(1), true)
-	if teaching.id ~= "ordinary" then
-		error("the first day stays ordinary")
+	local opening = DayType.roll(Rng.new(1), 0)
+	if opening.id ~= "ordinary" and opening.id ~= "heat" then
+		error("the first day should be ordinary or a heat wave")
 	end
 	local base = MarketModel.buildForecast(Rng.new(4))
 	local heat = DayType.shape(DayType.get("heat"), base)

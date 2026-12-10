@@ -15,12 +15,15 @@ export type Quote = {
 	margin: number,
 }
 
-function PlanEstimate.quote(schedule: { number }, prices: { number }): Quote
+function PlanEstimate.quote(schedule: { number }, prices: { number }, fuelMultiplier: number?): Quote
 	local energy = 0
 	local revenue = 0
 	local fuel = 0
 	local ambient = Config.Plant.DefaultAmbientF
 	local mods = Modifiers.identity()
+	if typeof(fuelMultiplier) == "number" and fuelMultiplier > 0 then
+		mods.fuelPriceMultiplier = fuelMultiplier
+	end
 	for hour = 1, Config.Round.MarketHours do
 		local offered = schedule[hour] or 0
 		local price = prices[hour] or 0

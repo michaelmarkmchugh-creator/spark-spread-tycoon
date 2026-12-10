@@ -6,12 +6,15 @@ Fuel is **$8.10/MMBtu**. At that price a full-load hour burns about **$57/MWh**,
 
 | Habit | What it bids | Average day |
 | --- | --- | --- |
-| Naive | Medium (210 MW) every hour | $14,313 |
-| Average | The four block buttons from the forecast | $103,373 |
+| Naive | Medium (210 MW) every hour, ignoring the forecast | $14,313 |
+| Block suggestion | The four block buttons from the forecast | $103,373 |
+| Pre-filled default | The block suggestion, submitted if the player never bids | $103,373 |
 | Expert | Max when the forecast covers fuel, otherwise Off | $108,738 |
 | Always Max | 300 MW every hour | $81,867 |
 
 Always Max was the best of the four on **71 of 400** days (18%). It is not the habit to teach.
+
+Naive is Medium, **210 MW**, in all 24 hours. It does not read the forecast, the fuel multiplier, the windy floor, or the emergency cap. It is a comparison habit. It is not what an untouched player runs. If the day-ahead window closes and the player has not submitted a plan, the game submits the block suggestion for that day type and says so. That pre-filled default matches the block suggestion, so a player who never opens Bidding does not take the naive loss.
 
 The base forecast pre-fills **Overnight Off, Morning Max, Afternoon Peak Max, Evening Off**. Hour ending 07 sits inside the morning Max block and still loses about $2,900 at the forecast, because $52/MWh is under the $57/MWh fuel cost. An hour-by-hour plan skips that hour. That is the gap between Average and Expert.
 
@@ -25,16 +28,16 @@ A shaped default offer (low overnight, full on the peak) finishes the forecast d
 
 Each row is 200 days of that type alone. The morning ticker names the type. The first teaching day stays Ordinary so the notes are not a windy night. Fuel on a gas spike is 1.6×, about $91/MWh at full load. A windy night lets hours 1–6 print below $0/MWh. A grid emergency caps hour ending 15 at $250/MWh.
 
-| Day | Block suggestion | Hour-by-hour | Always Max | Naive |
-| --- | --- | --- | --- | --- |
-| Ordinary | $101,726 | $107,942 | $80,476 | $13,340 |
-| Heat wave | $212,638 | $218,854 | $191,388 | $90,978 |
-| Shoulder | $16,159 | $24,111 | $5,837 | -$38,908 |
-| Gas spike | $1,108 | $9,600 | -$165,203 | -$184,432 |
-| Windy night | $101,726 | $107,942 | -$25,405 | -$60,778 |
-| Grid emergency | $144,722 | $150,938 | $123,472 | $43,436 |
+| Day | Block suggestion | Pre-filled default | Hour-by-hour | Always Max | Naive |
+| --- | --- | --- | --- | --- | --- |
+| Ordinary | $101,726 | $101,726 | $107,942 | $80,476 | $13,340 |
+| Heat wave | $212,638 | $212,638 | $218,854 | $191,388 | $90,978 |
+| Shoulder | $16,159 | $16,159 | $24,111 | $5,837 | -$38,908 |
+| Gas spike | $1,108 | $1,108 | $9,600 | -$165,203 | -$184,432 |
+| Windy night | $101,726 | $101,726 | $107,942 | -$25,405 | -$60,778 |
+| Grid emergency | $144,722 | $144,722 | $150,938 | $123,472 | $43,436 |
 
-On every day type the block suggestion finishes green, and the hour-by-hour plan beats it. Always-Max and a naive Medium-all-day still lose on a gas spike and a windy night, because they stay online when the hour does not pay.
+The pre-filled default is the block suggestion, so the two columns match. An untouched player finishes green on every day type. Naive still loses on a shoulder day, a gas spike, and a windy night, because it stays at 210 MW when the hour does not pay. The first three days a new player sees are Ordinary or Heat wave only. A gas spike cannot be their first day.
 
 ### Gas spike buttons, before and after
 

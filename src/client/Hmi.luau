@@ -19,7 +19,9 @@ local function loadModule(parent: Instance, name: string): any
 end
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local BidPlan = loadModule(Shared, "BidPlan")
 local Career = loadModule(Shared, "Career")
+local DayType = loadModule(Shared, "DayType")
 local Config = loadModule(Shared, "Config")
 local Format = loadModule(Shared, "Format")
 local HudPolicy = loadModule(Shared, "HudPolicy")
@@ -553,12 +555,18 @@ local function showSection(name: string)
 	end
 end
 
+local function dayForEstimate(): DayType.Kind
+	local id = if lastSnapshot ~= nil and typeof(lastSnapshot.dayId) == "string" then lastSnapshot.dayId else "ordinary"
+	return DayType.get(id)
+end
+
 local function paintEstimate()
 	if gui.estimate == nil or lastSnapshot == nil then
 		return
 	end
 	local prices = if typeof(lastSnapshot.forecast) == "table" then lastSnapshot.forecast else {}
-	local quote = PlanEstimate.quote(schedule, prices)
+	local day = dayForEstimate()
+	local quote = PlanEstimate.quote(schedule, prices, day.fuelMultiplier)
 	gui.estimate.Text = string.format(
 		"Energy %s MWh    Revenue %s    Fuel %s    Margin %s",
 		Format.grouped(quote.energyMwh),
@@ -566,6 +574,31 @@ local function paintEstimate()
 		Format.money(quote.fuel),
 		Format.money(quote.margin)
 	)
+	if gui.lossWarning ~= nil then
+		local warning = BidPlan.lossWarning(quote.margin)
+		gui.lossWarning.Text = warning or ""
+		gui.lossWarning.Visible = warning ~= nil
+	end
+	if gui.useSuggested ~= nil then
+		gui.useSuggested.Visible = BidPlan.lossWarning(quote.margin) ~= nil
+	end
+end
+
+local function applySuggested()
+	if lastSnapshot == nil then
+		return
+	end
+	local prices = if typeof(lastSnapshot.forecast) == "table" then lastSnapshot.forecast else {}
+	local levels = PlantModel.recommendBlocks(prices, BidPlan.contextFor(dayForEstimate()))
+	for _, block in PlantModel.blocks() do
+		local mw = PlantModel.levelMW(levels[block.id] or "Off") or 0
+		for hour = block.firstHour, block.lastHour do
+			schedule[hour] = mw
+		end
+		chosenLevels[block.id] = levels[block.id]
+	end
+	sendPlan()
+	showSection("")
 end
 
 local function openBidding()
@@ -655,11 +688,25 @@ local function openBidding()
 			estimate.TextWrapped = true
 			estimate.LayoutOrder = 19
 			gui.estimate = estimate
+			local warning = label(gui.panelBody, "", 14, COLOR.amber, Enum.Font.GothamMedium)
+			warning.Name = "LossWarning"
+			warning.Size = UDim2.new(1, 0, 0, 44)
+			warning.TextWrapped = true
+			warning.LayoutOrder = 20
+			warning.Visible = false
+			gui.lossWarning = warning
+			local useSuggested = metalButton(gui.panelBody, Strings.Button.useSuggested)
+			useSuggested.Name = "UseSuggested"
+			useSuggested.LayoutOrder = 21
+			useSuggested.Size = UDim2.new(1, 0, 0, 44)
+			useSuggested.Visible = false
+			useSuggested.MouseButton1Click:Connect(applySuggested)
+			gui.useSuggested = useSuggested
 			paintEstimate()
 			local run = metalButton(gui.panelBody, Strings.Button.runPlan)
 			gui.runButton = run
 			gui.bidAnchor = gui.panelBody
-			run.LayoutOrder = 20
+			run.LayoutOrder = 22
 			run.BackgroundColor3 = COLOR.amber
 			run.TextColor3 = COLOR.ink
 			run.MouseButton1Click:Connect(function()
@@ -1155,6 +1202,7 @@ function apply(raw: any)
 	end
 	gui.phaseClock.Text = Format.clock(snapshot.phaseSecondsLeft or 0)
 	gui.phaseName.Text = phaseLabel
+	local notice = if typeof(snapshot.notice) == "string" then snapshot.notice else ""
 	local clearing = (snapshot.hourIndex or 0) >= 1 and snapshot.phase == "RealTime"
 	local hour = if clearing then snapshot.hourIndex else 1
 	gui.heValue.Text = string.format("%02d", hour)
@@ -1187,7 +1235,9 @@ function apply(raw: any)
 		end
 		gui.hint:SetAttribute("HintId", if typeof(snapshot.hintId) == "string" then snapshot.hintId else "")
 	end
-	if clearing then
+	if notice ~= "" then
+		gui.phaseStrip.Text = notice
+	elseif clearing then
 		gui.phaseStrip.Text = string.format(
 			"Hour ending %02d of %d is clearing now. Profit this hour is price × actual MW, minus fuel.",
 			hour,

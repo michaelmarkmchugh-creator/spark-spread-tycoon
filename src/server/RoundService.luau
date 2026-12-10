@@ -18,6 +18,7 @@ local function loadModule(parent: Instance, name: string): any
 end
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local BidPlan = loadModule(Shared, "BidPlan")
 local Career = loadModule(Shared, "Career")
 local Config = loadModule(Shared, "Config")
 local ProfileRecord = loadModule(Shared, "ProfileRecord")
@@ -35,6 +36,7 @@ local MarketModel = loadModule(Shared, "MarketModel")
 local Modifiers = loadModule(Shared, "Modifiers")
 local Net = loadModule(Shared, "Net")
 local PlantModel = loadModule(Shared, "PlantModel")
+local Strings = loadModule(Shared, "Strings")
 local Progression = loadModule(Shared, "Progression")
 local Rng = loadModule(Shared, "Rng")
 local Scenarios = loadModule(Shared, "Scenarios")
@@ -120,6 +122,7 @@ type Run = {
 	rankName: string,
 	teaseText: string,
 	hintsSeen: { string },
+	planSubmitted: boolean,
 }
 
 type Env = {
@@ -169,15 +172,7 @@ end
 
 local function startingSchedule(): { number }
 	local prices = if #forecast >= HOURS then forecast else Config.Market.ForecastPricePerMwh
-	return PlantModel.scheduleFromBlocks(PlantModel.recommendBlocks(prices, {
-		fuelMultiplier = dayKind.fuelMultiplier,
-		floorForHour = function(hour: number): number?
-			return DayType.floor(dayKind, hour)
-		end,
-		capForHour = function(hour: number): number?
-			return DayType.cap(dayKind, hour)
-		end,
-	}))
+	return BidPlan.suggestedSchedule(prices, dayKind)
 end
 
 local function blankRun(player: Player, fullDay: boolean): Run
@@ -254,6 +249,7 @@ local function blankRun(player: Player, fullDay: boolean): Run
 		rankedUp = false,
 		rankName = "Trainee Operator",
 		teaseText = "",
+		planSubmitted = false,
 	}
 end
 
@@ -1027,6 +1023,7 @@ local function onSetSchedule(player: Player, payload: any)
 				run.schedule[hour] = planned[hour]
 			end
 		end
+		run.planSubmitted = true
 		setNotice(run, "Plan applied. Hours that already cleared stay put.")
 		broadcast()
 		return
@@ -1041,6 +1038,7 @@ local function onSetSchedule(player: Player, payload: any)
 				run.schedule[hour] = schedule[hour]
 			end
 		end
+		run.planSubmitted = true
 		setNotice(run, "Offers updated. Locked hours stay as they cleared.")
 		broadcast()
 		return
@@ -1051,6 +1049,7 @@ local function onSetSchedule(player: Player, payload: any)
 		return
 	end
 	local mw, note = PlantModel.sanitizeOffer(command.mw)
+	run.planSubmitted = true
 	run.schedule[command.hour] = mw
 	if note ~= "" then
 		setNotice(run, note)
@@ -1558,15 +1557,14 @@ local function runOneRound()
 	seed = nextSeed()
 	marketRng = Rng.new(seed)
 	forecast = MarketModel.buildForecast(marketRng)
-	local teaching = false
+	local completed = {}
 	for _, player in Players:GetPlayers() do
 		local run = runs[player]
-		if run and run.roundsCompleted <= 0 then
-			teaching = true
-			break
+		if run then
+			table.insert(completed, run.roundsCompleted)
 		end
 	end
-	dayKind = DayType.roll(Rng.new(seed + 91), teaching)
+	dayKind = DayType.roll(Rng.new(seed + 91), DayType.earliest(completed))
 	forecast = DayType.shape(dayKind, forecast)
 	for _, player in Players:GetPlayers() do
 		local previous = runs[player]
@@ -1591,6 +1589,15 @@ local function runOneRound()
 	if ServerScriptService:GetAttribute(LOOP_TOKEN) ~= script:GetAttribute(LOOP_TOKEN) then
 		return
 	end
+	local suggested = BidPlan.suggestedSchedule(forecast, dayKind)
+	for _, run in runs do
+		local closed = BidPlan.atWindowClose(run.planSubmitted, run.schedule, suggested)
+		run.schedule = closed.schedule
+		if closed.usedSuggestion then
+			setNotice(run, Strings.Notice.suggested)
+		end
+	end
+	broadcast()
 	phase = "RealTime"
 	for hour = 1, HOURS do
 		beginHour(hour)

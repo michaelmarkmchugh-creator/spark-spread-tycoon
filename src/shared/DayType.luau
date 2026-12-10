@@ -42,12 +42,30 @@ function DayType.get(id: string): Kind
 	return BY_ID[id] or BY_ID.ordinary
 end
 
-function DayType.roll(rng: () -> number, teaching: boolean): Kind
-	if teaching then
-		return BY_ID.ordinary
+-- The first three finished-day counts (0, 1, 2) stay on Ordinary or Heat wave.
+function DayType.onboarding(completedDays: number): boolean
+	return completedDays < 3
+end
+
+function DayType.roll(rng: () -> number, completedDays: number): Kind
+	local pool = if DayType.onboarding(completedDays) then { "ordinary", "heat" } else ORDER
+	local index = math.clamp(math.floor(rng() * #pool) + 1, 1, #pool)
+	return DayType.get(pool[index])
+end
+
+-- One shared market. The least experienced player on the server sets the pool,
+-- so a new player is not dropped into a gas spike beside a veteran.
+function DayType.earliest(completed: { number }): number
+	if #completed == 0 then
+		return 0
 	end
-	local index = math.clamp(math.floor(rng() * #ORDER) + 1, 1, #ORDER)
-	return DayType.get(ORDER[index])
+	local least = completed[1]
+	for index = 2, #completed do
+		if completed[index] < least then
+			least = completed[index]
+		end
+	end
+	return least
 end
 
 function DayType.shape(day: Kind, forecast: { number }): { number }
