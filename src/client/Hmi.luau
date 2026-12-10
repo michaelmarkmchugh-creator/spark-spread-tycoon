@@ -29,6 +29,7 @@ local DayReport = loadModule(Shared, "DayReport")
 local PlantModel = loadModule(Shared, "PlantModel")
 local Progression = loadModule(Shared, "Progression")
 local Settings = loadModule(Shared, "Settings")
+local Strings = loadModule(Shared, "Strings")
 local TutorialAnalytics = loadModule(Shared, "TutorialAnalytics")
 local TutorialGate = loadModule(Shared, "TutorialGate")
 local TutorialPointer = loadModule(Shared, "TutorialPointer")
@@ -163,38 +164,7 @@ local function alarmCount(snapshot: any): number
 	return count
 end
 
-local TUTORIAL_STEPS = {
-	{
-		title = "Open Bidding to set today's plan.",
-		body = "The grid wants to know how hard you will run. Coffee is on me. Window closes in %s.",
-		wait = "Open Bidding",
-	},
-	{
-		title = "Pick a load for each part of the day.",
-		body = "Afternoon Peak is the day's best price, around $90/MWh. Max pays there. Off is allowed when power costs less than fuel.",
-		wait = "reviewed",
-	},
-	{
-		title = "All four set. Run this plan.",
-		body = "That sends your offer and takes you back to the plant. Need to change it? Reopen Bidding until the window closes.",
-		wait = "Run this plan",
-	},
-	{
-		title = "Watch the hour clear.",
-		body = "Each hour clears at the real-time price. Profit is price × MW, minus fuel. Watch it tick up. Everyone stares at it a bit.",
-		wait = "Hour 1 clears",
-	},
-	{
-		title = "Alarm. Pick a response.",
-		body = "Hot restart is fast but can trip again. Investigate is slower and clean. Bypass is High risk. Protection trips exist for a reason.",
-		wait = "Any response",
-	},
-	{
-		title = "That is your grade.",
-		body = "Beat your personal best and the rank climbs. No streaks, no timers, no pressure. Start the next day when you feel like it.",
-		wait = "Finish",
-	},
-}
+local TUTORIAL_STEPS = Strings.Coach.steps
 
 local placePointer: () -> ()
 local apply: (any) -> ()
@@ -225,7 +195,7 @@ local function refreshTutorial(snapshot: any?)
 		end
 		return
 	end
-	gui.coachCount.Text = string.format("Step %d of 6", coachStep)
+	gui.coachCount.Text = string.format(Strings.Coach.count, coachStep)
 	gui.coachText.Text = page.title
 	local window = "1:12"
 	if snapshot ~= nil then
@@ -238,11 +208,11 @@ local function refreshTutorial(snapshot: any?)
 	gui.coachBody.Text = body
 	local waiting = page.wait
 	if coachStep == 2 then
-		waiting = string.format("%d of 4 reviewed", reviewedCount())
+		waiting = string.format(Strings.Coach.reviewed, reviewedCount())
 	end
-	gui.coachWait.Text = "Waiting for: " .. waiting
+	gui.coachWait.Text = Strings.Coach.waiting .. waiting
 	if gui.coachSkip then
-		gui.coachSkip.Text = if coachStep == 6 then "Finish" else "Skip tutorial"
+		gui.coachSkip.Text = if coachStep == 6 then Strings.Coach.finish else Strings.Coach.skip
 	end
 	if placePointer then
 		placePointer()
@@ -511,29 +481,29 @@ local function statusCopy(snapshot: any): (string, string, Color3, Color3)
 	local kind = if typeof(snapshot.statusKind) == "string" then snapshot.statusKind else "running"
 	local mw = math.floor((snapshot.outputMW or 0) + 0.5)
 	if kind == "tripped" then
-		return "TRIPPED",
-			"0 MW · Hot restart is faster, investigating avoids a repeat trip",
-			COLOR.white,
-			COLOR.redDeep
+		return Strings.Status.tripped, Strings.Status.trippedDetail, COLOR.white, COLOR.redDeep
 	end
 	if kind == "restarting" then
 		local left = math.max(0, math.floor((snapshot.startupHoursRemaining or 0) + 0.5))
-		return "RESTARTING", string.format("%d market hours at 0 MW", left), COLOR.white, COLOR.redDeep
+		return Strings.Status.restarting,
+			string.format(Strings.Status.restartingDetail, left),
+			COLOR.white,
+			COLOR.redDeep
 	end
 	if kind == "derated" then
-		local name = "Filter alarm"
+		local name = Strings.Status.filterAlarm
 		if findAlarm(snapshot, "HeatWave") then
-			name = "Heat alarm"
+			name = Strings.Status.heatAlarm
 		end
-		return "DERATED", string.format("%d MW · %s", mw, name), COLOR.ink, COLOR.amber
+		return Strings.Status.derated, string.format(Strings.Status.deratedDetail, mw, name), COLOR.ink, COLOR.amber
 	end
 	if kind == "off" then
-		return "OFF", "By plan · 0 MW", COLOR.white, Color3.fromRGB(32, 36, 42)
+		return Strings.Status.off, Strings.Status.offDetail, COLOR.white, Color3.fromRGB(32, 36, 42)
 	end
 	if kind == "standby" then
-		return "STANDBY", "Awaiting dispatch · 0 MW", COLOR.white, COLOR.steel
+		return Strings.Status.standby, Strings.Status.standbyDetail, COLOR.white, COLOR.steel
 	end
-	return "RUNNING", string.format("As bid · %d MW", mw), COLOR.white, COLOR.greenDeep
+	return Strings.Status.running, string.format(Strings.Status.runningDetail, mw), COLOR.white, COLOR.greenDeep
 end
 
 local function fillChoices(parent: Instance, alarm: any, layoutOrderStart: number)
@@ -608,7 +578,7 @@ local function openBidding()
 				child:Destroy()
 			end
 		end
-		local tab = metalButton(gui.panelBody, if advanced then "Plan" else "Advanced")
+		local tab = metalButton(gui.panelBody, if advanced then Strings.Button.plan else Strings.Button.advanced)
 		tab.LayoutOrder = 1
 		tab.Size = UDim2.new(1, 0, 0, 44)
 		tab.MouseButton1Click:Connect(function()
@@ -671,7 +641,7 @@ local function openBidding()
 			estimate.LayoutOrder = 19
 			gui.estimate = estimate
 			paintEstimate()
-			local run = metalButton(gui.panelBody, "Run this plan")
+			local run = metalButton(gui.panelBody, Strings.Button.runPlan)
 			gui.runButton = run
 			gui.bidAnchor = gui.panelBody
 			run.LayoutOrder = 20
@@ -763,7 +733,7 @@ end
 
 local function openSummary(snapshot: any)
 	showSection("summary")
-	gui.panelTitle.Text = "Market day summary"
+	gui.panelTitle.Text = Strings.Button.summary
 	local lines = {}
 	local review = nil
 	if snapshot.phase == "Summary" then
@@ -774,41 +744,38 @@ local function openSummary(snapshot: any)
 			if typeof(snapshot.profitByHour) == "table" then snapshot.profitByHour else {}
 		)
 		table.insert(lines, review.gradeLine)
-		table.insert(lines, "Profit  " .. Format.money(snapshot.profit or 0))
+		table.insert(lines, Strings.Summary.profit .. Format.money(snapshot.profit or 0))
 		local best = snapshot.bestProfit
 		if typeof(best) == "number" and best >= 0 then
-			table.insert(lines, "Personal best  " .. Format.money(best))
+			table.insert(lines, Strings.Summary.best .. Format.money(best))
 		end
-		table.insert(lines, "Perfect bid would have made  " .. Format.money(snapshot.dayPerfect or 0))
+		table.insert(lines, Strings.Summary.perfect .. Format.money(snapshot.dayPerfect or 0))
 		table.insert(lines, review.bestCall)
 		table.insert(lines, review.tryTomorrow)
 		table.insert(lines, tostring(snapshot.dayTip or ""))
-		table.insert(
-			lines,
-			string.format("XP this day  %d    Rank  %s", snapshot.dayXp or 0, tostring(snapshot.rankName or ""))
-		)
+		table.insert(lines, string.format(Strings.Summary.xp, snapshot.dayXp or 0, tostring(snapshot.rankName or "")))
 		if snapshot.rankedUp == true then
-			table.insert(lines, "Rank up. " .. tostring(snapshot.rankName))
+			table.insert(lines, Strings.Summary.rankUp .. tostring(snapshot.rankName))
 		end
 		if snapshot.quietShift == true then
-			table.insert(lines, "Quiet shift, no alarms")
+			table.insert(lines, Strings.Summary.quiet)
 		end
 		if typeof(snapshot.teaseText) == "string" and snapshot.teaseText ~= "" then
 			table.insert(lines, snapshot.teaseText)
 		end
 	else
-		table.insert(lines, "The summary posts when the market day ends.")
+		table.insert(lines, Strings.Summary.notYet)
 	end
 	local goals = if typeof(snapshot.goals) == "table" then snapshot.goals else {}
 	for _, goal in goals do
 		if typeof(goal) == "table" then
 			local mark = if typeof(goal.mark) == "string"
 				then goal.mark
-				else (if goal.done == true then "Done" else "Open")
+				else (if goal.done == true then Strings.Aim.done else Strings.Summary.goalsOpen)
 			table.insert(lines, string.format("%s · %s", mark, tostring(goal.title)))
 		end
 	end
-	table.insert(lines, "Achievements")
+	table.insert(lines, Strings.Summary.achievements)
 	local earned: { [string]: boolean } = {}
 	local have = if typeof(snapshot.achievements) == "table" then snapshot.achievements else {}
 	for _, id in have do
@@ -817,7 +784,7 @@ local function openSummary(snapshot: any)
 		end
 	end
 	for _, item in Career.achievements() do
-		local mark = if earned[item.id] then "Earned" else "Not yet"
+		local mark = if earned[item.id] then Strings.Summary.earned else Strings.Summary.open
 		table.insert(lines, string.format("%s · %s", mark, item.name))
 	end
 	local order = 1
@@ -855,9 +822,9 @@ local function openSummary(snapshot: any)
 				bar.Parent = plot
 			end
 		end
-		bars("Real-time price", review.price, COLOR.amber)
-		bars("Output", review.output, COLOR.green)
-		bars("Profit", review.profit, COLOR.gold)
+		bars(Strings.Report.price, review.price, COLOR.amber)
+		bars(Strings.Report.output, review.output, COLOR.green)
+		bars(Strings.Report.profit, review.profit, COLOR.gold)
 	end
 	for _, line in lines do
 		local row = label(gui.panelBody, line, 15, COLOR.text, Enum.Font.GothamMedium)
@@ -867,7 +834,7 @@ local function openSummary(snapshot: any)
 		order = order + 1
 	end
 	if snapshot.phase == "Summary" then
-		local nextDay = metalButton(gui.panelBody, "Start next market day")
+		local nextDay = metalButton(gui.panelBody, Strings.Button.nextDay)
 		nextDay.LayoutOrder = 80
 		nextDay.BackgroundColor3 = COLOR.amber
 		nextDay.TextColor3 = COLOR.ink
@@ -922,7 +889,7 @@ end
 
 local function openHelp()
 	showSection("help")
-	gui.panelTitle.Text = "How to play"
+	gui.panelTitle.Text = Strings.Button.howToPlay
 	local order = 1
 	for _, page in Config.Tutorial do
 		local title = label(gui.panelBody, page.Title, 16, COLOR.amber, Enum.Font.GothamBold)
@@ -942,7 +909,7 @@ local function openHelp()
 		extra.LayoutOrder = order
 		order = order + 1
 	end
-	local replay = metalButton(gui.panelBody, "Show the notes")
+	local replay = metalButton(gui.panelBody, Strings.Button.showNotes)
 	replay.Size = UDim2.new(1, 0, 0, 48)
 	replay.LayoutOrder = order
 	replay.MouseButton1Click:Connect(function()
@@ -957,27 +924,23 @@ end
 
 local function openSupporter(snapshot: any)
 	showSection("supporter")
-	gui.panelTitle.Text = "Supporter"
+	gui.panelTitle.Text = Strings.Button.supporter
 	local owned = snapshot.supporter == true
-	local body = if owned
-		then "Thank you. The badge and nameplate are cosmetic. They do not change MW, price, or profit."
-		else "A supporter pass is a thank-you. It adds a badge and a nameplate only."
+	local body = if owned then Strings.Supporter.owned else Strings.Supporter.offer
 	local line = label(gui.panelBody, body, 16, COLOR.text, Enum.Font.GothamMedium)
 	line.Size = UDim2.new(1, 0, 0, 72)
 	line.TextWrapped = true
 	line.LayoutOrder = 1
-	local noteText =
-		"Not for sale in this build. A test pass id would prompt only in the TEST place. It never sells a restart or extra MW."
+	local noteText = Strings.Supporter.notForSale
 	if Config.canPromptSupporter() then
-		noteText =
-			"This prompts the TEST place pass only. It is a badge and a nameplate. It never sells a restart or extra MW."
+		noteText = Strings.Supporter.testOnly
 	end
 	local note = label(gui.panelBody, noteText, 14, COLOR.muted, Enum.Font.GothamMedium)
 	note.Size = UDim2.new(1, 0, 0, 64)
 	note.TextWrapped = true
 	note.LayoutOrder = 2
 	if Config.canPromptSupporter() then
-		local buy = metalButton(gui.panelBody, if owned then "Thanks" else "Get the thanks badge")
+		local buy = metalButton(gui.panelBody, if owned then Strings.Button.thanks else Strings.Button.getBadge)
 		buy.Size = UDim2.new(1, 0, 0, 48)
 		buy.LayoutOrder = 3
 		buy.MouseButton1Click:Connect(function()
@@ -991,31 +954,25 @@ end
 
 local function openSettings()
 	showSection("settings")
-	gui.panelTitle.Text = "Settings"
+	gui.panelTitle.Text = Strings.Button.settings
 	local function toggle(caption: string, on: boolean, order: number, handler: () -> ())
-		local button = metalButton(gui.panelBody, caption .. (if on then "  On" else "  Off"))
+		local button = metalButton(gui.panelBody, caption .. (if on then Strings.Button.on else Strings.Button.off))
 		button.Size = UDim2.new(1, 0, 0, 48)
 		button.LayoutOrder = order
 		button.MouseButton1Click:Connect(handler)
 	end
-	toggle("Reduced motion", Settings.reducedMotion, 1, function()
+	toggle(Strings.Button.reducedMotion, Settings.reducedMotion, 1, function()
 		Settings.reducedMotion = not Settings.reducedMotion
 		openSettings()
 	end)
-	toggle("Colorblind shapes", Settings.colorblind, 2, function()
+	toggle(Strings.Button.colorblind, Settings.colorblind, 2, function()
 		Settings.colorblind = not Settings.colorblind
 		if lastSnapshot then
 			apply(lastSnapshot)
 		end
 		openSettings()
 	end)
-	local hint = label(
-		gui.panelBody,
-		"Reduced motion keeps the flow dots at one speed and shows profit immediately. Colorblind adds a shape next to the status word.",
-		14,
-		COLOR.muted,
-		Enum.Font.GothamMedium
-	)
+	local hint = label(gui.panelBody, Strings.Settings.hint, 14, COLOR.muted, Enum.Font.GothamMedium)
 	hint.Size = UDim2.new(1, 0, 0, 72)
 	hint.TextWrapped = true
 	hint.LayoutOrder = 3
@@ -1083,7 +1040,7 @@ function apply(raw: any)
 		gui.compactTrain.Visible = not advanced
 	end
 	if gui.viewToggle then
-		gui.viewToggle.Text = if advanced then "Standard view" else "Advanced view"
+		gui.viewToggle.Text = if advanced then Strings.Button.standardView else Strings.Button.advancedView
 	end
 	if gui.trendStrips then
 		gui.trendStrips.Visible = ViewMode.showsTrendStrips(advanced, wide)
@@ -1383,7 +1340,7 @@ local function build(playerGui: PlayerGui)
 		end
 	end)
 
-	local viewToggle = metalButton(home, "Advanced view")
+	local viewToggle = metalButton(home, Strings.Button.advancedView)
 	viewToggle.LayoutOrder = 8
 	viewToggle.Size = UDim2.new(1, 0, 0, 44)
 	viewToggle.MouseButton1Click:Connect(function()
@@ -1540,7 +1497,7 @@ local function build(playerGui: PlayerGui)
 	goals.TextWrapped = true
 	gui.goals = goals
 
-	local yard = metalButton(home, "Walk the yard")
+	local yard = metalButton(home, Strings.Button.walkYard)
 	yard.LayoutOrder = 11
 	yard.Size = UDim2.new(1, 0, 0, 44)
 	yard.MouseButton1Click:Connect(function()
@@ -1569,12 +1526,12 @@ local function build(playerGui: PlayerGui)
 		button.MouseButton1Click:Connect(handler)
 		return button
 	end
-	gui.bidButton = sectionButton("Bidding", 1, function()
+	gui.bidButton = sectionButton(Strings.Button.bidding, 1, function()
 		if lastSnapshot then
 			openBidding()
 		end
 	end)
-	local alarmsButton = sectionButton("Alarms", 2, function()
+	local alarmsButton = sectionButton(Strings.Button.alarms, 2, function()
 		if lastSnapshot then
 			openAlarms(lastSnapshot)
 		end
@@ -1589,23 +1546,23 @@ local function build(playerGui: PlayerGui)
 	gui.alarmBadge.Visible = false
 	corner(gui.alarmBadge, 8)
 	gui.alarmButton = alarmsButton
-	gui.summaryButton = sectionButton("Market day summary", 3, function()
+	gui.summaryButton = sectionButton(Strings.Button.summary, 3, function()
 		if lastSnapshot then
 			openSummary(lastSnapshot)
 		end
 	end)
-	sectionButton("Leaderboard", 4, function()
+	sectionButton(Strings.Button.leaderboard, 4, function()
 		if lastSnapshot then
 			openLeaderboard(lastSnapshot)
 		end
 	end)
-	sectionButton("How to play", 5, openHelp)
-	sectionButton("Supporter", 6, function()
+	sectionButton(Strings.Button.howToPlay, 5, openHelp)
+	sectionButton(Strings.Button.supporter, 6, function()
 		if lastSnapshot then
 			openSupporter(lastSnapshot)
 		end
 	end)
-	sectionButton("Settings", 7, function()
+	sectionButton(Strings.Button.settings, 7, function()
 		openSettings()
 	end)
 
@@ -1617,7 +1574,7 @@ local function build(playerGui: PlayerGui)
 	panel.Size = UDim2.new(1, -24, 1, -24)
 	panel.Parent = face
 	gui.panel = panel
-	local back = metalButton(panel, "Home")
+	local back = metalButton(panel, Strings.Button.home)
 	back.Size = UDim2.fromOffset(120, 44)
 	back.MouseButton1Click:Connect(function()
 		showSection("")
@@ -1650,7 +1607,7 @@ local function build(playerGui: PlayerGui)
 	corner(trip, 10)
 	stroke(trip, COLOR.red)
 	gui.trip = trip
-	local hide = metalButton(trip, "Hide")
+	local hide = metalButton(trip, Strings.Button.hide)
 	hide.Size = UDim2.fromOffset(88, 44)
 	hide.Position = UDim2.new(1, -96, 0, 8)
 	hide.MouseButton1Click:Connect(function()
@@ -1768,7 +1725,7 @@ local function build(playerGui: PlayerGui)
 	skip.Font = Enum.Font.GothamMedium
 	skip.TextSize = 14
 	skip.TextColor3 = COLOR.ink
-	skip.Text = "Skip tutorial"
+	skip.Text = Strings.Coach.skip
 	skip.BackgroundColor3 = COLOR.gold
 	skip.BackgroundTransparency = 0
 	skip.Size = UDim2.fromOffset(132, 44)
@@ -1785,7 +1742,7 @@ local function build(playerGui: PlayerGui)
 	end)
 	gui.coachSkip = skip
 
-	local reopen = metalButton(root, "HMI")
+	local reopen = metalButton(root, Strings.Button.hmi)
 	reopen.Visible = false
 	reopen.Size = UDim2.fromOffset(72, 44)
 	reopen.Position = UDim2.fromOffset(8, 8)

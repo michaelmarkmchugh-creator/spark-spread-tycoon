@@ -4,6 +4,7 @@
 -- does not take a goal away. There is no streak and no timer.
 
 local Config = require(script.Parent:WaitForChild("Config"))
+local Strings = require(script.Parent:WaitForChild("Strings"))
 
 local Progression = {}
 
@@ -16,36 +17,12 @@ export type AimView = {
 }
 
 local AIMS = {
-	{
-		id = "personal_best",
-		title = "Personal best",
-		detail = "Beat your best day. The record only goes up.",
-	},
-	{
-		id = "no_outage",
-		title = "Clean day",
-		detail = "Finish a day with no trip.",
-	},
-	{
-		id = "afternoon_max",
-		title = "Afternoon peak at Max",
-		detail = "Hold Max through hours 13 to 18.",
-	},
-	{
-		id = "offline_overnight",
-		title = "Offline overnight",
-		detail = "Take hours 1 to 6 Off and still finish in the green.",
-	},
-	{
-		id = "accurate",
-		title = "Close to the offer",
-		detail = "Deliver at least 95% of the megawatts you offered.",
-	},
-	{
-		id = "five_days",
-		title = "Five shifts",
-		detail = "Finish five market days, on whatever days you play.",
-	},
+	{ id = "personal_best", title = Strings.Aim.personalBest, detail = Strings.Aim.personalBestDetail },
+	{ id = "no_outage", title = Strings.Aim.clean, detail = Strings.Aim.cleanDetail },
+	{ id = "afternoon_max", title = Strings.Aim.afternoon, detail = Strings.Aim.afternoonDetail },
+	{ id = "offline_overnight", title = Strings.Aim.overnight, detail = Strings.Aim.overnightDetail },
+	{ id = "accurate", title = Strings.Aim.accurate, detail = Strings.Aim.accurateDetail },
+	{ id = "five_days", title = Strings.Aim.five, detail = Strings.Aim.fiveDetail },
 }
 
 local function savedSet(list: { string }?): { [string]: boolean }
@@ -98,11 +75,11 @@ function Progression.view(list: { string }?, today: { [string]: boolean }): { Ai
 	local invited = false
 	for _, aim in AIMS do
 		local done = saved[aim.id] == true or today[aim.id] == true
-		local mark = "Later"
+		local mark = Strings.Aim.later
 		if done then
-			mark = "Done"
+			mark = Strings.Aim.done
 		elseif not invited then
-			mark = "When you want"
+			mark = Strings.Aim.invite
 			invited = true
 		end
 		table.insert(views, {
@@ -117,7 +94,7 @@ function Progression.view(list: { string }?, today: { [string]: boolean }): { Ai
 end
 
 function Progression.cardText(views: { AimView }): string
-	local lines = { "Goals  Optional. No penalty for skipping." }
+	local lines = { Strings.Aim.card }
 	for _, aim in views do
 		table.insert(lines, string.format("%s · %s", aim.title, aim.mark))
 	end

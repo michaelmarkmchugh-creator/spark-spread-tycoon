@@ -252,7 +252,7 @@ local function loadFile(path: string, scriptInst: any): any
 			error("Unsupported require")
 		end
 		local name = target.Name
-		if name == "TickerBoard" or name == "YardGrade" then
+		if name == "TickerBoard" or name == "YardGrade" or name == "Strings" then
 			return loadFile(ROOT .. "/src/shared/" .. name .. ".luau", target)
 		end
 		if name == "YardDetail" or name == "Operator" or name == "Yard" or name == "World" or name == "Boot" then
@@ -342,6 +342,9 @@ local function count(): {
 	local grade = instance("ModuleScript")
 	grade.Name = "YardGrade"
 	grade.Parent = shared
+	local strings = instance("ModuleScript")
+	strings.Name = "Strings"
+	strings.Parent = shared
 
 	local server = instance("Folder")
 	server.Name = "Server"
@@ -371,6 +374,8 @@ local function count(): {
 	ticker._game = game
 	grade._workspace = workspace
 	grade._game = game
+	strings._workspace = workspace
+	strings._game = game
 
 	local yard = loadFile(ROOT .. "/src/server/Yard.luau", yardScript)
 	local handles = yard.build()
@@ -411,7 +416,7 @@ local function startup(): { parts: number, storeCalls: number, marketCalls: numb
 	local shared = instance("Folder")
 	shared.Name = "Shared"
 	shared.Parent = replicated
-	for _, name in { "TickerBoard", "YardGrade" } do
+	for _, name in { "TickerBoard", "YardGrade", "Strings" } do
 		local mod = instance("ModuleScript")
 		mod.Name = name
 		mod.Parent = shared

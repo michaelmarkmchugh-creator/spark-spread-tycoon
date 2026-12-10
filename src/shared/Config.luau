@@ -9,6 +9,8 @@
 --   ScenarioList (weights, derate, heat-wave adder)
 --   GamePassIds.Live.Supporter (0 disables the cosmetic pass check)
 
+local Strings = require(script.Parent:WaitForChild("Strings"))
+
 local Config = {
 	GameName = "Spark Spread Tycoon",
 	GameSubtitle = "Every megawatt counts",
@@ -404,31 +406,10 @@ local Config = {
 		OfferStepMW = 10,
 	},
 
-	Tutorial = {
-		{
-			Title = "Your plan",
-			Body = "Pick how hard to run in each part of the day.",
-		},
-		{
-			Title = "The market",
-			Body = "Prices can spike, and alarms can hit.",
-		},
-		{
-			Title = "Your score",
-			Body = "Fix alarms for free and beat your best day.",
-		},
-	},
+	Tutorial = Strings.HowToPlay,
 
 	-- Extra How to play lines. The three Tutorial sentences above stay exact.
-	PlayerGuide = {
-		"The faceplate stays up after you run the plan. H, or Walk the yard, puts it away so you can walk.",
-		"Status is a word with a line under it. The color is extra.",
-		"A cleared hour stays locked. The rest of the plan can still change.",
-		"Alarms are free to fix. The supporter badge does not change megawatts, price, or profit.",
-		"Advanced view shows the process graphic. It starts off.",
-		"Settings can slow the motion and add a shape next to the status word.",
-		"Show the notes plays the six steps again.",
-	},
+	PlayerGuide = Strings.PlayerGuide,
 }
 
 -- True only in the published TEST experience. Studio's PlaceId is 0, so it is not this.
