@@ -20,11 +20,12 @@ for _, id in DayType.ids() do
 	local shaped = BalanceSim.runKind(200, id)
 	print(
 		string.format(
-			"%s fuel %s naive %s average %s expert %s max %s",
+			"%s fuel %s naive %s blocks %s prefilled %s expert %s max %s",
 			day.word,
 			Format.money(shaped.fullLoadCostPerMwh),
 			Format.money(shaped.naive),
 			Format.money(shaped.average),
+			Format.money(shaped.prefilled),
 			Format.money(shaped.expert),
 			Format.money(shaped.alwaysMax)
 		)

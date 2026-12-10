@@ -90,6 +90,7 @@ Strings.Button = {
 	plan = "Plan",
 	advanced = "Advanced",
 	runPlan = "Run this plan",
+	useSuggested = "Use suggested plan",
 	nextDay = "Start next market day",
 	showNotes = "Show the notes",
 	thanks = "Thanks",
@@ -197,6 +198,15 @@ Strings.Hint = {
 	derate = "The unit is derated. You make fewer MW until you answer the alarm.",
 	trip = "The unit tripped. Output is 0 MW. A restart is free. Bypassing it is the risky call.",
 	dismiss = "Dismiss",
+}
+
+Strings.Notice = {
+	suggested = "We used the suggested plan. Open Bidding to set your own.",
+}
+
+Strings.Warn = {
+	word = "Projected loss",
+	sub = "This plan is about %s for the day.",
 }
 
 Strings.Settings = {
