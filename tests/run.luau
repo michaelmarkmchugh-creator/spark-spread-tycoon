@@ -22,6 +22,7 @@ local BalanceSim = loadShared("BalanceSim")
 local RemoteGuard = loadShared("RemoteGuard")
 local UiBudget = loadShared("UiBudget")
 local Progression = loadShared("Progression")
+local DayReport = loadShared("DayReport")
 local Settings = loadShared("Settings")
 local TutorialAnalytics = loadShared("TutorialAnalytics")
 local ViewMode = loadShared("ViewMode")
@@ -1843,6 +1844,37 @@ test("week aims invite one goal and never reset", function()
 	end
 	if Progression.offlineOvernight(table.create(24, 0), -5, true) then
 		error("a losing day is not the overnight aim")
+	end
+end)
+
+test("the day report names the grade, the best hour, and one change", function()
+	if DayReport.gradeLine("A") ~= "Grade A  Within 10% of a perfect bid." then
+		error(DayReport.gradeLine("A"))
+	end
+	if DayReport.gradeLine("D") ~= "Grade D  At least 35% of a perfect bid." then
+		error(DayReport.gradeLine("D"))
+	end
+	local prices = table.create(24, 40)
+	local output = table.create(24, 0)
+	local cumulative = table.create(24, -1)
+	prices[4] = 36
+	output[4] = 300
+	cumulative[4] = -2000
+	prices[16] = 90
+	output[16] = 300
+	cumulative[16] = 8000
+	local review = DayReport.review("B", prices, output, cumulative)
+	if string.find(review.bestCall, "16", 1, true) == nil then
+		error(review.bestCall)
+	end
+	if string.find(review.tryTomorrow, "04", 1, true) == nil then
+		error(review.tryTomorrow)
+	end
+	if string.find(review.gradeLine, "Grade B", 1, true) == nil then
+		error(review.gradeLine)
+	end
+	if review.price[16] ~= 90 or review.output[16] ~= 300 or review.profit[16] <= 0 then
+		error("hour bars")
 	end
 end)
 

@@ -25,6 +25,7 @@ local Format = loadModule(Shared, "Format")
 local HudPolicy = loadModule(Shared, "HudPolicy")
 local Net = loadModule(Shared, "Net")
 local PlanEstimate = loadModule(Shared, "PlanEstimate")
+local DayReport = loadModule(Shared, "DayReport")
 local PlantModel = loadModule(Shared, "PlantModel")
 local Progression = loadModule(Shared, "Progression")
 local Settings = loadModule(Shared, "Settings")
@@ -764,14 +765,23 @@ local function openSummary(snapshot: any)
 	showSection("summary")
 	gui.panelTitle.Text = "Market day summary"
 	local lines = {}
+	local review = nil
 	if snapshot.phase == "Summary" then
-		table.insert(lines, "Grade  " .. tostring(snapshot.dayGrade or "—"))
+		review = DayReport.review(
+			tostring(snapshot.dayGrade or ""),
+			if typeof(snapshot.actual) == "table" then snapshot.actual else {},
+			if typeof(snapshot.outputByHour) == "table" then snapshot.outputByHour else {},
+			if typeof(snapshot.profitByHour) == "table" then snapshot.profitByHour else {}
+		)
+		table.insert(lines, review.gradeLine)
 		table.insert(lines, "Profit  " .. Format.money(snapshot.profit or 0))
 		local best = snapshot.bestProfit
 		if typeof(best) == "number" and best >= 0 then
 			table.insert(lines, "Personal best  " .. Format.money(best))
 		end
 		table.insert(lines, "Perfect bid would have made  " .. Format.money(snapshot.dayPerfect or 0))
+		table.insert(lines, review.bestCall)
+		table.insert(lines, review.tryTomorrow)
 		table.insert(lines, tostring(snapshot.dayTip or ""))
 		table.insert(
 			lines,
@@ -811,6 +821,44 @@ local function openSummary(snapshot: any)
 		table.insert(lines, string.format("%s · %s", mark, item.name))
 	end
 	local order = 1
+	if review then
+		local function bars(captionText: string, values: { number }, color: Color3)
+			local card = Instance.new("Frame")
+			card.BackgroundTransparency = 1
+			card.Size = UDim2.new(1, 0, 0, 52)
+			card.LayoutOrder = order
+			card.Parent = gui.panelBody
+			order = order + 1
+			local caption = label(card, captionText, 12, COLOR.muted, Enum.Font.GothamBold)
+			caption.Size = UDim2.new(1, 0, 0, 14)
+			local plot = Instance.new("Frame")
+			plot.BackgroundTransparency = 1
+			plot.Position = UDim2.fromOffset(0, 16)
+			plot.Size = UDim2.new(1, 0, 1, -16)
+			plot.Parent = card
+			local peak = 1
+			for hour = 1, 24 do
+				local value = math.abs(values[hour] or 0)
+				if value > peak then
+					peak = value
+				end
+			end
+			for hour = 1, 24 do
+				local value = values[hour] or 0
+				local amount = math.clamp(math.abs(value) / peak, 0, 1)
+				local bar = Instance.new("Frame")
+				bar.BorderSizePixel = 0
+				bar.AnchorPoint = Vector2.new(0, 1)
+				bar.Position = UDim2.fromScale((hour - 1) / 24, 1)
+				bar.Size = UDim2.fromScale(0.03, math.max(amount, 0.04))
+				bar.BackgroundColor3 = if value < 0 then COLOR.red else color
+				bar.Parent = plot
+			end
+		end
+		bars("Real-time price", review.price, COLOR.amber)
+		bars("Output", review.output, COLOR.green)
+		bars("Profit", review.profit, COLOR.gold)
+	end
 	for _, line in lines do
 		local row = label(gui.panelBody, line, 15, COLOR.text, Enum.Font.GothamMedium)
 		row.Size = UDim2.new(1, 0, 0, 28)
