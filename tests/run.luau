@@ -1969,6 +1969,9 @@ test("six day types change the market and announce themselves", function()
 		if first ~= string.upper(first) or day.subline == "" then
 			error("day type needs a word and a subline")
 		end
+		if string.find(day.subline, "/MWh", 1, true) == nil and string.find(day.subline, "%%", 1, true) == nil then
+			error(day.id .. " subline needs a unit")
+		end
 		local report = BalanceSim.runKind(40, id)
 		if id ~= "ordinary" and report.expert <= report.alwaysMax then
 			error(string.format("%s expert %.0f did not beat always-max %.0f", id, report.expert, report.alwaysMax))

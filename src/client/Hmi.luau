@@ -579,6 +579,20 @@ local function openBidding()
 				child:Destroy()
 			end
 		end
+		local word = if lastSnapshot ~= nil
+				and typeof(lastSnapshot.dayWord) == "string"
+				and lastSnapshot.dayWord ~= ""
+			then lastSnapshot.dayWord
+			else Strings.Day.ordinaryWord
+		local subline = if lastSnapshot ~= nil
+				and typeof(lastSnapshot.daySubline) == "string"
+				and lastSnapshot.daySubline ~= ""
+			then lastSnapshot.daySubline
+			else Strings.Day.ordinarySub
+		local callout = label(gui.panelBody, word .. ". " .. subline, 15, COLOR.text, Enum.Font.GothamMedium)
+		callout.Size = UDim2.new(1, 0, 0, 48)
+		callout.TextWrapped = true
+		callout.LayoutOrder = 0
 		local tab = metalButton(gui.panelBody, if advanced then Strings.Button.plan else Strings.Button.advanced)
 		tab.LayoutOrder = 1
 		tab.Size = UDim2.new(1, 0, 0, 44)
