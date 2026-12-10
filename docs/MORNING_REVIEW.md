@@ -6,11 +6,11 @@ One page. Nothing here publishes or merges.
 
 Open the tip of the stack, not an earlier snapshot.
 
-Branch `cursor/overnight-newplayer-protection-cd8b`.
+Branch `cursor/overnight-autoplan-tune-cd8b`.
 
-Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/36
+Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/37
 
-That branch is the tip. An untouched plan is the block suggestion, and the first three days are Ordinary or Heat wave. Leave pull request 10, 19, and 35 as earlier snapshots.
+That branch is the tip. Days 1–3 still get the block suggestion. From day 4 an empty bid gets the auto plan. Leave pull request 10, 19, and 36 as earlier snapshots.
 
 `rojo serve`, connect the plugin to `localhost:34873`, press Play. Studio shows the red TEST banner. That is expected. It is not the live place.
 
