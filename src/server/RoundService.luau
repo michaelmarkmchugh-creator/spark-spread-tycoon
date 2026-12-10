@@ -26,6 +26,7 @@ local DayType = loadModule(Shared, "DayType")
 local Decisions = loadModule(Shared, "Decisions")
 local DebugCommands = loadModule(Shared, "DebugCommands")
 local FirstHint = loadModule(Shared, "FirstHint")
+local HmiSnapshot = loadModule(Shared, "HmiSnapshot")
 local Format = loadModule(Shared, "Format")
 local OfferWindow = loadModule(Shared, "OfferWindow")
 local RemoteGuard = loadModule(Shared, "RemoteGuard")
@@ -756,18 +757,21 @@ local function buildSnapshot(player: Player, run: Run)
 		tripped = run.tripped,
 		tutorialOpen = run.tutorialSeen ~= true,
 	})
-	local best = if run.bestProfit ~= nil then run.bestProfit else -1
+	local best = HmiSnapshot.num(run.bestProfit, -1)
 	local actualCopy = table.create(HOURS, -1)
 	local forecastCopy = table.create(HOURS, 0)
 	local scheduleCopy = table.create(HOURS, 0)
 	local outputCopy = table.create(HOURS, -1)
 	local profitCopy = table.create(HOURS, -1)
+	local schedule = if typeof(run.schedule) == "table" then run.schedule else {}
+	local outputByHour = if typeof(run.outputByHour) == "table" then run.outputByHour else {}
+	local profitByHour = if typeof(run.profitByHour) == "table" then run.profitByHour else {}
 	for hour = 1, HOURS do
 		actualCopy[hour] = if typeof(actual[hour]) == "number" then actual[hour] else -1
 		forecastCopy[hour] = forecast[hour] or 0
-		scheduleCopy[hour] = run.schedule[hour] or 0
-		outputCopy[hour] = if typeof(run.outputByHour[hour]) == "number" then run.outputByHour[hour] else -1
-		profitCopy[hour] = if typeof(run.profitByHour[hour]) == "number" then run.profitByHour[hour] else -1
+		scheduleCopy[hour] = HmiSnapshot.num(schedule[hour], 0)
+		outputCopy[hour] = if typeof(outputByHour[hour]) == "number" then outputByHour[hour] else -1
+		profitCopy[hour] = if typeof(profitByHour[hour]) == "number" then profitByHour[hour] else -1
 	end
 	return {
 		phase = phase,
@@ -837,14 +841,9 @@ local function buildSnapshot(player: Player, run: Run)
 		daysPlayed = run.daysPlayed,
 		bestCaptureRate = run.bestCaptureRate,
 		tripsAvoided = run.tripsAvoided,
-		goals = Progression.view(run.achievements, {
-			personal_best = run.bestProfit > 0 and run.profit > run.bestProfit,
-			no_outage = run.fullDay and not run.hadTrip,
-			afternoon_max = Progression.afternoonMax(run.schedule, run.outputByHour),
-			offline_overnight = Progression.offlineOvernight(run.schedule, run.profit, run.fullDay),
-			accurate = run.fullDay and run.captureHours > 0 and (run.captureSum / run.captureHours) >= 0.95,
-			five_days = run.daysPlayed >= 5,
-		}),
+		goals = HmiSnapshot.field("goals", function()
+			return Progression.view(run.achievements, HmiSnapshot.goalsToday(run))
+		end, {}),
 		achievements = run.achievements,
 		boards = Leaderboard.boards(),
 	}
@@ -957,8 +956,9 @@ local function broadcast()
 	local busiest = 0
 	for _, player in Players:GetPlayers() do
 		local run = runs[player]
-		if run and run.outputMW > busiest then
-			busiest = run.outputMW
+		local outputNow = HmiSnapshot.num(if run then run.outputMW else 0, 0)
+		if run and outputNow > busiest then
+			busiest = outputNow
 		end
 	end
 	local load = busiest / math.max(Config.Plant.NameplateMW, 1)
@@ -966,7 +966,7 @@ local function broadcast()
 	for _, player in Players:GetPlayers() do
 		local run = runs[player]
 		if run then
-			local rank = Career.rankFor(run.xp)
+			local rank = Career.rankFor(HmiSnapshot.num(run.xp, 0))
 			World.setCosmetics(rank.plume, rank.mug)
 			break
 		end
@@ -977,13 +977,19 @@ local function broadcast()
 	for _, player in Players:GetPlayers() do
 		local run = runs[player]
 		if run and player.Parent == Players then
-			local ok, err = pcall(function()
-				stateEvent:FireClient(player, buildSnapshot(player, run))
+			local payload = HmiSnapshot.fromRun(run)
+			local ok, builtOrErr = pcall(function()
+				return buildSnapshot(player, run)
 			end)
-			if not ok and not broadcastWarned then
+			if ok and typeof(builtOrErr) == "table" then
+				payload = builtOrErr
+			elseif not broadcastWarned then
 				broadcastWarned = true
-				warn("[Spark Spread] Could not push HMI state: " .. tostring(err))
+				warn("[Spark Spread] Could not push HMI state: " .. tostring(builtOrErr))
 			end
+			pcall(function()
+				stateEvent:FireClient(player, payload)
+			end)
 		end
 	end
 end

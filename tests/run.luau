@@ -1412,6 +1412,72 @@ test("the bidding estimate is energy, revenue, fuel, and margin at the forecast"
 	end
 end)
 
+test("a brand-new day 1 snapshot survives nil fields", function()
+	local HmiSnapshot = loadShared("HmiSnapshot")
+	local fresh = {
+		phase = "DayAhead",
+		bestProfit = nil,
+		profit = nil,
+		schedule = nil,
+		outputByHour = nil,
+		profitByHour = nil,
+		achievements = nil,
+		daysPlayed = nil,
+		captureHours = nil,
+		captureSum = nil,
+		fullDay = nil,
+		hadTrip = nil,
+		xp = nil,
+		roundsCompleted = nil,
+		rankName = nil,
+		dayWord = nil,
+		daySubline = nil,
+		autoNotice = nil,
+		autoPlanDay = nil,
+		autoPlanGap = nil,
+		dayGrade = nil,
+		dayTip = nil,
+		dayPerfect = nil,
+		dayXp = nil,
+		tutorialSeen = nil,
+		outputMW = nil,
+		quietShift = nil,
+		rankedUp = nil,
+	}
+	local snap = HmiSnapshot.fromRun(fresh)
+	if snap.phase ~= "DayAhead" or snap.roundsCompleted ~= 0 or snap.profit ~= 0 then
+		error("day 1 defaults")
+	end
+	if snap.bestProfit ~= -1 or snap.rankName ~= "Trainee Operator" then
+		error("a missing best must not be compared as a number")
+	end
+	if typeof(snap.goals) ~= "table" or #snap.goals < 6 then
+		error("goals should still be sent")
+	end
+	for _, aim in snap.goals do
+		if aim.id == "personal_best" and aim.done then
+			error("nil best profit is not a personal best")
+		end
+	end
+	local today = HmiSnapshot.goalsToday(fresh)
+	if today.personal_best or today.five_days or today.afternoon_max then
+		error("nil day 1 aims should be open")
+	end
+	local skipped = HmiSnapshot.field("demo", function()
+		error("boom")
+	end, "kept")
+	if skipped ~= "kept" then
+		error("a bad field should keep the rest of the snapshot")
+	end
+	local round = fs.readFile("src/server/RoundService.luau")
+	if string.find(round, "run.bestProfit > 0", 1, true) ~= nil then
+		error("the snapshot still compares a nil personal best")
+	end
+	if string.find(round, "HmiSnapshot.goalsToday", 1, true) == nil then
+		error("the server snapshot should use the nil-safe goals")
+	end
+end)
+
 test("an unsubmitted plan becomes the suggestion, not Medium all day", function()
 	local medium = Config.Plant.BlockMediumMW
 	local naive = BidPlan.naiveSchedule()
