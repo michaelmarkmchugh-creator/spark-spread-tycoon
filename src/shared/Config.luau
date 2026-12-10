@@ -63,14 +63,15 @@ local Config = {
 		-- Ambient at or above this tints the yard (heat-wave visual).
 		HeatVisualAboveF = 90,
 
-		FuelPriceDollarsPerMmBtu = 3.25,
+		-- High enough that a cheap hour loses money at full load. Skill is
+		-- staying offline overnight, not holding Max through every print.
+		FuelPriceDollarsPerMmBtu = 8.1,
 		-- Flat dollar cost, split across StartupHours, so the ding is predictable.
 		StartupFuelCostDollars = 2500,
 		StartupHours = 2,
 
 		-- Suggested day-ahead offers (MW), hour-ending 1..24 (12am through 11pm).
-		-- Shaped to stay at or above an efficient load. The safety tests require
-		-- this schedule, at the forecast, to finish the day in the green.
+		-- Shaped toward the hours that clear above fuel. Cheap hours stay low.
 		DefaultOfferMW = {
 			200,
 			180,
@@ -104,8 +105,8 @@ local Config = {
 	},
 
 	Market = {
-		-- Real-time clears never print below this. It sits above part-load fuel
-		-- cost at normal ambient so a default (or clumsy) first day cannot sink.
+		-- Real-time clears never print below this. It is below full-load fuel
+		-- cost, so a cheap hour loses money if the unit stays online.
 		PriceFloorPerMwh = 34,
 		-- Day-ahead forecast before the small per-day wobble. $/MWh, hours 1..24.
 		ForecastPricePerMwh = {
@@ -141,10 +142,11 @@ local Config = {
 		SpikeMinPerMwh = 70,
 		SpikeMaxPerMwh = 180,
 		-- Average forecast in a day-part picks Off / Low / Medium / Max.
-		-- Tuned so the base forecast pre-fills Overnight Medium, Morning Max,
-		-- Afternoon Peak Max, Evening Medium.
-		BlockMaxAtOrAbove = 60,
-		BlockMediumAtOrAbove = 36,
+		-- Tuned so the base forecast pre-fills Overnight Off, Morning Max,
+		-- Afternoon Peak Max, Evening Off. A ±3% wobble does not flip a block.
+		BlockMaxAtOrAbove = 66,
+		BlockMediumAtOrAbove = 58,
+		BlockLowAtOrAbove = 52,
 	},
 
 	-- First-time bidding. Each block expands to the same MW every hour in the range.
