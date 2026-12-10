@@ -60,4 +60,10 @@ The seven drafts stay open. This stack sits on the integration branch so each di
 | Day types | `cursor/overnight-day-variety-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/23 | Six day types, no new screen. Morning ticker is a word plus a subline. First day stays Ordinary. Numbers are in `docs/BALANCE.md`. Hour-by-hour beats always-Max on every special day. Stacked on #22. | On a shoulder day the block buttons lose money and always-Max finishes slightly green. Recommendation: leave it. The coarse buttons are the lesson. |
 | Alarms | `cursor/overnight-alarm-variety-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/24 | Drum level, lube oil, fuel pressure, and inlet filter. Three free choices each. Holding load is the worst bet and can trip. Stacked on #23. | None. |
 | First hints | `cursor/overnight-first-hints-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/25 | One dismissable hint at a time for a special day, a negative price, a derate, or a trip. Saved after dismiss. Stacked on #24. | None. |
-| Monetization notes | `cursor/overnight-monetization-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/26 | `docs/MONETIZATION.md` proposes mugs, slippers, console themes, and nameplate colors. TEST ids are 0. No gameplay edge. Stacked on #25. | Prices are suggestions. Open https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/26 . That is the tip. |
+| Monetization notes | `cursor/overnight-monetization-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/26 | `docs/MONETIZATION.md` proposes mugs, slippers, console themes, and nameplate colors. TEST ids are 0. No gameplay edge. Stacked on #25. | Prices are suggestions. |
+
+## Round 5
+
+| Item | Branch | PR | Summary | Needs Mike |
+| --- | --- | --- | --- | --- |
+| Shoulder buttons | `cursor/overnight-shoulder-fix-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/27 | Block buttons simulate each level and keep the one that makes money. Shoulder goes from -$7,346 to $16,159. Hour-by-hour stays at $24,111. Stacked on #26. | Open https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/27 . That is the tip. |
