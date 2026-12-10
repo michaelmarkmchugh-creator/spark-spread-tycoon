@@ -1320,18 +1320,22 @@ function apply(raw: any)
 	local title, detail, ink, fill = statusCopy(snapshot)
 	gui.statusWord.Text = Settings.statusWord(title, Settings.colorblind)
 	gui.statusWord.TextColor3 = ink
+	gui.statusDetail.Text = detail
+	gui.statusDetail.TextColor3 = ink
+	gui.statusBox.BackgroundColor3 = fill
 	if gui.desk then
 		DesktopFace.paint(gui.desk, snapshot, Format.money, Format.price)
 		gui.desk.dayClock.Text = gui.dayClock.Text
 		gui.desk.hourClock.Text = gui.phaseClock.Text
 		gui.desk.statusWord.Text = gui.statusWord.Text
-		gui.desk.statusDetail.Text = gui.statusDetail.Text
+		gui.desk.statusWord.TextColor3 = ink
+		gui.desk.statusDetail.Text = detail
+		gui.desk.statusDetail.TextColor3 = ink
+		gui.desk.status.BackgroundColor3 = fill
 		gui.desk.stripStatus.Text = gui.statusWord.Text
+		gui.desk.stripStatus.TextColor3 = ink
 	end
 	refreshChrome()
-	gui.statusDetail.Text = detail
-	gui.statusDetail.TextColor3 = ink
-	gui.statusBox.BackgroundColor3 = fill
 	if title == "TRIPPED" and lastStatus ~= "TRIPPED" then
 		shakeUntil = os.clock() + 0.45
 	end
@@ -2169,10 +2173,21 @@ function Hmi.start()
 						then COLOR.green
 						elseif shownProfit < -1 then COLOR.red
 						else COLOR.dim
+					if gui.desk and gui.desk.profit then
+						gui.desk.profit.Text = text
+						gui.desk.profit.TextColor3 = if shownProfit > 0
+							then COLOR.green
+							elseif shownProfit < 0 then COLOR.red
+							else Color3.fromRGB(127, 139, 152)
+						gui.desk.stripProfit.Text = text
+						gui.desk.stripProfit.TextColor3 = gui.desk.profit.TextColor3
+					end
 				end
 			end
 		end
-		local trainVisible = gui.compactTrain == nil or gui.compactTrain.Visible
+		local phoneTrain = gui.compactTrain == nil or gui.compactTrain.Visible
+		local deskTrain = gui.desk ~= nil and gui.desk.root.Visible
+		local trainVisible = phoneTrain or deskTrain
 		if faceOpen and UiBudget.tickFlow(true, trainVisible) then
 			local outputMW = 0
 			if lastSnapshot and typeof(lastSnapshot.outputMW) == "number" then
@@ -2181,7 +2196,19 @@ function Hmi.start()
 			local pace = Settings.flowPace(outputMW, Settings.reducedMotion)
 			flowOffset = (flowOffset + dt * pace) % 1
 			for index, dot in flowDots do
-				dot.Position = UDim2.new(((index - 1) / 8 + flowOffset) % 1, 0, 0.5, -4)
+				if dot:GetAttribute("DesktopFlow") == true then
+					local hold = Settings.reducedMotion or outputMW < 1
+					if not hold then
+						local along = ((index - 1) / 8 + flowOffset) % 1
+						if dot:GetAttribute("FlowAxis") == "Y" then
+							dot.Position = UDim2.new(0.5, -3, along, 0)
+						else
+							dot.Position = UDim2.new(along, 0, 0.5, -3)
+						end
+					end
+				else
+					dot.Position = UDim2.new(((index - 1) / 8 + flowOffset) % 1, 0, 0.5, -4)
+				end
 			end
 		end
 		if faceOpen and gui.coach and gui.coach.Visible then

@@ -1312,6 +1312,19 @@ test("shift-lead speech shows only inside the control room", function()
 	if string.find(hmi, "DesktopFace.build", 1, true) == nil then
 		error("desktop should use the framed Variant A board")
 	end
+	local desk = fs.readFile("src/client/DesktopFace.luau")
+	if string.find(desk, "EARLY ACCESS", 1, true) == nil or string.find(desk, "AutomaticSize", 1, true) == nil then
+		error("the early access chip should stay on one line")
+	end
+	if string.find(desk, "12a", 1, true) == nil or string.find(desk, "Hour ending", 1, true) == nil then
+		error("trends need clock ticks and tiles need an hour-ending subline")
+	end
+	if string.find(desk, "+ ADVANCED", 1, true) == nil or string.find(desk, "ON TRACK", 1, true) == nil then
+		error("nav and goals should use the Variant A chips")
+	end
+	if string.find(desk, "GAS TURBINE", 1, true) == nil or string.find(desk, "DesktopFlow", 1, true) == nil then
+		error("the plant train should be a schematic with flow dots")
+	end
 	local yard = fs.readFile("src/server/Yard.luau")
 	if
 		string.find(yard, "BuilderSans.json", 1, true) == nil
