@@ -140,16 +140,6 @@ function Career.rankFor(xp: number): Rank
 	return current
 end
 
-function Career.nextRank(xp: number): Rank?
-	local current = Career.rankFor(xp)
-	for index, rank in RANKS do
-		if rank.id == current.id then
-			return RANKS[index + 1]
-		end
-	end
-	return nil
-end
-
 -- About one market day in six, after the teaching day, has no unit alarm.
 function Career.wantsQuietShift(roundsCompleted: number, roll: number): boolean
 	if roundsCompleted <= 0 then
@@ -160,19 +150,6 @@ function Career.wantsQuietShift(roundsCompleted: number, roll: number): boolean
 		return false
 	end
 	return roll < chance
-end
-
-function Career.goals(): { GoalView }
-	local list = {}
-	for _, goal in GOALS do
-		table.insert(list, {
-			id = goal.id,
-			title = goal.title,
-			detail = goal.detail,
-			done = false,
-		})
-	end
-	return list
 end
 
 function Career.scoreGoals(facts: DayFacts): { GoalView }
