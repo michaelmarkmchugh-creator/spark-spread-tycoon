@@ -87,5 +87,13 @@ The seven drafts stay open. This stack sits on the integration branch so each di
 | --- | --- | --- | --- | --- |
 | New-player protection | `cursor/overnight-newplayer-protection-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/36 | Naive is Medium at 210 MW all day. An unsubmitted window closes on the block suggestion. The first three days are Ordinary or Heat wave. A projected loss shows the dollar figure and Use suggested plan. 56 tests. Stacked on #35. | Open https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/36 . That is the tip. Play one day without bidding, then a losing plan, and confirm the warning. |
 
+## Check workflow
+
+From about 3:02 AM ET, Check failed on every overnight pull request that contains the workflow. The installer was run as `bash -s -- --no-modify-path`. Rokit's script reads that first argument as a release tag, asked GitHub for `v--no-modify-path`, and got a 404. Tests, smoke, Selene, and StyLua never started.
+
+The fix is on `cursor/overnight-ci-cd8b` (pull request 17), which is where the workflow was added, and it was merged forward through pull request 36. CI also skips the trust prompt (`rokit install --no-trust-check`) and retries a download that GitHub answers with 403 when many jobs start together. Tool versions stay pinned in `rokit.toml`.
+
+Pull requests 2–5, 7–11, and 13–16 do not contain the workflow, so Check does not run there. There is no open pull request 6 or 12. After the retry landed, Check on pull requests 17–36 was green.
+
 
 
