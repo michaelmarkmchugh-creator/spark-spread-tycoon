@@ -1277,6 +1277,33 @@ test("shift-lead speech shows only inside the control room", function()
 	if ControlRoom.contains({ X = -18, Y = 4.5, Z = -10 } :: any) then
 		error("the yard in front of the door is outside")
 	end
+	local ticker = ControlRoom.tickerBox()
+	if ControlRoom.intersectsApproach(ticker.cx, ticker.cy, ticker.cz, ticker.sx, ticker.sy, ticker.sz) then
+		error("the yard board blocks the door approach")
+	end
+	if not ControlRoom.intersectsApproach(-18, 5.35, -20.5, 17.6, 5.2, 0.3) then
+		error("the approach box should still catch a board across the door")
+	end
+	if not ViewMode.showsTrendStrips(false, true) or ViewMode.showsTrendStrips(true, true) then
+		error("three trend strips are the wide default, and advanced view turns them off")
+	end
+	local hmi = fs.readFile("src/client/Hmi.luau")
+	if string.find(hmi, "BuilderSans.json", 1, true) == nil or string.find(hmi, "PointerRing", 1, true) == nil then
+		error("the faceplate should stay on Variant A")
+	end
+	if string.find(hmi, "ViewportSize.X >= 1000", 1, true) == nil then
+		error("wide screens should get the three trend strips")
+	end
+	if string.find(hmi, "gui.advancedView == true", 1, true) == nil then
+		error("advanced view should stay off until the player turns it on")
+	end
+	local yard = fs.readFile("src/server/Yard.luau")
+	if
+		string.find(yard, "BuilderSans.json", 1, true) == nil
+		or string.find(yard, "FontStyle.Italic", 1, true) ~= nil
+	then
+		error("the yard board should use Builder Sans with no italics")
+	end
 	ControlRoom.enterable = false
 	if ControlRoom.contains({ X = -18, Y = 4.5, Z = -28 } :: any) then
 		ControlRoom.enterable = true

@@ -7,6 +7,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local ControlRoom = require(Shared:WaitForChild("ControlRoom"))
 local TickerBoard = require(Shared:WaitForChild("TickerBoard"))
 local YardGrade = require(Shared:WaitForChild("YardGrade"))
 local YardDetail = require(script.Parent:WaitForChild("YardDetail"))
@@ -143,26 +144,33 @@ local function poleLight(parent: Instance, position: Vector3, lights: { PointLig
 	table.insert(lights, light)
 end
 
-local SIGN_INK = Color3.fromRGB(14, 18, 24)
-local SIGN_AMBER = Color3.fromRGB(255, 176, 46)
-local SIGN_LINE = Color3.fromRGB(120, 84, 28)
+-- Same palette as the faceplate. Not raw yellow on pure black.
+local SIGN_PANEL = Color3.fromRGB(21, 25, 30)
+local SIGN_GOLD = Color3.fromRGB(216, 189, 106)
+local SIGN_LINE = Color3.fromRGB(52, 59, 68)
+local SANS = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Medium, Enum.FontStyle.Normal)
 
 local function signCell(parent: Instance, xScale: number, yScale: number): TextLabel
 	local label = Instance.new("TextLabel")
 	label.BackgroundTransparency = 1
-	label.Position = UDim2.new(xScale, if xScale > 0 then 8 else 10, yScale, if yScale > 0 then 4 else 2)
-	label.Size = UDim2.new(0.5, -16, 0.5, -8)
-	label.Font = Enum.Font.GothamBold
+	label.Position = UDim2.fromScale(xScale, yScale)
+	label.Size = UDim2.fromScale(0.5, 0.5)
+	label.FontFace = SANS
 	label.TextScaled = true
 	label.TextWrapped = true
-	label.TextColor3 = SIGN_AMBER
+	label.TextColor3 = SIGN_GOLD
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	label.TextYAlignment = Enum.TextYAlignment.Center
-	label.TextTruncate = Enum.TextTruncate.None
 	label.Text = ""
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0, 10)
+	pad.PaddingRight = UDim.new(0, 10)
+	pad.PaddingTop = UDim.new(0, 8)
+	pad.PaddingBottom = UDim.new(0, 8)
+	pad.Parent = label
 	local limit = Instance.new("UITextSizeConstraint")
-	limit.MinTextSize = 8
-	limit.MaxTextSize = 28
+	limit.MinTextSize = 10
+	limit.MaxTextSize = 18
 	limit.Parent = label
 	label.ZIndex = 2
 	label.Parent = parent
@@ -182,7 +190,7 @@ local function sign(parent: BasePart): TickerFace
 	local plate = Instance.new("Frame")
 	plate.Name = "Plate"
 	plate.Size = UDim2.fromScale(1, 1)
-	plate.BackgroundColor3 = SIGN_INK
+	plate.BackgroundColor3 = SIGN_PANEL
 	plate.BorderSizePixel = 0
 	plate.Parent = gui
 	local stroke = Instance.new("UIStroke")
@@ -706,7 +714,7 @@ function Yard.build(): Handles
 	local plaqueText = Instance.new("TextLabel")
 	plaqueText.BackgroundTransparency = 1
 	plaqueText.Size = UDim2.fromScale(1, 1)
-	plaqueText.Font = Enum.Font.GothamBold
+	plaqueText.FontFace = SANS
 	plaqueText.TextSize = 28
 	plaqueText.TextColor3 = gold
 	plaqueText.Text = "Control room"
@@ -857,17 +865,19 @@ function Yard.build(): Handles
 		glow.Parent = lamp
 	end
 
-	-- Facade sign, in front of the control-room glass and under the roof.
-	-- Wide enough that TextSize 28 still fits "R.T.P. - $1,234.56/MWh" and "Output - 999 MW".
+	-- Beside the door, flush on the left pier. Not across the walk into the room.
+	local pose = ControlRoom.tickerBox()
+	local tickerCenter = Vector3.new(pose.cx, pose.cy, pose.cz)
 	local tickerPart = block(
 		model,
 		"Ticker",
-		Vector3.new(17.6, 5.2, 0.3),
-		CFrame.lookAt(Vector3.new(-18, 5.35, -20.5), Vector3.new(-18, 4.7, 14)),
-		Color3.fromRGB(16, 18, 24),
+		Vector3.new(pose.sx, pose.sy, pose.sz),
+		CFrame.lookAt(tickerCenter, tickerCenter + Vector3.new(0, 0, 8)),
+		SIGN_PANEL,
 		Enum.Material.Metal,
 		false
 	)
+	tickerPart.CanCollide = false
 	local ticker = sign(tickerPart)
 
 	poleLight(model, Vector3.new(-40, 1, -40), sodium)

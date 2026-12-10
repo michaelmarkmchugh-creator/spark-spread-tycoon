@@ -252,7 +252,7 @@ local function loadFile(path: string, scriptInst: any): any
 			error("Unsupported require")
 		end
 		local name = target.Name
-		if name == "TickerBoard" or name == "YardGrade" or name == "Strings" then
+		if name == "TickerBoard" or name == "YardGrade" or name == "Strings" or name == "ControlRoom" then
 			return loadFile(ROOT .. "/src/shared/" .. name .. ".luau", target)
 		end
 		if name == "YardDetail" or name == "Operator" or name == "Yard" or name == "World" or name == "Boot" then
@@ -276,6 +276,11 @@ local function loadFile(path: string, scriptInst: any): any
 		UDim2 = UDim2,
 		UDim = UDim,
 		Enum = Enum,
+		Font = {
+			new = function()
+				return { Family = "BuilderSans", Weight = "Medium", Style = "Normal" }
+			end,
+		},
 		require = customRequire,
 	}
 	if useInlineTask then
@@ -345,6 +350,9 @@ local function count(): {
 	local strings = instance("ModuleScript")
 	strings.Name = "Strings"
 	strings.Parent = shared
+	local room = instance("ModuleScript")
+	room.Name = "ControlRoom"
+	room.Parent = shared
 
 	local server = instance("Folder")
 	server.Name = "Server"
@@ -416,7 +424,7 @@ local function startup(): { parts: number, storeCalls: number, marketCalls: numb
 	local shared = instance("Folder")
 	shared.Name = "Shared"
 	shared.Parent = replicated
-	for _, name in { "TickerBoard", "YardGrade", "Strings" } do
+	for _, name in { "TickerBoard", "YardGrade", "Strings", "ControlRoom" } do
 		local mod = instance("ModuleScript")
 		mod.Name = name
 		mod.Parent = shared
