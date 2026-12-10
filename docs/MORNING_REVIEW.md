@@ -6,11 +6,11 @@ One page. Nothing here publishes or merges.
 
 Open the tip of the stack, not an earlier snapshot.
 
-Branch `cursor/overnight-day-report-cd8b`.
+Branch `cursor/overnight-copy-cd8b`.
 
-Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/34
+Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/35
 
-That branch is the tip. The end-of-day report names the day type when it explains a loss or a large win. Leave pull request 10, 19, and 33 as earlier snapshots.
+That branch is the tip. It is the round 6 stack: fuel-aware buttons, the bid invariant, the day-report line, and the copy pass. Leave pull request 10, 19, and 34 as earlier snapshots.
 
 `rojo serve`, connect the plugin to `localhost:34873`, press Play. Studio shows the red TEST banner. That is expected. It is not the live place.
 
