@@ -14,7 +14,13 @@ Do these in Roblox before the public open (Friday–Saturday, Dec 12–13). This
 
 6. Game Settings → Security → Enable Studio Access to API Services, or playtest scores stay on the in-server board.
 7. Create one Game Pass on this experience. It is a thank-you only: a badge and a nameplate. Do not attach it to MW, price, fuel, restarts, or repairs.
-8. Paste the live pass id into `GamePassIds.Live.Supporter` in `src/shared/Config.luau`. Leave `GamePassIds.Test.Supporter` at `0` unless the test experience has its own pass. `0` skips the check. Do not put a live place id in the repo.
+8. Paste the live pass id into `GamePassIds.Live.Supporter` in `src/shared/Config.luau` only when you are ready for the live experience. Leave `GamePassIds.Test.Supporter` at `0` until the TEST experience has its own pass. `0` skips the check. The thanks button prompts a purchase only when the server is the TEST place and the test id is set. It never prompts a live id. Do not put a live place id in the repo.
+
+## Done in this build
+
+- Settings has Reduced motion (flow dots stay at one speed, profit does not roll up, trip flash and camera shake stay off) and Colorblind shapes (a mark next to the status word).
+- The tutorial funnel logs `TutorialFunnel` through `AnalyticsService:LogCustomEvent` when a step is reached, skipped, or finished. A bad step is dropped.
+- Supporter stays a badge and a nameplate. There is still no paid restart and no pay-for-power item.
 
 ## Do not add
 
@@ -33,7 +39,7 @@ Do these in Roblox before the public open (Friday–Saturday, Dec 12–13). This
 
 ## What ships in this build
 
-- One faceplate: profit, 2×2 readout, status word plus subline, and six sections (bidding with an advanced tab, alarms, summary, leaderboard, how to play, supporter).
+- One faceplate: profit, 2×2 readout, status word plus subline, and seven sections (bidding with an advanced tab, alarms, summary, leaderboard, how to play, supporter, settings).
 - Trip card with hot restart, investigate, and the high-risk DCS bypass. No Robux.
 - Career ranks from XP, three optional goals, achievements, and cosmetic plume/mug/accent colors by rank.
 - Quiet shift callout when a day has no unit alarm and no heat wave.
