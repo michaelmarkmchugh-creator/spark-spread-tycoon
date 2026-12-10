@@ -883,6 +883,13 @@ local function openHelp()
 		body.LayoutOrder = order
 		order = order + 1
 	end
+	for _, line in Config.PlayerGuide do
+		local extra = label(gui.panelBody, line, 15, COLOR.text, Enum.Font.GothamMedium)
+		extra.Size = UDim2.new(1, 0, 0, 48)
+		extra.TextWrapped = true
+		extra.LayoutOrder = order
+		order = order + 1
+	end
 	local replay = metalButton(gui.panelBody, "Show the notes")
 	replay.Size = UDim2.new(1, 0, 0, 48)
 	replay.LayoutOrder = order
