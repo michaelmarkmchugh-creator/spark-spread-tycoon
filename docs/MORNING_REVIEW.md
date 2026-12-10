@@ -38,4 +38,4 @@ In Studio you can type `/skip` to move the phase. `/force trip`, `/force drum`, 
 
 **Advanced view.** Off until the player turns it on. Four stations and a fuel-gas line, not a drawing of every pipe. Recommendation: keep it off by default. Say if the four stations are enough.
 
-**Gas-spike buttons.** The buttons now know a normal day's fuel cost. They do not yet know when fuel is 1.6×. On a gas spike the block suggestion still averages about -$17,610, while an hour-by-hour plan makes about $9,600. Recommendation: teach the buttons that day's fuel multiplier next. Not built yet.
+**Gas-spike buttons.** The buttons now score that day's fuel, so a gas spike suggestion finishes about $1,108 instead of -$17,610. Hour-by-hour still makes about $9,600. Recommendation: leave this. The remaining gap is the thin hour inside a block.
