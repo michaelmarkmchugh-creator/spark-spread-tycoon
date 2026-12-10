@@ -15,6 +15,8 @@ export type Board = {
 	outputMW: number?,
 	spiked: boolean,
 	summary: boolean,
+	announceWord: string?,
+	announceSub: string?,
 }
 
 local function finite(value: number?): number?
@@ -79,6 +81,10 @@ function TickerBoard.outputText(outputMW: number?): string
 end
 
 function TickerBoard.cells(board: Board): (string, string, string, string)
+	if typeof(board.announceWord) == "string" and board.announceWord ~= "" then
+		local subline = if typeof(board.announceSub) == "string" then board.announceSub else ""
+		return board.announceWord, subline, TickerBoard.priceText(board.price), TickerBoard.outputText(board.outputMW)
+	end
 	return TickerBoard.hourText(board.hourEnding),
 		TickerBoard.loadText(board.loadPercent),
 		TickerBoard.priceText(board.price),

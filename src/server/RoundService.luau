@@ -21,6 +21,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Career = loadModule(Shared, "Career")
 local Config = loadModule(Shared, "Config")
 local ProfileRecord = loadModule(Shared, "ProfileRecord")
+local DayType = loadModule(Shared, "DayType")
 local Decisions = loadModule(Shared, "Decisions")
 local DebugCommands = loadModule(Shared, "DebugCommands")
 local Format = loadModule(Shared, "Format")
@@ -122,6 +123,7 @@ type Env = {
 }
 
 local phase = "Boot"
+local dayKind = DayType.get("ordinary")
 local hourIndex = 0
 local roundId = 0
 local seed = 1
@@ -382,7 +384,11 @@ local function modifiersFor(): any
 	-- No gameplay entitlements. Supporter is cosmetic and is not read here.
 	-- BatteryBackup / PremiumFuelBlend can be added to this list later.
 	-- Never add a paid restart or a paid repair.
-	return Modifiers.fromEntitlements({})
+	local mods = Modifiers.fromEntitlements({})
+	if dayKind.fuelMultiplier ~= 1 then
+		mods.fuelPriceMultiplier = mods.fuelPriceMultiplier * dayKind.fuelMultiplier
+	end
+	return mods
 end
 
 local function resolveNamed(list: { any }, id: string)
@@ -777,6 +783,8 @@ local function buildSnapshot(player: Player, run: Run)
 		rankedUp = run.rankedUp,
 		rankName = run.rankName,
 		teaseText = run.teaseText,
+		dayWord = dayKind.word,
+		daySubline = dayKind.subline,
 		xp = run.xp,
 		lifetimeEarnings = run.lifetimeEarnings,
 		daysPlayed = run.daysPlayed,
@@ -843,6 +851,10 @@ local function sceneFor(): (string, boolean, TickerBoard.Board)
 		board.outputMW = output
 		board.loadPercent = TickerBoard.loadPercent(output, capacity)
 		board.spiked = currentSpiked
+	end
+	if phase == "DayAhead" or phase == "Boot" then
+		board.announceWord = dayKind.word
+		board.announceSub = dayKind.subline
 	end
 	if phase == "DayAhead" or phase == "Boot" or phase == "Summary" then
 		return "idle", heat, board
@@ -1459,8 +1471,13 @@ local function beginHour(hour: number)
 	activateDue(marketActives, queuedMarket, hour)
 	expire(marketActives, hour)
 	local marketFx = Scenarios.combine(marketActives)
-	local price, didSpike =
-		MarketModel.clearPrice(marketRng, forecast[hour] or Config.Market.PriceFloorPerMwh, marketFx.priceAdder)
+	local price, didSpike = MarketModel.clearPrice(
+		marketRng,
+		forecast[hour] or Config.Market.PriceFloorPerMwh,
+		marketFx.priceAdder,
+		DayType.floor(dayKind, hour),
+		DayType.cap(dayKind, hour)
+	)
 	actual[hour] = price
 	currentPrice = price
 	currentSpiked = didSpike
@@ -1479,6 +1496,16 @@ local function runOneRound()
 	seed = nextSeed()
 	marketRng = Rng.new(seed)
 	forecast = MarketModel.buildForecast(marketRng)
+	local teaching = false
+	for _, player in Players:GetPlayers() do
+		local run = runs[player]
+		if run and run.roundsCompleted <= 0 then
+			teaching = true
+			break
+		end
+	end
+	dayKind = DayType.roll(Rng.new(seed + 91), teaching)
+	forecast = DayType.shape(dayKind, forecast)
 	for _, player in Players:GetPlayers() do
 		local previous = runs[player]
 		if previous and previous.forecastTease ~= "" then

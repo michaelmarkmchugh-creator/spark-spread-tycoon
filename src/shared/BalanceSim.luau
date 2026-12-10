@@ -4,6 +4,7 @@
 -- when the forecast covers fuel plus a small spike cushion. Always-Max never is.
 
 local Config = require(script.Parent:WaitForChild("Config"))
+local DayType = require(script.Parent:WaitForChild("DayType"))
 local MarketModel = require(script.Parent:WaitForChild("MarketModel"))
 local Modifiers = require(script.Parent:WaitForChild("Modifiers"))
 local PlantModel = require(script.Parent:WaitForChild("PlantModel"))
@@ -41,10 +42,14 @@ function BalanceSim.fullLoadCostPerMwh(): number
 	return -result.profit / math.max(mw, 1)
 end
 
-function BalanceSim.play(schedule: { number }, prices: { number }): number
+function BalanceSim.play(schedule: { number }, prices: { number }, fuelMultiplier: number?): number
 	local previous = 0
 	local total = 0
 	local hours = Config.Round.MarketHours
+	local mods = Modifiers.identity()
+	if typeof(fuelMultiplier) == "number" and fuelMultiplier > 0 then
+		mods.fuelPriceMultiplier = fuelMultiplier
+	end
 	for hour = 1, hours do
 		local result = PlantModel.simulateHour({
 			previousMW = previous,
@@ -55,7 +60,7 @@ function BalanceSim.play(schedule: { number }, prices: { number }): number
 			capacityDerateFraction = 0,
 			pricePerMwh = prices[hour] or 0,
 			holdSetpoint = hour == 1 and previous <= 0,
-			modifiers = Modifiers.identity(),
+			modifiers = mods,
 		})
 		total = total + result.profit
 		previous = result.outputMW
@@ -63,13 +68,14 @@ function BalanceSim.play(schedule: { number }, prices: { number }): number
 	return total
 end
 
-function BalanceSim.schedules(forecast: { number }): { [string]: { number } }
+function BalanceSim.schedules(forecast: { number }, fuelMultiplier: number?): { [string]: { number } }
 	local hours = Config.Round.MarketHours
 	local naive = table.create(hours, Config.Plant.BlockMediumMW)
 	local alwaysMax = table.create(hours, Config.Plant.NameplateMW)
 	local average = PlantModel.scheduleFromBlocks(PlantModel.recommendBlocks(forecast))
 	local expert = table.create(hours, 0)
-	local cost = BalanceSim.fullLoadCostPerMwh()
+	local fuel = if typeof(fuelMultiplier) == "number" and fuelMultiplier > 0 then fuelMultiplier else 1
+	local cost = BalanceSim.fullLoadCostPerMwh() * fuel
 	for hour = 1, hours do
 		local price = forecast[hour] or 0
 		expert[hour] = if price >= cost - SPIKE_CUSHION then Config.Plant.NameplateMW else 0
@@ -125,6 +131,35 @@ function BalanceSim.run(days: number): Report
 		alwaysMax = totals.alwaysMax / count,
 		alwaysMaxBestDays = maxBest,
 		fullLoadCostPerMwh = BalanceSim.fullLoadCostPerMwh(),
+	}
+end
+
+function BalanceSim.runKind(days: number, kindId: string): Report
+	local day = DayType.get(kindId)
+	local totals = { naive = 0, average = 0, expert = 0, alwaysMax = 0 }
+	local count = math.max(1, math.floor(days))
+	for seed = 1, count do
+		local rng = Rng.new(seed * 997 + 13)
+		local forecast = DayType.shape(day, MarketModel.buildForecast(rng))
+		local actual = table.create(Config.Round.MarketHours, 0)
+		for hour = 1, Config.Round.MarketHours do
+			actual[hour] =
+				MarketModel.clearPrice(rng, forecast[hour] or 0, 0, DayType.floor(day, hour), DayType.cap(day, hour))
+		end
+		local plans = BalanceSim.schedules(forecast, day.fuelMultiplier)
+		totals.naive = totals.naive + BalanceSim.play(plans.naive, actual, day.fuelMultiplier)
+		totals.average = totals.average + BalanceSim.play(plans.average, actual, day.fuelMultiplier)
+		totals.expert = totals.expert + BalanceSim.play(plans.expert, actual, day.fuelMultiplier)
+		totals.alwaysMax = totals.alwaysMax + BalanceSim.play(plans.alwaysMax, actual, day.fuelMultiplier)
+	end
+	return {
+		days = count,
+		naive = totals.naive / count,
+		average = totals.average / count,
+		expert = totals.expert / count,
+		alwaysMax = totals.alwaysMax / count,
+		alwaysMaxBestDays = 0,
+		fullLoadCostPerMwh = BalanceSim.fullLoadCostPerMwh() * day.fuelMultiplier,
 	}
 end
 

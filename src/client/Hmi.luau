@@ -1165,6 +1165,16 @@ function apply(raw: any)
 			hour,
 			HOURS
 		)
+	elseif snapshot.phase == "DayAhead" or snapshot.phase == "Boot" then
+		local word = if typeof(snapshot.dayWord) == "string" and snapshot.dayWord ~= ""
+			then snapshot.dayWord
+			else "Ordinary"
+		local subline = if typeof(snapshot.daySubline) == "string" then snapshot.daySubline else ""
+		gui.phaseStrip.Text = string.format(
+			"%s. %s Hour ending 01 has not cleared. Output is 0 MW.",
+			word,
+			if subline ~= "" then subline .. " " else ""
+		)
 	else
 		gui.phaseStrip.Text = "Day ahead. Hour ending 01 has not cleared. Output is 0 MW."
 	end

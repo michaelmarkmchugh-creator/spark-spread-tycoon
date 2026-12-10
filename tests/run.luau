@@ -23,6 +23,7 @@ local RemoteGuard = loadShared("RemoteGuard")
 local UiBudget = loadShared("UiBudget")
 local Progression = loadShared("Progression")
 local DayReport = loadShared("DayReport")
+local DayType = loadShared("DayType")
 local Contrast = loadShared("Contrast")
 local Settings = loadShared("Settings")
 local TutorialAnalytics = loadShared("TutorialAnalytics")
@@ -1905,6 +1906,85 @@ test("status colors clear contrast and taps are at least 44 px", function()
 	end
 	if string.find(hmi, "viewToggle.Size = UDim2.new(1, 0, 0, 44)", 1, true) == nil then
 		error("advanced view should be a 44 px target")
+	end
+end)
+
+test("six day types change the market and announce themselves", function()
+	if #DayType.ids() ~= 6 then
+		error("expected 6 day types")
+	end
+	local teaching = DayType.roll(Rng.new(1), true)
+	if teaching.id ~= "ordinary" then
+		error("the first day stays ordinary")
+	end
+	local base = MarketModel.buildForecast(Rng.new(4))
+	local heat = DayType.shape(DayType.get("heat"), base)
+	local heatSum = 0
+	local baseSum = 0
+	for hour = 13, 18 do
+		heatSum = heatSum + heat[hour]
+		baseSum = baseSum + base[hour]
+	end
+	if heatSum <= baseSum then
+		error("a heat wave should lift the afternoon")
+	end
+	local shoulder = DayType.shape(DayType.get("shoulder"), base)
+	local function spread(prices: { number }): number
+		local low = math.huge
+		local high = -math.huge
+		for hour = 1, 24 do
+			low = math.min(low, prices[hour])
+			high = math.max(high, prices[hour])
+		end
+		return high - low
+	end
+	if spread(shoulder) >= spread(base) then
+		error("a shoulder day should tighten the spread")
+	end
+	local wind = DayType.shape(DayType.get("wind"), base)
+	for hour = 1, 6 do
+		if wind[hour] >= 0 then
+			error("overnight should print below $0/MWh")
+		end
+	end
+	local emergency = DayType.shape(DayType.get("emergency"), base)
+	if emergency[15] ~= 250 then
+		error("the emergency hour should sit on the cap")
+	end
+	if DayType.get("gas").fuelMultiplier <= 1 then
+		error("a gas spike should raise fuel")
+	end
+	local cleared = MarketModel.clearPrice(Rng.new(3), -20, 0, DayType.floor(DayType.get("wind"), 2), nil)
+	if cleared >= 0 then
+		error("the windy floor should allow a negative print")
+	end
+	local capped = MarketModel.clearPrice(Rng.new(3), 400, 0, nil, DayType.cap(DayType.get("emergency"), 15))
+	if capped > 250.001 then
+		error("the emergency hour should not clear above the cap")
+	end
+	for _, id in DayType.ids() do
+		local day = DayType.get(id)
+		local first = string.sub(day.word, 1, 1)
+		if first ~= string.upper(first) or day.subline == "" then
+			error("day type needs a word and a subline")
+		end
+		local report = BalanceSim.runKind(40, id)
+		if id ~= "ordinary" and report.expert <= report.alwaysMax then
+			error(string.format("%s expert %.0f did not beat always-max %.0f", id, report.expert, report.alwaysMax))
+		end
+	end
+	local announced = TickerBoard.cells({
+		hourEnding = nil,
+		price = nil,
+		loadPercent = nil,
+		outputMW = nil,
+		spiked = false,
+		summary = false,
+		announceWord = "Heat wave",
+		announceSub = "Afternoon prices run hot.",
+	})
+	if announced ~= "Heat wave" then
+		error(announced)
 	end
 end)
 
