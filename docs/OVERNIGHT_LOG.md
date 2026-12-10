@@ -86,7 +86,8 @@ The seven drafts stay open. This stack sits on the integration branch so each di
 | Item | Branch | PR | Summary | Needs Mike |
 | --- | --- | --- | --- | --- |
 | New-player protection | `cursor/overnight-newplayer-protection-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/36 | Naive is Medium at 210 MW all day. An unsubmitted window closes on the block suggestion. The first three days are Ordinary or Heat wave. A projected loss shows the dollar figure and Use suggested plan. 56 tests. Stacked on #35. | None. |
-| Auto plan | `cursor/overnight-autoplan-tune-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/37 | Days 1–3 still get the suggestion. From day 4 an empty bid runs softer, near 85% of that margin, in real MW. One dismissible card names the gap. `AUTO_PLAN_EFFICIENCY` is 0.85. 57 tests. Stacked on #36. | Open https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/37 . That is the tip. |
+| Auto plan | `cursor/overnight-autoplan-tune-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/37 | Days 1–3 still get the suggestion. From day 4 an empty bid runs softer, near 85% of that margin, in real MW. One dismissible card names the gap. `AUTO_PLAN_EFFICIENCY` is 0.85. 57 tests. Stacked on #36. | None. |
+| Monetization plan | `cursor/overnight-monetization-plan-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/38 | Approved plan in `docs/MONETIZATION.md`. Launch sells nothing. Analyst is earned. Coach and Dispatcher wait until January. No paid forecast. Stacked on #37. | Open https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/38 . That is the tip. |
 
 ## Check workflow
 
