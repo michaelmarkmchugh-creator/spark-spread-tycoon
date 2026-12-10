@@ -56,4 +56,5 @@ The seven drafts stay open. This stack sits on the integration branch so each di
 
 | Item | Branch | PR | Summary | Needs Mike |
 | --- | --- | --- | --- | --- |
-| Review tip | `cursor/overnight-review-tip-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/22 | Morning review now says to open the tip of the stack. Stacked on #21. | Open https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/22 until a later item replaces it. |
+| Review tip | `cursor/overnight-review-tip-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/22 | Morning review now says to open the tip of the stack. Stacked on #21. | Superseded by the next tip. |
+| Day types | `cursor/overnight-day-variety-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/23 | Six day types, no new screen. Morning ticker is a word plus a subline. First day stays Ordinary. Numbers are in `docs/BALANCE.md`. Hour-by-hour beats always-Max on every special day. Stacked on #22. | On a shoulder day the block buttons lose money and always-Max finishes slightly green. Recommendation: leave it. The coarse buttons are the lesson. Open https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/23 until a later item replaces it. |
