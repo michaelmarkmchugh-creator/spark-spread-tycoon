@@ -6,11 +6,11 @@ One page. Nothing here publishes or merges.
 
 Open the tip of the stack, not an earlier snapshot.
 
-Branch `cursor/overnight-bid-invariant-cd8b`.
+Branch `cursor/overnight-day-report-cd8b`.
 
-Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/33
+Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/34
 
-That branch is the tip. A test locks that every day type's block suggestion does not lose money on the forecast, and hour-by-hour is at least as good. Leave pull request 10, 19, and 32 as earlier snapshots.
+That branch is the tip. The end-of-day report names the day type when it explains a loss or a large win. Leave pull request 10, 19, and 33 as earlier snapshots.
 
 `rojo serve`, connect the plugin to `localhost:34873`, press Play. Studio shows the red TEST banner. That is expected. It is not the live place.
 

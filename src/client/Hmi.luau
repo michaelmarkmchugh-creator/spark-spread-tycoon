@@ -760,6 +760,10 @@ local function openSummary(snapshot: any)
 		)
 		table.insert(lines, review.gradeLine)
 		table.insert(lines, Strings.Summary.profit .. Format.money(snapshot.profit or 0))
+		local dayNote = DayReport.dayNote(tostring(snapshot.dayId or ""), tonumber(snapshot.profit) or 0)
+		if dayNote ~= "" then
+			table.insert(lines, dayNote)
+		end
 		local best = snapshot.bestProfit
 		if typeof(best) == "number" and best >= 0 then
 			table.insert(lines, Strings.Summary.best .. Format.money(best))

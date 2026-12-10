@@ -11,10 +11,31 @@ export type Review = {
 	gradeLine: string,
 	bestCall: string,
 	tryTomorrow: string,
+	dayNote: string,
 	price: { number },
 	output: { number },
 	profit: { number },
 }
+
+-- One line when the day type explains a loss or a large win. An ordinary day stays quiet.
+function DayReport.dayNote(dayId: string, profit: number): string
+	if dayId == "gas" and profit < 0 then
+		return Strings.Report.gasLoss
+	end
+	if dayId == "wind" and profit < 0 then
+		return Strings.Report.windLoss
+	end
+	if dayId == "shoulder" and profit < 0 then
+		return Strings.Report.shoulderLoss
+	end
+	if dayId == "heat" and profit >= 140000 then
+		return Strings.Report.heatWin
+	end
+	if dayId == "emergency" and profit >= 120000 then
+		return Strings.Report.emergencyWin
+	end
+	return ""
+end
 
 function DayReport.gradeLine(grade: string): string
 	if grade == "A" then
@@ -104,6 +125,7 @@ function DayReport.review(grade: string, prices: { number }, output: { number },
 		gradeLine = DayReport.gradeLine(grade),
 		bestCall = bestCall,
 		tryTomorrow = tryTomorrow,
+		dayNote = "",
 		price = priceBars,
 		output = outputBars,
 		profit = profitBars,
