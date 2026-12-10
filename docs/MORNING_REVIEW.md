@@ -4,11 +4,13 @@ One page. Nothing here publishes or merges.
 
 ## Open this first
 
-Branch `cursor/overnight-integration-2-cd8b`.
+Open the tip of the stack, not an earlier snapshot.
 
-Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/19
+Branch `cursor/overnight-review-tip-cd8b`.
 
-That branch is the whole night plus round 2 plus the two mockup passes. Leave pull request 10 as the earlier snapshot. Do not start from it.
+Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/22
+
+That branch is the tip: integration 2, the checklist, the stricter boot check, and this corrected pointer. Leave pull request 10, 19, and 21 as earlier snapshots.
 
 `rojo serve`, connect the plugin to `localhost:34873`, press Play. Studio shows the red TEST banner. That is expected. It is not the live place.
 
