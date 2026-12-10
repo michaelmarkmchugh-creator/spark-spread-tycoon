@@ -25,6 +25,7 @@ local Decisions = loadModule(Shared, "Decisions")
 local DebugCommands = loadModule(Shared, "DebugCommands")
 local Format = loadModule(Shared, "Format")
 local OfferWindow = loadModule(Shared, "OfferWindow")
+local RemoteGuard = loadModule(Shared, "RemoteGuard")
 local StatusKind = loadModule(Shared, "StatusKind")
 local TickerBoard = loadModule(Shared, "TickerBoard")
 local Tutorial = loadModule(Shared, "Tutorial")
@@ -935,14 +936,9 @@ local function broadcast()
 end
 
 local function allowRemote(player: Player): boolean
-	local now = os.clock()
-	local bucket = remoteBudget[player]
-	if bucket == nil or now - bucket.t > 1 then
-		remoteBudget[player] = { t = now, n = 1 }
-		return true
-	end
-	bucket.n = bucket.n + 1
-	return bucket.n <= 40
+	local allowed, nextBucket = RemoteGuard.takeToken(os.clock(), remoteBudget[player], RemoteGuard.MaxPerSecond)
+	remoteBudget[player] = nextBucket
+	return allowed
 end
 
 local function editable(hour: number): boolean
@@ -954,7 +950,15 @@ local function onSetSchedule(player: Player, payload: any)
 		return
 	end
 	local run = runs[player]
-	if run == nil or typeof(payload) ~= "table" then
+	if run == nil then
+		return
+	end
+	local command = RemoteGuard.schedule(payload)
+	if command == nil then
+		if typeof(payload) == "table" and payload.kind == "blocks" then
+			setNotice(run, "Pick Off, Low, Medium, or Max for each part of the day.")
+			broadcast()
+		end
 		return
 	end
 	if phase == "Summary" or phase == "Boot" then
@@ -962,26 +966,13 @@ local function onSetSchedule(player: Player, payload: any)
 		broadcast()
 		return
 	end
-	if payload.kind == "blocks" then
-		if typeof(payload.levels) ~= "table" then
-			return
-		end
-		local levels: { [string]: string } = {}
-		for _, block in PlantModel.blocks() do
-			local level = payload.levels[block.id]
-			if typeof(level) ~= "string" or PlantModel.levelMW(level) == nil then
-				setNotice(run, "Pick Off, Low, Medium, or Max for each part of the day.")
-				broadcast()
-				return
-			end
-			levels[block.id] = level
-		end
+	if command.kind == "blocks" then
 		if OfferWindow.openHours(phase, hourIndex) == 0 then
 			setNotice(run, "The bidding window is closed.")
 			broadcast()
 			return
 		end
-		local planned = PlantModel.scheduleFromBlocks(levels)
+		local planned = PlantModel.scheduleFromBlocks(command.levels)
 		for hour = 1, HOURS do
 			if editable(hour) then
 				run.schedule[hour] = planned[hour]
@@ -991,11 +982,8 @@ local function onSetSchedule(player: Player, payload: any)
 		broadcast()
 		return
 	end
-	if payload.kind == "preset" then
-		if typeof(payload.preset) ~= "string" then
-			return
-		end
-		local schedule = PlantModel.presetSchedule(payload.preset)
+	if command.kind == "preset" then
+		local schedule = PlantModel.presetSchedule(command.preset)
 		if schedule == nil then
 			return
 		end
@@ -1008,23 +996,13 @@ local function onSetSchedule(player: Player, payload: any)
 		broadcast()
 		return
 	end
-	if payload.kind ~= "hour" then
-		return
-	end
-	if typeof(payload.hour) ~= "number" or typeof(payload.mw) ~= "number" then
-		return
-	end
-	local hour = math.floor(payload.hour)
-	if hour < 1 or hour > HOURS then
-		return
-	end
-	if not editable(hour) then
+	if not editable(command.hour) then
 		setNotice(run, "That hour already cleared.")
 		broadcast()
 		return
 	end
-	local mw, note = PlantModel.sanitizeOffer(payload.mw)
-	run.schedule[hour] = mw
+	local mw, note = PlantModel.sanitizeOffer(command.mw)
+	run.schedule[command.hour] = mw
 	if note ~= "" then
 		setNotice(run, note)
 	end
@@ -1036,17 +1014,15 @@ local function onResponse(player: Player, payload: any)
 		return
 	end
 	local run = runs[player]
-	if run == nil or typeof(payload) ~= "table" then
+	local command = RemoteGuard.response(payload)
+	if run == nil or command == nil then
 		return
 	end
-	if typeof(payload.scenarioId) ~= "string" or typeof(payload.responseId) ~= "string" then
-		return
-	end
-	local def = Scenarios.get(payload.scenarioId)
+	local def = Scenarios.get(command.scenarioId)
 	if def == nil then
 		return
 	end
-	local response = Scenarios.response(def, payload.responseId)
+	local response = Scenarios.response(def, command.responseId)
 	if response == nil then
 		return
 	end
@@ -1179,6 +1155,9 @@ local function onResponse(player: Player, payload: any)
 end
 
 local function onDismiss(player: Player)
+	if not allowRemote(player) then
+		return
+	end
 	local run = runs[player]
 	if run == nil then
 		return
@@ -1242,13 +1221,14 @@ local function forceScenario(player: Player, id: string)
 end
 
 local function onDebug(player: Player, payload: any)
-	if not debugAllowed() or not allowRemote(player) then
+	if not allowRemote(player) then
 		return
 	end
-	if typeof(payload) ~= "table" or typeof(payload.scenarioId) ~= "string" then
+	local scenarioId = RemoteGuard.debug(payload, debugAllowed())
+	if scenarioId == nil then
 		return
 	end
-	local id = Scenarios.resolveId(payload.scenarioId)
+	local id = Scenarios.resolveId(scenarioId)
 	if id then
 		forceScenario(player, id)
 	end
@@ -1263,7 +1243,7 @@ local function applyDebug(player: Player, parsed: any)
 		skipFlag = true
 		setNotice(run, "Skipping ahead.")
 	elseif parsed.kind == "timescale" and typeof(parsed.timeScale) == "number" then
-		timeScale = parsed.timeScale
+		timeScale = math.clamp(parsed.timeScale, 1, 60)
 		setNotice(run, string.format("Time scale %g×. /timescale 1 restores the 15-minute day.", timeScale))
 	elseif parsed.kind == "force" and typeof(parsed.scenarioId) == "string" then
 		forceScenario(player, parsed.scenarioId)
@@ -1682,7 +1662,7 @@ function RoundService.start()
 	end)
 	bind(debugEvent, onDebug)
 	bind(advanceEvent, function(player: Player)
-		if phase ~= "Summary" then
+		if not allowRemote(player) or not RemoteGuard.advance(phase) then
 			return
 		end
 		local run = runs[player]
