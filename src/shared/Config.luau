@@ -143,9 +143,9 @@ local Config = {
 		SpikeChancePerHour = 0.05,
 		SpikeMinPerMwh = 70,
 		SpikeMaxPerMwh = 180,
-		-- Average forecast in a day-part picks Off / Low / Medium / Max.
-		-- Tuned so the base forecast pre-fills Overnight Off, Morning Max,
-		-- Afternoon Peak Max, Evening Off. A ±3% wobble does not flip a block.
+		-- Kept so older notes can name them. The block buttons no longer use
+		-- these cutoffs. recommendBlocks simulates each level and keeps the
+		-- one that makes money. Off wins a tie.
 		BlockMaxAtOrAbove = 66,
 		BlockMediumAtOrAbove = 58,
 		BlockLowAtOrAbove = 52,

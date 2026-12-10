@@ -28,7 +28,7 @@ In Studio you can type `/skip` to move the phase. `/force trip`, `/force drum`, 
 
 ## Decisions
 
-**Fuel at $8.10/MMBtu.** A cheap hour loses money. Over 400 days, always-Max averaged $81,867 and was the best habit on 71 days. The block suggestion averaged $103,373. A naive Medium-all-day still finished at $14,313. Recommendation: keep $8.10. If a day feels harsh, move `BlockLowAtOrAbove` (now 52) before you put the price floor back above the fuel cost.
+**Fuel at $8.10/MMBtu.** A cheap hour loses money. Over 400 days, always-Max averaged $81,867 and was the best habit on 71 days. The block suggestion averaged $103,373. A naive Medium-all-day still finished at $14,313. Recommendation: keep $8.10. The block buttons now pick the level that makes money, so a shoulder day finishes green. If a day feels harsh, say so before changing the fuel price.
 
 **Cross-server rejoin.** Leaving and coming back on the same server keeps the live plan. A different server starts fresh. Recommendation: leave that. Saving a half-finished day is worse than a clean start.
 

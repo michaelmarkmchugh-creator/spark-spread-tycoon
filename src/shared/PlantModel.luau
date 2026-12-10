@@ -174,30 +174,41 @@ function PlantModel.blocks(): { DayBlock }
 end
 
 function PlantModel.recommendBlocks(prices: { number }): { [string]: string }
+	-- Each day-part is one button, so the suggestion is the level that
+	-- actually makes money across those hours. Off wins ties. An hour-by-hour
+	-- plan can still skip a thin hour inside a block the button has to hold.
 	local levels: { [string]: string } = {}
-	local maxAt = Config.Market.BlockMaxAtOrAbove
-	local mediumAt = Config.Market.BlockMediumAtOrAbove
+	local mods = Modifiers.identity()
 	for _, block in PlantModel.blocks() do
-		local sum = 0
-		local count = 0
-		for hour = block.firstHour, block.lastHour do
-			local price = prices[hour]
-			if typeof(price) == "number" then
-				sum = sum + price
-				count = count + 1
+		local bestLevel = "Off"
+		local bestProfit = 0
+		for _, level in LEVEL_ORDER do
+			local mw = PlantModel.levelMW(level) or 0
+			local total = 0
+			for hour = block.firstHour, block.lastHour do
+				local price = prices[hour]
+				if typeof(price) ~= "number" then
+					price = 0
+				end
+				local result = PlantModel.simulateHour({
+					previousMW = mw,
+					scheduledMW = mw,
+					tripped = false,
+					startupHoursRemaining = 0,
+					ambientF = Config.Plant.DefaultAmbientF,
+					capacityDerateFraction = 0,
+					pricePerMwh = price,
+					holdSetpoint = true,
+					modifiers = mods,
+				})
+				total = total + result.profit
+			end
+			if total > bestProfit + 0.5 then
+				bestProfit = total
+				bestLevel = level
 			end
 		end
-		local average = if count > 0 then sum / count else 0
-		local lowAt = Config.Market.BlockLowAtOrAbove
-		local level = "Off"
-		if average >= maxAt then
-			level = "Max"
-		elseif average >= mediumAt then
-			level = "Medium"
-		elseif average >= lowAt then
-			level = "Low"
-		end
-		levels[block.id] = level
+		levels[block.id] = bestLevel
 	end
 	return levels
 end
