@@ -25,16 +25,27 @@ A shaped default offer (low overnight, full on the peak) finishes the forecast d
 
 Each row is 200 days of that type alone. The morning ticker names the type. The first teaching day stays Ordinary so the notes are not a windy night. Fuel on a gas spike is 1.6×, about $91/MWh at full load. A windy night lets hours 1–6 print below $0/MWh. A grid emergency caps hour ending 15 at $250/MWh.
 
-| Day | Naive | Block suggestion | Hour-by-hour | Always Max |
+| Day | Block suggestion | Hour-by-hour | Always Max | Naive |
 | --- | --- | --- | --- | --- |
-| Ordinary | $13,340 | $101,726 | $107,942 | $80,476 |
-| Heat wave | $90,978 | $212,638 | $218,854 | $191,388 |
-| Shoulder | -$38,908 | $16,159 | $24,111 | $5,837 |
-| Gas spike | -$184,432 | -$17,610 | $9,600 | -$165,203 |
-| Windy night | -$60,778 | $101,726 | $107,942 | -$25,405 |
-| Grid emergency | $43,436 | $144,722 | $150,938 | $123,472 |
+| Ordinary | $101,726 | $107,942 | $80,476 | $13,340 |
+| Heat wave | $212,638 | $218,854 | $191,388 | $90,978 |
+| Shoulder | $16,159 | $24,111 | $5,837 | -$38,908 |
+| Gas spike | $1,108 | $9,600 | -$165,203 | -$184,432 |
+| Windy night | $101,726 | $107,942 | -$25,405 | -$60,778 |
+| Grid emergency | $144,722 | $150,938 | $123,472 | $43,436 |
 
-On every special day the hour-by-hour plan beats always-Max. A gas spike and a windy night punish staying online overnight.
+On every day type the block suggestion finishes green, and the hour-by-hour plan beats it. Always-Max and a naive Medium-all-day still lose on a gas spike and a windy night, because they stay online when the hour does not pay.
+
+### Gas spike buttons, before and after
+
+The buttons used to score fuel at the normal $57/MWh even when the day charged 1.6×, about $91/MWh. They recommended blocks that looked profitable and then lost money. They now score each level with that day's fuel multiplier, the windy price floor, and the emergency cap. Off still wins a tie.
+
+| Gas spike, 200 days | Block suggestion | Hour-by-hour | Always Max | Naive |
+| --- | --- | --- | --- | --- |
+| Before, normal fuel | -$17,610 | $9,600 | -$165,203 | -$184,432 |
+| After, 1.6× fuel in the buttons | $1,108 | $9,600 | -$165,203 | -$184,432 |
+
+The block suggestion is a small profit. Hour-by-hour still wins, because it can skip a thin hour inside a block the button holds. Windy nights and the emergency cap were already in the forecast the buttons saw. Passing the floor and the cap into the scorer keeps a later forecast from bidding through a price the market will not pay.
 
 ### Shoulder buttons, before and after
 

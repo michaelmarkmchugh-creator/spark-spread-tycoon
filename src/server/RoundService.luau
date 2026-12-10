@@ -169,7 +169,15 @@ end
 
 local function startingSchedule(): { number }
 	local prices = if #forecast >= HOURS then forecast else Config.Market.ForecastPricePerMwh
-	return PlantModel.scheduleFromBlocks(PlantModel.recommendBlocks(prices))
+	return PlantModel.scheduleFromBlocks(PlantModel.recommendBlocks(prices, {
+		fuelMultiplier = dayKind.fuelMultiplier,
+		floorForHour = function(hour: number): number?
+			return DayType.floor(dayKind, hour)
+		end,
+		capForHour = function(hour: number): number?
+			return DayType.cap(dayKind, hour)
+		end,
+	}))
 end
 
 local function blankRun(player: Player, fullDay: boolean): Run

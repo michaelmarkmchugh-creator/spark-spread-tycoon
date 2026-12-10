@@ -173,12 +173,21 @@ function PlantModel.blocks(): { DayBlock }
 	return list
 end
 
-function PlantModel.recommendBlocks(prices: { number }): { [string]: string }
-	-- Each day-part is one button, so the suggestion is the level that
-	-- actually makes money across those hours. Off wins ties. An hour-by-hour
-	-- plan can still skip a thin hour inside a block the button has to hold.
+export type BlockContext = {
+	fuelMultiplier: number?,
+	floorForHour: ((number) -> number?)?,
+	capForHour: ((number) -> number?)?,
+}
+
+function PlantModel.recommendBlocks(prices: { number }, context: BlockContext?): { [string]: string }
+	-- Each day-part is one button. Score Off, Low, Medium, and Max with this
+	-- day's fuel, price floor, and cap. Off wins ties, so the suggestion does
+	-- not take a block that loses money on the forecast.
 	local levels: { [string]: string } = {}
 	local mods = Modifiers.identity()
+	if context ~= nil and typeof(context.fuelMultiplier) == "number" and context.fuelMultiplier > 0 then
+		mods.fuelPriceMultiplier = context.fuelMultiplier
+	end
 	for _, block in PlantModel.blocks() do
 		local bestLevel = "Off"
 		local bestProfit = 0
@@ -189,6 +198,20 @@ function PlantModel.recommendBlocks(prices: { number }): { [string]: string }
 				local price = prices[hour]
 				if typeof(price) ~= "number" then
 					price = 0
+				end
+				local floor = Config.Market.PriceFloorPerMwh
+				if context ~= nil and context.floorForHour ~= nil then
+					local custom = context.floorForHour(hour)
+					if typeof(custom) == "number" then
+						floor = custom
+					end
+				end
+				price = math.max(price, floor)
+				if context ~= nil and context.capForHour ~= nil then
+					local cap = context.capForHour(hour)
+					if typeof(cap) == "number" then
+						price = math.min(price, cap)
+					end
 				end
 				local result = PlantModel.simulateHour({
 					previousMW = mw,

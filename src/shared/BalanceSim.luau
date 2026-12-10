@@ -68,13 +68,26 @@ function BalanceSim.play(schedule: { number }, prices: { number }, fuelMultiplie
 	return total
 end
 
-function BalanceSim.schedules(forecast: { number }, fuelMultiplier: number?): { [string]: { number } }
+function BalanceSim.schedules(forecast: { number }, day: DayType.Kind?): { [string]: { number } }
 	local hours = Config.Round.MarketHours
 	local naive = table.create(hours, Config.Plant.BlockMediumMW)
 	local alwaysMax = table.create(hours, Config.Plant.NameplateMW)
-	local average = PlantModel.scheduleFromBlocks(PlantModel.recommendBlocks(forecast))
+	local context: PlantModel.BlockContext? = nil
+	local fuel = 1
+	if day ~= nil then
+		fuel = day.fuelMultiplier
+		context = {
+			fuelMultiplier = day.fuelMultiplier,
+			floorForHour = function(hour: number): number?
+				return DayType.floor(day, hour)
+			end,
+			capForHour = function(hour: number): number?
+				return DayType.cap(day, hour)
+			end,
+		}
+	end
+	local average = PlantModel.scheduleFromBlocks(PlantModel.recommendBlocks(forecast, context))
 	local expert = table.create(hours, 0)
-	local fuel = if typeof(fuelMultiplier) == "number" and fuelMultiplier > 0 then fuelMultiplier else 1
 	local cost = BalanceSim.fullLoadCostPerMwh() * fuel
 	for hour = 1, hours do
 		local price = forecast[hour] or 0
@@ -146,7 +159,7 @@ function BalanceSim.runKind(days: number, kindId: string): Report
 			actual[hour] =
 				MarketModel.clearPrice(rng, forecast[hour] or 0, 0, DayType.floor(day, hour), DayType.cap(day, hour))
 		end
-		local plans = BalanceSim.schedules(forecast, day.fuelMultiplier)
+		local plans = BalanceSim.schedules(forecast, day)
 		totals.naive = totals.naive + BalanceSim.play(plans.naive, actual, day.fuelMultiplier)
 		totals.average = totals.average + BalanceSim.play(plans.average, actual, day.fuelMultiplier)
 		totals.expert = totals.expert + BalanceSim.play(plans.expert, actual, day.fuelMultiplier)
