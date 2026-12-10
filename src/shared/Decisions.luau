@@ -122,6 +122,18 @@ function Decisions.impact(
 		local lost = full * Config.Decisions.InvestigateHours + Config.Decisions.InvestigateFuelCostDollars
 		return -lost
 	end
+	if choice == "SecureOffline" then
+		return -full * Config.Decisions.AlarmSecureOfflineHours
+	end
+	if choice == "HoldDerate" then
+		local derated = hourProfit(mw, price, ambient, Config.Decisions.AlarmDerateFraction, 1)
+		return (derated - full) * Config.Decisions.AlarmHoldHours
+	end
+	if choice == "RideAlarm" then
+		local derated = hourProfit(mw, price, ambient, Config.Decisions.AlarmDerateFraction, 1)
+		local whileRiding = (derated - full) * Config.Decisions.AlarmRideHours
+		return whileRiding - full * Config.Decisions.AlarmRideHours
+	end
 	return 0
 end
 
