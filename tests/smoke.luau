@@ -46,4 +46,12 @@ for _, message in started.warnings do
 	end
 end
 
+local yard = bench.count()
+if (yard.names.ControlDoor or 0) < 1 then
+	error("the control room door is missing from the boot")
+end
+if (yard.names.ScreenFace or 0) < 1 then
+	error("the faceplate screen is missing from the boot")
+end
+
 print(string.format("Boot smoke ok. %d parts. Place %s (%d bytes).", started.parts, place, info.size))
