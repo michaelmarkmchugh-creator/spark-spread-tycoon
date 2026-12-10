@@ -20,7 +20,8 @@ jobs:
           echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
 
       - name: Install tools
-        run: rokit install
+        # CI cannot answer the trust prompt. Versions stay pinned in rokit.toml.
+        run: rokit install --no-trust-check
 
       - name: Tests
         run: lune run tests/run.luau
