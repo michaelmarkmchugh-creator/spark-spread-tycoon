@@ -91,7 +91,7 @@ The seven drafts stay open. This stack sits on the integration branch so each di
 
 ## Launch candidate
 
-Branch `cursor/launch-candidate-cd8b`. Draft pull request to `main`. Not merged. Not published.
+Branch `cursor/launch-candidate-cd8b`. Draft pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/39 . Not merged. Not published.
 
 Every overnight head from #2 through #38 is already in this branch. Nothing was missing and nothing conflicted. The only new behavior is a locked line on the rank list: "Locked  AI Analyst. Unlocks at Shift Supervisor." It does not forecast.
 

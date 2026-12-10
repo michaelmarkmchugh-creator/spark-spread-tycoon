@@ -8,6 +8,8 @@ This is the Early Access launch candidate. It is not merged and it is not publis
 
 Branch `cursor/launch-candidate-cd8b`.
 
+Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/39
+
 `rojo serve`, connect the plugin to `localhost:34873`, press Play. Studio shows the red TEST banner. That is expected. It is not the live place. Publish to TEST from your own machine. Do not use a live place.
 
 ## What's in the launch build
