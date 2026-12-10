@@ -173,15 +173,15 @@ Strings.Supporter = {
 
 Strings.Day = {
 	ordinaryWord = "Ordinary",
-	ordinarySub = "A normal spread. Bid the shape you know.",
+	ordinarySub = "Full-load fuel is about $57/MWh. Bid the shape you know.",
 	heatWord = "Heat wave",
-	heatSub = "Afternoon prices run hot.",
+	heatSub = "Afternoon prices gain about $30/MWh, plus 35%.",
 	shoulderWord = "Shoulder",
-	shoulderSub = "A low spread. Off can be the right bid.",
+	shoulderSub = "Prices are pulled toward $46/MWh. Off can be the right bid.",
 	gasWord = "Gas spike",
-	gasSub = "Fuel is expensive. Only the rich hours pay.",
+	gasSub = "Fuel is 1.6×, about $91/MWh at full load.",
 	windWord = "Windy night",
-	windSub = "Overnight prices can print below $0/MWh.",
+	windSub = "Hours 1–6 can print below $0/MWh.",
 	emergencyWord = "Grid emergency",
 	emergencySub = "Hour ending 15 is capped at $250/MWh.",
 }
