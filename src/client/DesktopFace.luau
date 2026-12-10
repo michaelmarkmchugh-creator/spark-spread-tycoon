@@ -13,7 +13,7 @@ local PIPE = {
 }
 
 local PLOT_W = 432
-local PLOT_H = 84
+local PLOT_H = 74
 local INK = Color3.fromRGB(236, 240, 245)
 local MUTED = Color3.fromRGB(152, 163, 176)
 local GOLD = Color3.fromRGB(216, 189, 106)
@@ -87,7 +87,7 @@ local function pipe(
 	bar.BorderSizePixel = 0
 	bar.Position = UDim2.fromOffset(x, y)
 	bar.Size = UDim2.fromOffset(math.max(wide, 4), math.max(tall, 4))
-	bar.ZIndex = 2
+	bar.ZIndex = 1
 	bar.Parent = parent
 	local cap = Instance.new("UICorner")
 	cap.CornerRadius = UDim.new(1, 0)
@@ -111,7 +111,7 @@ end
 
 local function chart(parent: Instance, title: string, ink: Color3): { [string]: any }
 	local card = box(parent, Color3.fromRGB(18, 22, 27), 10)
-	card.Size = UDim2.new(1, 0, 0, 132)
+	card.Size = UDim2.new(1, 0, 0, 114)
 	local caption = text(card, title, 12, MUTED, true)
 	caption.Position = UDim2.fromOffset(8, 4)
 	caption.Size = UDim2.new(0.55, 0, 0, 16)
@@ -126,11 +126,11 @@ local function chart(parent: Instance, title: string, ink: Color3): { [string]: 
 	yHigh.Size = UDim2.fromOffset(32, 14)
 	yHigh.TextXAlignment = Enum.TextXAlignment.Right
 	local yMid = text(card, "—", 11, Color3.fromRGB(108, 118, 132), false)
-	yMid.Position = UDim2.fromOffset(0, 54)
+	yMid.Position = UDim2.fromOffset(0, 48)
 	yMid.Size = UDim2.fromOffset(32, 14)
 	yMid.TextXAlignment = Enum.TextXAlignment.Right
 	local yLow = text(card, "0", 11, Color3.fromRGB(108, 118, 132), false)
-	yLow.Position = UDim2.fromOffset(0, 92)
+	yLow.Position = UDim2.fromOffset(0, 78)
 	yLow.Size = UDim2.fromOffset(32, 14)
 	yLow.TextXAlignment = Enum.TextXAlignment.Right
 	local plot = Instance.new("Frame")
@@ -154,7 +154,7 @@ local function chart(parent: Instance, title: string, ink: Color3): { [string]: 
 	for index, label in ticks do
 		local tick = text(card, label, 11, Color3.fromRGB(108, 118, 132), false)
 		tick.AnchorPoint = Vector2.new(0.5, 0)
-		tick.Position = UDim2.fromOffset(36 + ((index - 1) / 4) * PLOT_W, 108)
+		tick.Position = UDim2.fromOffset(36 + ((index - 1) / 4) * PLOT_W, 96)
 		tick.Size = UDim2.fromOffset(36, 14)
 		tick.TextXAlignment = Enum.TextXAlignment.Center
 		local mark = Instance.new("Frame")
@@ -292,7 +292,7 @@ local function hourEnding(hourIndex: number): string
 	return string.format("Hour ending %d%s", hour12, suffix)
 end
 
-function DesktopFace.build(parent: Instance, onClick: { [string]: () -> () }): { [string]: any }
+function DesktopFace.build(parent: Instance, onClick: { [string]: any }): { [string]: any }
 	local root = Instance.new("Frame")
 	root.Name = "DesktopBoard"
 	root.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -343,16 +343,18 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: () -> () }): {
 	subtitle.Position = UDim2.fromOffset(12, 36)
 	subtitle.Size = UDim2.fromOffset(240, 18)
 	local pill = box(header, Color3.fromRGB(30, 44, 63), 10)
-	pill.Position = UDim2.fromOffset(360, 12)
-	pill.Size = UDim2.fromOffset(220, 50)
+	pill.Position = UDim2.fromOffset(348, 12)
+	pill.Size = UDim2.fromOffset(228, 50)
 	stroke(pill, Color3.fromRGB(64, 89, 122), 1.5)
 	local leadDot = disc(pill, 10, 19, 12, Color3.fromRGB(111, 141, 179))
-	local shift = text(pill, "Shift lead", 15, INK, true)
+	local shift = text(pill, "Shift lead", 13, INK, true)
 	shift.Position = UDim2.fromOffset(28, 6)
-	shift.Size = UDim2.new(1, -36, 0, 18)
-	local xp = text(pill, "Trainee Operator  ·  0 / 250 XP", 12, MUTED, false)
+	shift.Size = UDim2.new(1, -34, 0, 18)
+	shift.TextTruncate = Enum.TextTruncate.AtEnd
+	local xp = text(pill, "Trainee Operator  ·  0 / 250 XP", 11, MUTED, false)
 	xp.Position = UDim2.fromOffset(28, 26)
-	xp.Size = UDim2.new(1, -36, 0, 16)
+	xp.Size = UDim2.new(1, -34, 0, 16)
+	xp.TextTruncate = Enum.TextTruncate.AtEnd
 	local dayClock = text(header, "15:00", 30, GOLD, true)
 	dayClock.Position = UDim2.new(1, -168, 0, 6)
 	dayClock.Size = UDim2.fromOffset(78, 34)
@@ -443,25 +445,32 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: () -> () }): {
 	local schematic = Instance.new("Frame")
 	schematic.Name = "Schematic"
 	schematic.BackgroundTransparency = 1
-	schematic.Position = UDim2.fromOffset(8, 28)
-	schematic.Size = UDim2.fromOffset(744, 110)
+	schematic.Position = UDim2.fromOffset(8, 34)
+	schematic.Size = UDim2.fromOffset(744, 108)
 	schematic.Parent = train
 	local flow = {}
+	local function raise(target: GuiObject)
+		target.ZIndex = 3
+	end
 	local gtBody = box(schematic, Color3.fromRGB(63, 71, 82), 8)
-	gtBody.Position = UDim2.fromOffset(52, 40)
-	gtBody.Size = UDim2.fromOffset(86, 40)
+	gtBody.Position = UDim2.fromOffset(48, 36)
+	gtBody.Size = UDim2.fromOffset(78, 40)
+	raise(gtBody)
 	local gtStroke = stroke(gtBody, PIPE.idle, 2)
 	local combustor = box(gtBody, Color3.fromRGB(255, 157, 58), 4)
 	combustor.Position = UDim2.fromOffset(8, 8)
 	combustor.Size = UDim2.fromOffset(16, 24)
-	local gtGen = disc(schematic, 146, 44, 32, Color3.fromRGB(20, 25, 30))
+	local gtGen = disc(schematic, 126, 40, 32, Color3.fromRGB(20, 25, 30))
+	raise(gtGen)
 	stroke(gtGen, Color3.fromRGB(62, 194, 123), 2)
 	local gtG = text(gtGen, "G", 16, INK, true)
 	gtG.Size = UDim2.fromScale(1, 1)
 	gtG.TextXAlignment = Enum.TextXAlignment.Center
+	gtG.ZIndex = 4
 	local hrsg = box(schematic, Color3.fromRGB(32, 38, 45), 6)
-	hrsg.Position = UDim2.fromOffset(250, 36)
-	hrsg.Size = UDim2.fromOffset(108, 52)
+	hrsg.Position = UDim2.fromOffset(210, 32)
+	hrsg.Size = UDim2.fromOffset(112, 48)
+	raise(hrsg)
 	local hrsgStroke = stroke(hrsg, Color3.fromRGB(62, 194, 123), 2)
 	local tubeColors = {
 		Color3.fromRGB(200, 81, 43),
@@ -477,66 +486,79 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: () -> () }): {
 		bank.Parent = hrsg
 	end
 	local drum = box(schematic, Color3.fromRGB(63, 71, 82), 6)
-	drum.Position = UDim2.fromOffset(274, 24)
+	drum.Position = UDim2.fromOffset(238, 20)
 	drum.Size = UDim2.fromOffset(56, 12)
+	raise(drum)
 	local stack = box(schematic, Color3.fromRGB(63, 71, 82), 2)
-	stack.Position = UDim2.fromOffset(340, 10)
+	stack.Position = UDim2.fromOffset(300, 6)
 	stack.Size = UDim2.fromOffset(14, 26)
+	raise(stack)
 	local stBody = box(schematic, Color3.fromRGB(63, 71, 82), 8)
-	stBody.Position = UDim2.fromOffset(430, 40)
-	stBody.Size = UDim2.fromOffset(86, 40)
+	stBody.Position = UDim2.fromOffset(360, 36)
+	stBody.Size = UDim2.fromOffset(78, 40)
+	raise(stBody)
 	local stStroke = stroke(stBody, PIPE.idle, 2)
-	local stGen = disc(schematic, 524, 44, 32, Color3.fromRGB(20, 25, 30))
+	local stGen = disc(schematic, 438, 40, 32, Color3.fromRGB(20, 25, 30))
+	raise(stGen)
 	stroke(stGen, Color3.fromRGB(62, 194, 123), 2)
 	local stG = text(stGen, "G", 16, INK, true)
 	stG.Size = UDim2.fromScale(1, 1)
 	stG.TextXAlignment = Enum.TextXAlignment.Center
+	stG.ZIndex = 4
 	local mast = Instance.new("Frame")
 	mast.Name = "Tower"
 	mast.BackgroundColor3 = Color3.fromRGB(154, 163, 173)
 	mast.BorderSizePixel = 0
-	mast.Position = UDim2.fromOffset(700, 8)
-	mast.Size = UDim2.fromOffset(4, 86)
+	mast.Position = UDim2.fromOffset(704, 12)
+	mast.Size = UDim2.fromOffset(5, 90)
+	mast.ZIndex = 3
 	mast.Parent = schematic
-	for _, arm in { { 8, 28 }, { 24, 22 }, { 40, 16 } } do
+	for _, arm in { { 16, 28 }, { 32, 22 }, { 48, 16 } } do
 		local cross = Instance.new("Frame")
 		cross.BackgroundColor3 = Color3.fromRGB(154, 163, 173)
 		cross.BorderSizePixel = 0
-		cross.Position = UDim2.fromOffset(702 - arm[2] / 2, arm[1])
+		cross.Position = UDim2.fromOffset(706 - arm[2] / 2, arm[1])
 		cross.Size = UDim2.fromOffset(arm[2], 3)
+		cross.ZIndex = 3
 		cross.Parent = schematic
 	end
 	for fan = 0, 2 do
-		local unit = disc(schematic, 560 + fan * 32, 78, 22, Color3.fromRGB(20, 25, 30))
+		local unit = disc(schematic, 500 + fan * 32, 68, 20, Color3.fromRGB(20, 25, 30))
+		raise(unit)
 		stroke(unit, Color3.fromRGB(207, 216, 227), 1.5)
-		local hub = disc(unit, 7, 7, 8, Color3.fromRGB(207, 216, 227))
-		hub.ZIndex = 2
+		local hub = disc(unit, 6, 6, 8, Color3.fromRGB(207, 216, 227))
+		hub.ZIndex = 4
 		for blade = 0, 2 do
 			local vane = Instance.new("Frame")
 			vane.AnchorPoint = Vector2.new(0.5, 0.5)
 			vane.BackgroundColor3 = Color3.fromRGB(207, 216, 227)
 			vane.BorderSizePixel = 0
 			vane.Position = UDim2.fromScale(0.5, 0.5)
-			vane.Size = UDim2.fromOffset(16, 2)
+			vane.Size = UDim2.fromOffset(14, 2)
 			vane.Rotation = blade * 60
-			vane.ZIndex = 2
+			vane.ZIndex = 4
 			vane.Parent = unit
 		end
 	end
 	local fans = text(schematic, "ACC Idle", 11, Color3.fromRGB(207, 216, 227), true)
-	fans.Position = UDim2.fromOffset(560, 100)
-	fans.Size = UDim2.fromOffset(90, 12)
-	pipe(schematic, flow, 8, 56, 44, 6, PIPE.fuel, "X", Color3.fromRGB(20, 16, 8))
-	pipe(schematic, flow, 88, 22, 6, 20, PIPE.hp, "Y", Color3.fromRGB(20, 16, 8))
-	pipe(schematic, flow, 88, 22, 168, 6, PIPE.hp, "X", Color3.fromRGB(20, 16, 8))
-	pipe(schematic, flow, 250, 22, 6, 16, PIPE.hp, "Y", Color3.fromRGB(20, 16, 8))
-	pipe(schematic, flow, 358, 58, 72, 6, PIPE.lp, "X", Color3.fromRGB(20, 16, 8))
-	pipe(schematic, flow, 160, 8, 520, 5, PIPE.electric, "X", INK)
-	pipe(schematic, flow, 556, 58, 146, 5, PIPE.electric, "X", Color3.fromRGB(12, 20, 18))
-	pipe(schematic, flow, 250, 102, 300, 4, PIPE.cond, "X", INK)
+	fans.Position = UDim2.fromOffset(500, 54)
+	fans.Size = UDim2.fromOffset(96, 12)
+	fans.ZIndex = 4
+	local dark = Color3.fromRGB(20, 16, 8)
+	pipe(schematic, flow, 0, 53, 56, 6, PIPE.fuel, "X", dark)
+	pipe(schematic, flow, 90, 22, 6, 18, PIPE.hp, "Y", dark)
+	pipe(schematic, flow, 90, 22, 130, 6, PIPE.hp, "X", dark)
+	pipe(schematic, flow, 214, 22, 6, 16, PIPE.hp, "Y", dark)
+	pipe(schematic, flow, 316, 53, 50, 6, Color3.fromRGB(229, 72, 77), "X", dark)
+	pipe(schematic, flow, 250, 74, 6, 14, PIPE.cond, "Y", INK)
+	pipe(schematic, flow, 250, 84, 260, 5, PIPE.cond, "X", INK)
+	pipe(schematic, flow, 139, 68, 6, 32, PIPE.electric, "Y", Color3.fromRGB(12, 20, 18))
+	pipe(schematic, flow, 451, 68, 6, 32, PIPE.electric, "Y", Color3.fromRGB(12, 20, 18))
+	pipe(schematic, flow, 139, 96, 570, 6, PIPE.electric, "X", Color3.fromRGB(12, 20, 18))
 	local fuelCaption = text(schematic, "FUEL GAS", 11, PIPE.fuel, true)
-	fuelCaption.Position = UDim2.fromOffset(4, 40)
-	fuelCaption.Size = UDim2.fromOffset(70, 14)
+	fuelCaption.Position = UDim2.fromOffset(2, 38)
+	fuelCaption.Size = UDim2.fromOffset(46, 14)
+	fuelCaption.ZIndex = 4
 
 	local function valueTag(x: number, caption: string, accent: Color3): (TextLabel, TextLabel)
 		local card = box(train, Color3.fromRGB(13, 17, 21), 7)
@@ -655,19 +677,25 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: () -> () }): {
 			advancedText.Size = UDim2.fromScale(1, 1)
 			advancedText.TextXAlignment = Enum.TextXAlignment.Center
 		elseif key == "alarms" then
-			local badge = text(tile, "0", 14, Color3.fromRGB(255, 255, 255), true)
-			badge.Name = "AlarmCount"
-			badge.BackgroundColor3 = Color3.fromRGB(229, 72, 77)
-			badge.BackgroundTransparency = 0
-			badge.AnchorPoint = Vector2.new(1, 0)
-			badge.Position = UDim2.new(1, -8, 0, 6)
-			badge.Size = UDim2.fromOffset(22, 22)
-			badge.TextXAlignment = Enum.TextXAlignment.Center
-			badge.Visible = false
+			local badgeFrame = Instance.new("Frame")
+			badgeFrame.Name = "AlarmCount"
+			badgeFrame.BackgroundColor3 = Color3.fromRGB(229, 72, 77)
+			badgeFrame.BorderSizePixel = 0
+			badgeFrame.AnchorPoint = Vector2.new(1, 0)
+			badgeFrame.Position = UDim2.new(1, -12, 0, 8)
+			badgeFrame.Size = UDim2.fromOffset(26, 26)
+			badgeFrame.ZIndex = 6
+			badgeFrame.Visible = false
+			badgeFrame.Parent = tile
 			local badgeRound = Instance.new("UICorner")
 			badgeRound.CornerRadius = UDim.new(1, 0)
-			badgeRound.Parent = badge
+			badgeRound.Parent = badgeFrame
+			local badge = text(badgeFrame, "0", 14, Color3.fromRGB(255, 255, 255), true)
+			badge.Size = UDim2.fromScale(1, 1)
+			badge.TextXAlignment = Enum.TextXAlignment.Center
+			badge.ZIndex = 7
 			alarmBadge = badge
+			sub.Size = UDim2.new(1, -46, 0, 28)
 		elseif key == "summary" then
 			local page = box(tile, Color3.fromRGB(111, 178, 239), 2)
 			page.AnchorPoint = Vector2.new(1, 0)
@@ -753,22 +781,65 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: () -> () }): {
 	local priceChart = chart(right, "REAL-TIME PRICE", priceInk)
 	priceChart.value.Parent.Position = UDim2.fromOffset(0, 20)
 	local outputChart = chart(right, "OUTPUT VS BID", outputInk)
-	outputChart.value.Parent.Position = UDim2.fromOffset(0, 158)
+	outputChart.value.Parent.Position = UDim2.fromOffset(0, 140)
 	local profitChart = chart(right, "PROFIT VS BEST DAY", profitInk)
-	profitChart.value.Parent.Position = UDim2.fromOffset(0, 296)
+	profitChart.value.Parent.Position = UDim2.fromOffset(0, 260)
 
 	local alarm = box(right, Color3.fromRGB(42, 21, 23), 12)
-	alarm.Position = UDim2.fromOffset(0, 436)
-	alarm.Size = UDim2.new(1, 0, 0, 100)
+	alarm.Position = UDim2.fromOffset(0, 380)
+	alarm.Size = UDim2.new(1, 0, 0, 152)
 	alarm.Visible = false
 	local alarmTitle = text(alarm, "ALARM", 13, Color3.fromRGB(215, 221, 229), true)
-	alarmTitle.Position = UDim2.fromOffset(12, 8)
+	alarmTitle.Position = UDim2.fromOffset(12, 6)
 	alarmTitle.Size = UDim2.new(1, -24, 0, 16)
-	local alarmBody = text(alarm, "", 14, Color3.fromRGB(228, 233, 239), false)
-	alarmBody.Position = UDim2.fromOffset(12, 28)
-	alarmBody.Size = UDim2.new(1, -24, 0, 64)
-	alarmBody.TextWrapped = true
-	alarmBody.TextYAlignment = Enum.TextYAlignment.Top
+	local alarmBody = text(alarm, "", 13, Color3.fromRGB(228, 233, 239), false)
+	alarmBody.Position = UDim2.fromOffset(12, 22)
+	alarmBody.Size = UDim2.new(1, -24, 0, 16)
+	alarmBody.TextTruncate = Enum.TextTruncate.AtEnd
+	local function choiceRow(y: number): { [string]: any }
+		local button = Instance.new("TextButton")
+		button.AutoButtonColor = true
+		button.BackgroundColor3 = Color3.fromRGB(36, 42, 50)
+		button.FontFace =
+			Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold, Enum.FontStyle.Normal)
+		button.TextSize = 14
+		button.TextColor3 = INK
+		button.TextXAlignment = Enum.TextXAlignment.Left
+		button.TextTruncate = Enum.TextTruncate.AtEnd
+		button.Text = ""
+		button.Position = UDim2.fromOffset(12, y)
+		button.Size = UDim2.new(0.62, -12, 0, 28)
+		button.Visible = false
+		button.Parent = alarm
+		local buttonCorner = Instance.new("UICorner")
+		buttonCorner.CornerRadius = UDim.new(0, 8)
+		buttonCorner.Parent = button
+		local buttonPad = Instance.new("UIPadding")
+		buttonPad.PaddingLeft = UDim.new(0, 10)
+		buttonPad.Parent = button
+		stroke(button, Color3.fromRGB(69, 77, 88), 1)
+		local impact = text(alarm, "", 14, Color3.fromRGB(232, 184, 46), true)
+		impact.AnchorPoint = Vector2.new(1, 0)
+		impact.Position = UDim2.new(1, -12, 0, y)
+		impact.Size = UDim2.fromOffset(120, 28)
+		impact.TextXAlignment = Enum.TextXAlignment.Right
+		impact.Visible = false
+		local detail = text(alarm, "", 12, MUTED, false)
+		detail.Position = UDim2.fromOffset(12, y + 28)
+		detail.Size = UDim2.new(1, -24, 0, 16)
+		detail.TextTruncate = Enum.TextTruncate.AtEnd
+		detail.Visible = false
+		button.MouseButton1Click:Connect(function()
+			local pick = onClick.choose
+			local scenarioId = button:GetAttribute("ScenarioId")
+			local responseId = button:GetAttribute("ResponseId")
+			if typeof(pick) == "function" and typeof(scenarioId) == "string" and typeof(responseId) == "string" then
+				pick(scenarioId, responseId)
+			end
+		end)
+		return { button = button, impact = impact, detail = detail }
+	end
+	local choices = { choiceRow(42), choiceRow(92) }
 
 	local goals = box(right, Color3.fromRGB(18, 22, 27), 10)
 	goals.Position = UDim2.fromOffset(0, 544)
@@ -878,6 +949,7 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: () -> () }): {
 		alarm = alarm,
 		alarmTitle = alarmTitle,
 		alarmBody = alarmBody,
+		choices = choices,
 		goals = goals,
 		goalRows = goalRows,
 		left = left,
@@ -913,6 +985,18 @@ local function applyChip(label: TextLabel, state: string)
 	if outline then
 		outline.Color = line
 	end
+end
+
+local function impactLine(dollars: number): string
+	if dollars ~= dollars or math.abs(dollars) < 500 then
+		return "FREE"
+	end
+	local sign = if dollars < 0 then "-" else "+"
+	local absDollars = math.abs(dollars)
+	local body = if absDollars >= 10000
+		then string.format("$%dk", math.floor(absDollars / 1000 + 0.5))
+		else string.format("$%d", math.floor(absDollars + 0.5))
+	return sign .. body .. " est."
 end
 
 local function unitState(mw: number, kind: string, derateThis: boolean): string
@@ -1022,8 +1106,17 @@ function DesktopFace.paint(
 		widgets.banner.Text = "DAY-AHEAD  ·  Set the plan. Each hour then clears at the real-time price."
 		widgets.hourCap.Text = "THIS HOUR"
 	end
-	local firstAlarm = if typeof(snapshot.alarms) == "table" then snapshot.alarms[1] else nil
-	local alarmName = if typeof(firstAlarm) == "table" then tostring(firstAlarm.text or "Alarm") else "Alarm"
+	local firstAlarm: any = nil
+	if typeof(snapshot.alarms) == "table" then
+		for _, alarm in snapshot.alarms do
+			if typeof(alarm) == "table" and typeof(alarm.responses) == "table" and #alarm.responses > 0 then
+				firstAlarm = alarm
+				break
+			end
+		end
+	end
+	local alarmOpen = firstAlarm ~= nil
+	local alarmName = if alarmOpen then tostring(firstAlarm.text or "Alarm") else "Alarm"
 	widgets.alarmSub.Text = if alarms > 0
 		then string.format("%d active  ·  %s", alarms, alarmName)
 		else "No active alarms"
@@ -1031,14 +1124,43 @@ function DesktopFace.paint(
 	if widgets.alarmBadge then
 		widgets.alarmBadge.Text = tostring(alarms)
 		widgets.alarmBadge.Visible = alarms > 0
+		if widgets.alarmBadge.Parent then
+			widgets.alarmBadge.Parent.Visible = alarms > 0
+		end
 	end
-	widgets.alarm.Visible = typeof(firstAlarm) == "table"
-	widgets.goals.Position = if typeof(firstAlarm) == "table"
-		then UDim2.fromOffset(0, 544)
-		else UDim2.fromOffset(0, 436)
-	if typeof(firstAlarm) == "table" then
+	widgets.alarm.Visible = alarmOpen
+	widgets.goals.Position = if alarmOpen then UDim2.fromOffset(0, 538) else UDim2.fromOffset(0, 380)
+	if alarmOpen then
 		widgets.alarmTitle.Text = "ALARM  ·  " .. string.upper(alarmName)
-		widgets.alarmBody.Text = alarmName .. ". Open Alarms to choose a response. There is no fee."
+		local alarmId = tostring(firstAlarm.id or "")
+		local report = "Field report: " .. alarmName .. "."
+		if alarmId == "CloggedFuelGasFilter" then
+			report = "Field report: fuel-gas filter differential is high."
+		elseif alarmId == "HeatWave" then
+			report = "Field report: inlet air is hot."
+		end
+		widgets.alarmBody.Text = report
+		local responses = firstAlarm.responses
+		for index, row in widgets.choices do
+			local response = responses[index]
+			local show = typeof(response) == "table" and typeof(response.id) == "string"
+			row.button.Visible = show
+			row.impact.Visible = show
+			row.detail.Visible = show
+			if show then
+				local label = tostring(response.label or "Choose")
+				if label ~= "" then
+					label = string.upper(string.sub(label, 1, 1)) .. string.sub(label, 2)
+				end
+				row.button.Text = label
+				row.button:SetAttribute("ScenarioId", alarmId)
+				row.button:SetAttribute("ResponseId", response.id)
+				local badge = if typeof(response.badge) == "string" then response.badge else ""
+				local impact = if typeof(response.impact) == "number" then response.impact else 0
+				row.impact.Text = if badge ~= "" then badge else impactLine(impact)
+				row.detail.Text = tostring(response.detail or "")
+			end
+		end
 	end
 	widgets.investigate.Visible = alarms > 0 or kind == "derated" or kind == "tripped"
 	local fills = {

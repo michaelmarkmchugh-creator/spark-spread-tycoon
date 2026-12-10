@@ -2101,6 +2101,7 @@ local function build(playerGui: PlayerGui)
 			end
 		end,
 		settings = openSettings,
+		choose = choose,
 	})
 	gui.bidButton = gui.desk.bid
 	for _, dot in gui.desk.flow do
