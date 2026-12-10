@@ -58,7 +58,7 @@ Strings.Coach = {
 		},
 		{
 			title = "Alarm. Pick a response.",
-			body = "Hot restart is fast but can trip again. Investigate is slower and clean. Bypass is High risk. Protection trips exist for a reason.",
+			body = "Hot restart is fast but can trip again. Investigate is slower and clean. Bypass is marked High risk. Protection trips exist for a reason.",
 			wait = "Any response",
 		},
 		{
@@ -93,7 +93,7 @@ Strings.Button = {
 	nextDay = "Start next market day",
 	showNotes = "Show the notes",
 	thanks = "Thanks",
-	getBadge = "Get the thanks badge",
+	getBadge = "Get the supporter badge",
 	on = "  On",
 	off = "  Off",
 	reducedMotion = "Reduced motion",
@@ -161,7 +161,7 @@ Strings.Aim = {
 	afternoon = "Afternoon peak at Max",
 	afternoonDetail = "Hold Max through hours 13 to 18.",
 	overnight = "Offline overnight",
-	overnightDetail = "Take hours 1 to 6 Off and still finish in the green.",
+	overnightDetail = "Take hours 1 to 6 Off and still finish with a profit.",
 	accurate = "Close to the offer",
 	accurateDetail = "Deliver at least 95% of the megawatts you offered.",
 	five = "Five shifts",
@@ -172,7 +172,7 @@ Strings.Supporter = {
 	title = "Supporter",
 	owned = "Thank you. The badge and nameplate are cosmetic. They do not change MW, price, or profit.",
 	offer = "A supporter pass is a thank-you. It adds a badge and a nameplate only.",
-	notForSale = "Not for sale in this build. A test pass id would prompt only in the TEST place. It never sells a restart or extra MW.",
+	notForSale = "Not offered in this place. A test pass prompts only in the TEST place. It never sells a restart or extra MW.",
 	testOnly = "This prompts the TEST place pass only. It is a badge and a nameplate. It never sells a restart or extra MW.",
 }
 
@@ -180,13 +180,13 @@ Strings.Day = {
 	ordinaryWord = "Ordinary",
 	ordinarySub = "Full-load fuel is about $57/MWh. Bid the shape you know.",
 	heatWord = "Heat wave",
-	heatSub = "Afternoon prices gain about $30/MWh, plus 35%.",
+	heatSub = "Afternoon prices gain about $30/MWh, plus 35% of the price.",
 	shoulderWord = "Shoulder",
-	shoulderSub = "Prices are pulled toward $46/MWh. Off can be the right bid.",
+	shoulderSub = "Prices sit near $46/MWh. Off can be the right bid.",
 	gasWord = "Gas spike",
 	gasSub = "Fuel is 1.6×, about $91/MWh at full load.",
 	windWord = "Windy night",
-	windSub = "Hours 1–6 can print below $0/MWh.",
+	windSub = "Hours 1 to 6 can clear below $0/MWh.",
 	emergencyWord = "Grid emergency",
 	emergencySub = "Hour ending 15 is capped at $250/MWh.",
 }
@@ -195,7 +195,7 @@ Strings.Hint = {
 	dayType = "This day is not an ordinary spread. Read the morning line before you bid.",
 	negative = "This price is below $0/MWh. Making power now pays the grid to take it.",
 	derate = "The unit is derated. You make fewer MW until you answer the alarm.",
-	trip = "The unit tripped. Output is 0 MW. A restart is free. Bypassing it is the bad bet.",
+	trip = "The unit tripped. Output is 0 MW. A restart is free. Bypassing it is the risky call.",
 	dismiss = "Dismiss",
 }
 
@@ -211,7 +211,7 @@ Strings.Summary = {
 	perfect = "Perfect bid would have made  ",
 	xp = "XP this day  %d    Rank  %s",
 	rankUp = "Rank up. ",
-	quiet = "Quiet shift, no alarms",
+	quiet = "Quiet shift. No alarms.",
 	achievements = "Achievements",
 	earned = "Earned",
 	open = "Not yet",
