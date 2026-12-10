@@ -42,4 +42,8 @@ The seven drafts stay open. This stack sits on the integration branch so each di
 | Control room mockup | `cursor/overnight-control-room-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/8 | Extra commit on the existing draft. Cream door, gold frame, plant-side window, three screens plus a video wall, slippers, coffee, plant, ceiling lights. Parts only. Speech box unchanged. | The footprint stayed so the ticker and the speech volume still line up. The integration build does not include this restyle until #8 is brought in again. A wider room is a follow-up if it still feels small next to the mockup. |
 | Variant B mockup | `cursor/overnight-variant-b-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/7 | Extra commit on the existing draft. Advanced view, still off, shows gas turbine, HRSG, steam turbine, and grid export with Online or Off, plus fuel gas in MMBtu/h. | Not a pixel drawing of the pipes. Child branches and the integration build still have the earlier four-box graphic until they are restacked. |
 
-Not started this round: a Strings module, and the headless boot smoke test plus GitHub Actions. Nothing for those is half-written.
+## Round 3
+
+| Item | Branch | PR | Summary | Needs Mike |
+| --- | --- | --- | --- | --- |
+| Boot smoke and CI | `cursor/overnight-ci-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/17 | Rojo builds the place, then Lune boots the server. A runtime Lighting.Technology write fails the check. Actions runs tests, the smoke check, Selene, and StyLua on pull requests. Stacked on #16. | None. The workflow does not publish. |
