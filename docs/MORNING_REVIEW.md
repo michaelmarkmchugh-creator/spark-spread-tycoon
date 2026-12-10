@@ -39,3 +39,13 @@ In Studio you can type `/skip` to move the phase. `/force trip`, `/force drum`, 
 **Advanced view.** Off until the player turns it on. Four stations and a fuel-gas line, not a drawing of every pipe. Recommendation: keep it off by default. Say if the four stations are enough.
 
 **Gas-spike buttons.** The buttons now score that day's fuel, so a gas spike suggestion finishes about $1,108 instead of -$17,610. Hour-by-hour still makes about $9,600. Recommendation: leave this. The remaining gap is the thin hour inside a block.
+
+## Round 7 stopped
+
+No round 7 branch was opened. The tip is still pull request 35. Nothing below is in the build.
+
+- Naive is not defined beyond the one-line habit in `docs/BALANCE.md`.
+- An untouched plan is not labeled as the suggested plan, and the table has no untouched-default column.
+- The first three days are not limited to Ordinary or Heat wave.
+- A projected-loss warning is not on the live plan estimate.
+- Tests for that default and that onboarding window were not added.
