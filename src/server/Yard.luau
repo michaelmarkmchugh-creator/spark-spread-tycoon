@@ -553,9 +553,113 @@ function Yard.build(): Handles
 	far.Color = STEEL
 	far.Parent = yardArea
 
-	-- Control room, near spawn, glass toward the player so the operator reads.
-	local room = CFrame.new(-18, 4.5, -28)
-	block(admin, "ControlRoom", Vector3.new(18, 8, 14), room, Color3.fromRGB(54, 58, 66), Enum.Material.Concrete, true)
+	local function consoleReadout(part: BasePart, title: string)
+		local gui = Instance.new("SurfaceGui")
+		gui.Name = "ConsoleHmi"
+		gui.Face = Enum.NormalId.Back
+		gui.CanvasSize = Vector2.new(400, 240)
+		gui.Parent = part
+		local panel = Instance.new("Frame")
+		panel.Size = UDim2.fromScale(1, 1)
+		panel.BackgroundColor3 = Color3.fromRGB(14, 16, 19)
+		panel.BorderSizePixel = 0
+		panel.Parent = gui
+		local function line(name: string, text: string, y: number, size: number, color: Color3, font: Enum.Font)
+			local label = Instance.new("TextLabel")
+			label.Name = name
+			label.BackgroundTransparency = 1
+			label.Font = font
+			label.TextSize = size
+			label.TextColor3 = color
+			label.TextXAlignment = Enum.TextXAlignment.Left
+			label.Text = text
+			label.Position = UDim2.fromOffset(12, y)
+			label.Size = UDim2.new(1, -24, 0, size + 8)
+			label.Parent = panel
+		end
+		line("Title", title, 12, 22, Color3.fromRGB(152, 163, 176), Enum.Font.GothamBold)
+		line("Status", "Standby", 48, 28, Color3.fromRGB(236, 240, 245), Enum.Font.GothamBold)
+		line("Detail", "Awaiting dispatch · 0 MW", 88, 18, Color3.fromRGB(152, 163, 176), Enum.Font.GothamMedium)
+		line("Output", "Output 0 MW", 128, 22, Color3.fromRGB(216, 189, 106), Enum.Font.GothamBold)
+		line("Price", "$—/MWh", 164, 18, Color3.fromRGB(236, 240, 245), Enum.Font.GothamMedium)
+	end
+
+	-- Control room shell. The +Z face (toward spawn) has a door. The floor is the
+	-- walk-in volume ControlRoom.contains() uses. Draft: Mike will compare this
+	-- with the 2D mockups.
+	local wall = Color3.fromRGB(54, 58, 66)
+	block(
+		admin,
+		"ControlFloor",
+		Vector3.new(18, 0.4, 14),
+		CFrame.new(-18, 0.2, -28),
+		wall,
+		Enum.Material.Concrete,
+		true
+	)
+	block(
+		admin,
+		"ControlBack",
+		Vector3.new(18, 8, 0.6),
+		CFrame.new(-18, 4.5, -34.7),
+		wall,
+		Enum.Material.Concrete,
+		true
+	)
+	block(
+		admin,
+		"ControlLeft",
+		Vector3.new(0.6, 8, 14),
+		CFrame.new(-26.7, 4.5, -28),
+		wall,
+		Enum.Material.Concrete,
+		true
+	)
+	block(
+		admin,
+		"ControlRight",
+		Vector3.new(0.6, 8, 14),
+		CFrame.new(-9.3, 4.5, -28),
+		wall,
+		Enum.Material.Concrete,
+		true
+	)
+	block(
+		admin,
+		"ControlFrontL",
+		Vector3.new(6.2, 8, 0.6),
+		CFrame.new(-23.6, 4.5, -21.3),
+		wall,
+		Enum.Material.Concrete,
+		true
+	)
+	block(
+		admin,
+		"ControlFrontR",
+		Vector3.new(6.2, 8, 0.6),
+		CFrame.new(-12.4, 4.5, -21.3),
+		wall,
+		Enum.Material.Concrete,
+		true
+	)
+	block(
+		admin,
+		"ControlLintel",
+		Vector3.new(5.6, 1.2, 0.6),
+		CFrame.new(-18, 7.9, -21.3),
+		wall,
+		Enum.Material.Concrete,
+		true
+	)
+	block(
+		admin,
+		"ControlDoor",
+		Vector3.new(4.4, 6.2, 0.18),
+		CFrame.new(-20.4, 3.5, -22.6) * CFrame.Angles(0, math.rad(58), 0),
+		Color3.fromRGB(36, 40, 48),
+		Enum.Material.Metal,
+		false
+	)
 	wedge(
 		admin,
 		"ControlRoof",
@@ -580,8 +684,26 @@ function Yard.build(): Handles
 		Enum.Material.Metal,
 		false
 	)
-	neon(screens, "ScreenA", Vector3.new(2.2, 1.2, 0.15), CFrame.new(-20, 3.3, -31.2), Color3.fromRGB(84, 196, 120))
-	neon(screens, "ScreenB", Vector3.new(2.2, 1.2, 0.15), CFrame.new(-16.4, 3.3, -31.2), Color3.fromRGB(84, 196, 120))
+	local screenA =
+		neon(screens, "ScreenA", Vector3.new(2.2, 1.2, 0.15), CFrame.new(-20, 3.3, -31.2), Color3.fromRGB(84, 196, 120))
+	local screenB = neon(
+		screens,
+		"ScreenB",
+		Vector3.new(2.2, 1.2, 0.15),
+		CFrame.new(-16.4, 3.3, -31.2),
+		Color3.fromRGB(84, 196, 120)
+	)
+	consoleReadout(screenA, "Unit")
+	consoleReadout(screenB, "Market")
+	block(
+		model,
+		"Desk",
+		Vector3.new(7.2, 0.16, 2.2),
+		CFrame.new(-18, 2.96, -32.2),
+		Color3.fromRGB(42, 46, 54),
+		Enum.Material.Metal,
+		true
+	)
 	block(
 		model,
 		"Chair",
