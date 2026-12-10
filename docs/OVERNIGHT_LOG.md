@@ -81,5 +81,17 @@ The seven drafts stay open. This stack sits on the integration branch so each di
 | Day report | `cursor/overnight-day-report-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/34 | One line when a gas spike, windy night, or shoulder day lost money, or when a heat wave or grid emergency was a large win. Stacked on #33. | None. |
 | Copy | `cursor/overnight-copy-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/35 | Units and capitalization tightened. Windy nights clear below $0/MWh. The three locked tutorial sentences are unchanged. Stacked on #34. | Open https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/35 . That is the tip. |
 
+## Round 7
+
+Stopped before any branch. No code, no table, no tests. The tip is still pull request 35.
+
+| Item | Status |
+| --- | --- |
+| Define naive | Not done. `docs/BALANCE.md` still has only the one-line habit. |
+| Untouched default | Not done. No suggested-plan label, and no untouched-default column. |
+| Onboarding window | Not done. The first three days are not limited to Ordinary or Heat wave. |
+| Projected-loss warning | Not done. The live plan estimate has no warning. |
+| Tests | Not done. No pre-fill test and no onboarding-window test. |
+
 
 
