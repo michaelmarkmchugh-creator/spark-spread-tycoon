@@ -1317,6 +1317,19 @@ test("the tutorial bubble sits outside the bright hole around the target", funct
 	then
 		error("a low target still gets covered")
 	end
+	local phone = TutorialPointer.place(390, 844, 8, 780, 360, 50, 360, 160)
+	if
+		phone.bubbleX < 0
+		or phone.bubbleY < 0
+		or phone.bubbleX + phone.bubbleW > 391
+		or phone.bubbleY + phone.bubbleH > 845
+	then
+		error("phone bubble left the viewport")
+	end
+	local tablet = TutorialPointer.place(1024, 768, 12, 700, 200, 40, 420, 160)
+	if tablet.bubbleY + tablet.bubbleH > 769 or tablet.bubbleX + tablet.bubbleW > 1025 then
+		error("tablet bubble left the viewport")
+	end
 end)
 
 test("the bidding estimate is energy, revenue, fuel, and margin at the forecast", function()
