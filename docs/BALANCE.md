@@ -21,6 +21,21 @@ A shaped default offer (low overnight, full on the peak) finishes the forecast d
 
 `Plant.FuelPriceDollarsPerMmBtu` moved from $3.25 to $8.10. Block buttons now need a $52 / $58 / $66 average before they suggest Low, Medium, or Max. Below $52 the suggestion is Off.
 
+## Day types
+
+Each row is 200 days of that type alone. The morning ticker names the type. The first teaching day stays Ordinary so the notes are not a windy night. Fuel on a gas spike is 1.6×, about $91/MWh at full load. A windy night lets hours 1–6 print below $0/MWh. A grid emergency caps hour ending 15 at $250/MWh.
+
+| Day | Naive | Block suggestion | Hour-by-hour | Always Max |
+| --- | --- | --- | --- | --- |
+| Ordinary | $13,340 | $101,726 | $107,942 | $80,476 |
+| Heat wave | $90,978 | $212,638 | $218,854 | $191,388 |
+| Shoulder | -$38,908 | -$7,346 | $24,111 | $5,837 |
+| Gas spike | -$184,432 | -$17,610 | $9,600 | -$165,203 |
+| Windy night | -$60,778 | $101,726 | $107,942 | -$25,405 |
+| Grid emergency | $43,436 | $144,722 | $150,938 | $123,472 |
+
+On every special day the hour-by-hour plan beats always-Max. A shoulder day is the one where the four block buttons lose money and always-Max finishes slightly green, because the buttons are coarse and the peak is only a little above fuel cost. Turning those thin hours Off is the skill. A gas spike and a windy night punish staying online overnight.
+
 ## How to re-run
 
 ```

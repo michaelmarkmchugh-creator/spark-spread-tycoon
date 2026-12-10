@@ -171,6 +171,21 @@ Strings.Supporter = {
 	testOnly = "This prompts the TEST place pass only. It is a badge and a nameplate. It never sells a restart or extra MW.",
 }
 
+Strings.Day = {
+	ordinaryWord = "Ordinary",
+	ordinarySub = "A normal spread. Bid the shape you know.",
+	heatWord = "Heat wave",
+	heatSub = "Afternoon prices run hot.",
+	shoulderWord = "Shoulder",
+	shoulderSub = "A low spread. Off can be the right bid.",
+	gasWord = "Gas spike",
+	gasSub = "Fuel is expensive. Only the rich hours pay.",
+	windWord = "Windy night",
+	windSub = "Overnight prices can print below $0/MWh.",
+	emergencyWord = "Grid emergency",
+	emergencySub = "Hour ending 15 is capped at $250/MWh.",
+}
+
 Strings.Settings = {
 	title = "Settings",
 	hint = "Reduced motion keeps the flow dots at one speed and shows profit immediately. Colorblind adds a shape next to the status word.",

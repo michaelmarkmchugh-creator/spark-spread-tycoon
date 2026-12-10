@@ -22,7 +22,13 @@ function MarketModel.buildForecast(rng: Rng.Generator): { number }
 end
 
 -- Second return is true when this hour included a random spike (not a scenario adder).
-function MarketModel.clearPrice(rng: Rng.Generator, forecastPrice: number, priceAdder: number): (number, boolean)
+function MarketModel.clearPrice(
+	rng: Rng.Generator,
+	forecastPrice: number,
+	priceAdder: number,
+	floorOverride: number?,
+	cap: number?
+): (number, boolean)
 	local market = Config.Market
 	local noise = (rng() - 0.5) * 2 * market.RealtimeNoiseFraction
 	local spiked = rng() < market.SpikeChancePerHour
@@ -31,7 +37,11 @@ function MarketModel.clearPrice(rng: Rng.Generator, forecastPrice: number, price
 		spike = market.SpikeMinPerMwh + rng() * (market.SpikeMaxPerMwh - market.SpikeMinPerMwh)
 	end
 	local price = forecastPrice * (1 + noise) + priceAdder + spike
-	price = math.max(market.PriceFloorPerMwh, price)
+	local floor = if typeof(floorOverride) == "number" then floorOverride else market.PriceFloorPerMwh
+	price = math.max(floor, price)
+	if typeof(cap) == "number" then
+		price = math.min(price, cap)
+	end
 	return Format.round(price, 2), spiked
 end
 

@@ -6,18 +6,18 @@ One page. Nothing here publishes or merges.
 
 Open the tip of the stack, not an earlier snapshot.
 
-Branch `cursor/overnight-review-tip-cd8b`.
+Branch `cursor/overnight-day-variety-cd8b`.
 
-Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/22
+Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/23
 
-That branch is the tip: integration 2, the checklist, the stricter boot check, and this corrected pointer. Leave pull request 10, 19, and 21 as earlier snapshots.
+That branch is the tip. It adds six market day types on top of the earlier stack. Leave pull request 10, 19, and 22 as earlier snapshots.
 
 `rojo serve`, connect the plugin to `localhost:34873`, press Play. Studio shows the red TEST banner. That is expected. It is not the live place.
 
 ## Ten-minute play
 
 1. You should be standing on the ground with the plant in front of you. An empty dark baseplate means the boot failed. Stop and look at the server output.
-2. The faceplate says Standby, hour ending 01, and every number has a unit. Open Bidding. Set a plan that is not Max all day. Run this plan. The faceplate stays up.
+2. The faceplate says Standby, hour ending 01, and every number has a unit. The day-ahead line names the day type, a word plus a subline. The first day should say Ordinary. Open Bidding. Set a plan that is not Max all day. Run this plan. The faceplate stays up.
 3. Press H, or Walk the yard. The bottom of the screen stays clear for the thumbstick. Walk in the cream door. The shift lead speaks only inside the room. The desk has Bidding, Faceplate, and Trends. Step back outside. The speech goes away.
 4. Settings. Turn on Reduced motion, then Colorblind shapes. The status word gains a mark. Turn them off. They reset when you leave.
 5. Advanced view is off. Turn it on. You should see gas turbine, HRSG, steam turbine, and grid export. Turn it off. The short train and the trends come back.
