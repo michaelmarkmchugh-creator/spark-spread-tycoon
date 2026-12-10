@@ -1,5 +1,5 @@
 --!strict
--- Server entry. The market day starts here.
+-- Server entry. The yard is built before the market day, the board, or any save.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -12,10 +12,14 @@ local function loadModule(parent: Instance, name: string): any
 end
 
 local Config = loadModule(ReplicatedStorage:WaitForChild("Shared"), "Config")
+local Boot = loadModule(script.Parent, "Boot")
+local World = loadModule(script.Parent, "World")
 local RoundService = loadModule(script.Parent, "RoundService")
+local Leaderboard = loadModule(script.Parent, "Leaderboard")
 
 print(("[%s] server started"):format(Config.GameName))
 if Config.isTestPlace() then
 	warn("[SST] TEST BUILD - running in TEST place", game.PlaceId)
 end
-RoundService.start()
+
+Boot.start(World, RoundService, Leaderboard)

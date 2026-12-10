@@ -1661,8 +1661,6 @@ function RoundService.start()
 		skipFlag = true
 	end)
 
-	World.start()
-	Leaderboard.start()
 	Players.PlayerAdded:Connect(onPlayer)
 	Players.PlayerRemoving:Connect(onRemoving)
 	for _, player in Players:GetPlayers() do

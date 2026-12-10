@@ -232,7 +232,7 @@ function Yard.build(): Handles
 	model.Name = "Plant"
 	model.Parent = workspace
 	pcall(function()
-		workspace.StreamingEnabled = true
+		-- StreamingEnabled is a place property (default.project.json), not a runtime write.
 		workspace.StreamingMinRadius = 220
 		model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
 	end)

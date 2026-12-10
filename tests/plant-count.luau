@@ -97,6 +97,12 @@ local Vector2 = {
 	end,
 }
 
+local UDim = {
+	new = function(scale, offset)
+		return { Scale = tonumber(scale) or 0, Offset = tonumber(offset) or 0 }
+	end,
+}
+
 local UDim2 = {
 	new = function(sx, ox, sy, oy)
 		return { sx, ox, sy, oy }
@@ -232,6 +238,8 @@ local function instance(className: string)
 end
 
 local loaded: { [string]: any } = {}
+local useInlineTask = false
+local startupWarnings: { string } = {}
 
 local function loadFile(path: string, scriptInst: any): any
 	if loaded[path] ~= nil then
@@ -247,12 +255,12 @@ local function loadFile(path: string, scriptInst: any): any
 		if name == "TickerBoard" or name == "YardGrade" then
 			return loadFile(ROOT .. "/src/shared/" .. name .. ".luau", target)
 		end
-		if name == "YardDetail" then
-			return loadFile(ROOT .. "/src/server/YardDetail.luau", target)
+		if name == "YardDetail" or name == "Operator" or name == "Yard" or name == "World" or name == "Boot" then
+			return loadFile(ROOT .. "/src/server/" .. name .. ".luau", target)
 		end
 		error("Unsupported module " .. name)
 	end
-	local env = setmetatable({
+	local envFields = {
 		game = game,
 		workspace = workspace,
 		script = scriptInst,
@@ -266,9 +274,29 @@ local function loadFile(path: string, scriptInst: any): any
 		CFrame = CFrame,
 		Color3 = Color3,
 		UDim2 = UDim2,
+		UDim = UDim,
 		Enum = Enum,
 		require = customRequire,
-	}, {
+	}
+	if useInlineTask then
+		envFields.task = {
+			spawn = function(fn: () -> ())
+				fn()
+			end,
+		}
+		envFields.warn = function(...)
+			local parts = { ... }
+			local text = ""
+			for index, part in parts do
+				if index > 1 then
+					text = text .. " "
+				end
+				text = text .. tostring(part)
+			end
+			table.insert(startupWarnings, text)
+		end
+	end
+	local env = setmetatable(envFields, {
 		__index = getfenv(),
 	})
 	local chunk = luau.load(fs.readFile(path), {
@@ -280,7 +308,7 @@ local function loadFile(path: string, scriptInst: any): any
 	return result
 end
 
-return function(): { parts: number, names: { [string]: number }, texts: { [string]: boolean } }
+local function count(): { parts: number, names: { [string]: number }, texts: { [string]: boolean } }
 	loaded = {}
 	local workspace = instance("Workspace")
 	local terrain = instance("Terrain")
@@ -353,3 +381,121 @@ return function(): { parts: number, names: { [string]: number }, texts: { [strin
 	end
 	return { parts = parts, names = names, texts = texts }
 end
+
+local function startup(): { parts: number, storeCalls: number, marketCalls: number, warnings: { string } }
+	useInlineTask = true
+	startupWarnings = {}
+	loaded = {}
+	local workspace = instance("Workspace")
+	local terrain = instance("Terrain")
+	terrain.Name = "Terrain"
+	terrain.Parent = workspace
+	workspace.Terrain = terrain
+	local base = instance("Part")
+	base.Name = "Baseplate"
+	base.Size = vec(300, 20, 300)
+	base.CFrame = cframe(0, -10, 0)
+	base.Parent = workspace
+
+	local replicated = instance("ReplicatedStorage")
+	local shared = instance("Folder")
+	shared.Name = "Shared"
+	shared.Parent = replicated
+	for _, name in { "TickerBoard", "YardGrade" } do
+		local mod = instance("ModuleScript")
+		mod.Name = name
+		mod.Parent = shared
+	end
+
+	local server = instance("Folder")
+	server.Name = "Server"
+	local names = { "YardDetail", "Operator", "Yard", "World", "Boot" }
+	local scripts: { [string]: any } = {}
+	for _, name in names do
+		local mod = instance("ModuleScript")
+		mod.Name = name
+		mod.Parent = server
+		scripts[name] = mod
+	end
+
+	local storeCalls = 0
+	local marketCalls = 0
+	local lighting = instance("Lighting")
+	local runService = instance("RunService")
+	runService.Heartbeat = {
+		Connect = function()
+			return { Disconnect = function() end }
+		end,
+	}
+	local dataStore = instance("DataStoreService")
+	dataStore.GetDataStore = function()
+		storeCalls = storeCalls + 1
+		error("DataStore unavailable")
+	end
+	dataStore.GetOrderedDataStore = function()
+		storeCalls = storeCalls + 1
+		error("DataStore unavailable")
+	end
+	local market = instance("MarketplaceService")
+	market.UserOwnsGamePassAsync = function()
+		marketCalls = marketCalls + 1
+		error("Marketplace unavailable")
+	end
+	local services = {
+		ReplicatedStorage = replicated,
+		Lighting = lighting,
+		RunService = runService,
+		DataStoreService = dataStore,
+		MarketplaceService = market,
+	}
+	local game = {
+		GetService = function(_, name: string)
+			local found = services[name]
+			if found == nil then
+				error("unexpected service " .. name)
+			end
+			return found
+		end,
+		PlaceId = 0,
+	}
+	for _, mod in scripts do
+		mod._workspace = workspace
+		mod._game = game
+	end
+	for _, child in shared:GetChildren() do
+		child._workspace = workspace
+		child._game = game
+	end
+
+	local world = loadFile(ROOT .. "/src/server/World.luau", scripts.World)
+	local boot = loadFile(ROOT .. "/src/server/Boot.luau", scripts.Boot)
+	boot.start(world, {
+		start = function()
+			if workspace:FindFirstChild("Plant") == nil then
+				error("world was not built before DataStores")
+			end
+			game:GetService("DataStoreService"):GetDataStore("SST_PlayerProfile_v1")
+		end,
+	}, {
+		start = function()
+			game:GetService("MarketplaceService"):UserOwnsGamePassAsync(1, 0)
+		end,
+	})
+
+	local plant = workspace:FindFirstChild("Plant")
+	local parts = 0
+	if plant then
+		for _, child in plant:GetDescendants() do
+			if child:IsA("BasePart") then
+				parts = parts + 1
+			end
+		end
+	end
+	useInlineTask = false
+	return { parts = parts, storeCalls = storeCalls, marketCalls = marketCalls, warnings = startupWarnings }
+end
+
+return {
+	count = count,
+	startup = startup,
+}

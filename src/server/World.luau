@@ -67,7 +67,7 @@ local function dusk()
 	air.Haze = 1.4
 	air.Parent = Lighting
 
-	Lighting.Technology = Enum.Technology.Future
+	-- Technology is RobloxScript-only. It is set on Lighting in default.project.json.
 	local bloom = Lighting:FindFirstChild("PlantBloom")
 	if not (bloom and bloom:IsA("BloomEffect")) then
 		if bloom then

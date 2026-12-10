@@ -971,7 +971,8 @@ test("yard equipment sits on the ground, not inside a slab centered at the origi
 	end
 end)
 
-local countPlant = require("./plant-count")
+local plantBench = require("./plant-count")
+local countPlant = plantBench.count
 
 test("the test place is a PlaceId match and does not resolve live products", function()
 	if Config.TEST_PLACE_ID ~= 130060428867324 then
@@ -1057,6 +1058,32 @@ test("the test place is a PlaceId match and does not resolve live products", fun
 	end
 	if string.find(publish, "%d%d%d%d%d%d%d%d") ~= nil or string.find(promote, "%d%d%d%d%d%d%d%d") ~= nil then
 		error("publish scripts must not hardcode a place or universe id")
+	end
+end)
+
+test("the yard still builds when DataStores and Marketplace throw", function()
+	local worldSrc = fs.readFile("src/server/World.luau")
+	if string.find(worldSrc, "Lighting.Technology", 1, true) ~= nil then
+		error("Lighting.Technology is not writable at runtime")
+	end
+	local project = fs.readFile("default.project.json")
+	if string.find(project, '"Technology": "Future"', 1, true) == nil then
+		error("the place file must set Future lighting")
+	end
+	if string.find(project, '"StreamingEnabled": true', 1, true) == nil then
+		error("the place file must enable streaming")
+	end
+	local started = plantBench.startup()
+	if started.parts < 1 then
+		error("world did not build")
+	end
+	if started.storeCalls < 1 or started.marketCalls < 1 then
+		error("startup did not reach the failing services")
+	end
+	for _, message in started.warnings do
+		if string.find(message, "World failed", 1, true) ~= nil then
+			error(message)
+		end
 	end
 end)
 

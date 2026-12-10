@@ -13,6 +13,10 @@
       "StarterPlayerScripts": { "$path": "src/client" }
     },
     "Workspace": {
+      "$properties": {
+        "StreamingEnabled": true,
+        "StreamingMinRadius": 220
+      },
       "Baseplate": {
         "$className": "Part",
         "$properties": {
@@ -51,7 +55,8 @@
         "Ambient": [0.25, 0.25, 0.3],
         "Brightness": 2,
         "GlobalShadows": true,
-        "ClockTime": 18.85
+        "ClockTime": 18.85,
+        "Technology": "Future"
       }
     },
     "SoundService": {
