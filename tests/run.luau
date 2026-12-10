@@ -1,0 +1,1458 @@
+--!strict
+-- Pure-logic checks for the market day. Run with: lune run tests/run.luau
+
+local fs = require("@lune/fs")
+local loadShared = require("./loader")
+
+local Config = loadShared("Config")
+local DebugCommands = loadShared("DebugCommands")
+local Format = loadShared("Format")
+local MarketModel = loadShared("MarketModel")
+local Modifiers = loadShared("Modifiers")
+local Decisions = loadShared("Decisions")
+local HudPolicy = loadShared("HudPolicy")
+local YardGrade = loadShared("YardGrade")
+local PlantModel = loadShared("PlantModel")
+local Rng = loadShared("Rng")
+local Scenarios = loadShared("Scenarios")
+local Career = loadShared("Career")
+local ProfileRecord = loadShared("ProfileRecord")
+local TickerBoard = loadShared("TickerBoard")
+
+type Case = { name: string, fn: () -> () }
+
+local cases: { Case } = {}
+
+local function test(name: string, fn: () -> ())
+	table.insert(cases, { name = name, fn = fn })
+end
+
+local function near(actual: number, expected: number, eps: number?)
+	local limit = if eps then eps else 0.05
+	if math.abs(actual - expected) > limit then
+		error(string.format("expected %.4f, got %.4f", expected, actual))
+	end
+end
+
+local HOURS = Config.Round.MarketHours
+
+test("config arrays cover every market hour", function()
+	if #Config.Plant.DefaultOfferMW ~= HOURS then
+		error("DefaultOfferMW length")
+	end
+	if #Config.Market.ForecastPricePerMwh ~= HOURS then
+		error("ForecastPricePerMwh length")
+	end
+	local roundSeconds = Config.Round.DayAheadSeconds + Config.Round.HourSeconds * HOURS + Config.Round.SummarySeconds
+	if math.abs(roundSeconds - 15 * 60) > 0.01 then
+		error("a market day must be 15 minutes at timescale 1")
+	end
+	for hour = 1, HOURS do
+		local offer = Config.Plant.DefaultOfferMW[hour]
+		if offer ~= 0 and (offer < Config.Plant.MinimumLoadMW or offer > Config.Plant.NameplateMW) then
+			error("Default offer out of range at hour " .. tostring(hour))
+		end
+		if Config.Market.ForecastPricePerMwh[hour] < Config.Market.PriceFloorPerMwh then
+			error("Forecast below the price floor")
+		end
+	end
+end)
+
+test("heat rate rises at part load and in hot air", function()
+	local mods = Modifiers.identity()
+	local full = PlantModel.heatRateBtuPerKwh(Config.Plant.NameplateMW, Config.Plant.AmbientReferenceF, mods)
+	local minLoad = PlantModel.heatRateBtuPerKwh(Config.Plant.MinimumLoadMW, Config.Plant.AmbientReferenceF, mods)
+	local mid = PlantModel.heatRateBtuPerKwh(210, Config.Plant.AmbientReferenceF, mods)
+	local hot = PlantModel.heatRateBtuPerKwh(Config.Plant.NameplateMW, 100, mods)
+	near(full, Config.Plant.FullLoadHeatRateBtuPerKwh, 0.01)
+	if not (minLoad > mid and mid > full) then
+		error("part-load heat rate did not rise")
+	end
+	if hot <= full then
+		error("ambient heat rate did not rise")
+	end
+end)
+
+test("full-load hour matches price times MW minus fuel", function()
+	local result = PlantModel.simulateHour({
+		previousMW = 300,
+		scheduledMW = 300,
+		tripped = false,
+		startupHoursRemaining = 0,
+		ambientF = Config.Plant.AmbientReferenceF,
+		capacityDerateFraction = 0,
+		pricePerMwh = 40,
+		holdSetpoint = false,
+		modifiers = Modifiers.identity(),
+	})
+	-- 300 MW * 6800 Btu/kWh / 1000 = 2040 MMBtu * $3.25.
+	near(result.fuelCost, 2040 * Config.Plant.FuelPriceDollarsPerMmBtu, 0.02)
+	near(result.revenue, 12000, 0.02)
+	near(result.profit, 12000 - result.fuelCost, 0.02)
+	near(result.gtMW + result.stMW, result.outputMW, 0.01)
+	near(result.gtMW, 200, 0.01)
+	near(result.stMW, 100, 0.01)
+	if result.profit <= 0 then
+		error("full load at $40 was not profitable")
+	end
+end)
+
+test("minimum load is costlier per MWh but still defined", function()
+	local result = PlantModel.simulateHour({
+		previousMW = 120,
+		scheduledMW = 120,
+		tripped = false,
+		startupHoursRemaining = 0,
+		ambientF = Config.Plant.AmbientReferenceF,
+		capacityDerateFraction = 0,
+		pricePerMwh = 40,
+		holdSetpoint = false,
+		modifiers = Modifiers.identity(),
+	})
+	local expectedHeat = Config.Plant.FullLoadHeatRateBtuPerKwh * Config.Plant.PartLoadHeatRateMultiplier
+	near(result.heatRateBtuPerKwh, expectedHeat, 0.1)
+	if result.profit <= 0 then
+		error("minimum load at $40 was not profitable")
+	end
+end)
+
+test("offers below minimum load clamp, zero is offline", function()
+	local clamped, note = PlantModel.sanitizeOffer(10)
+	if clamped ~= Config.Plant.MinimumLoadMW or note == "" then
+		error("expected a minimum-load clamp")
+	end
+	local offline, offlineNote = PlantModel.sanitizeOffer(0)
+	if offline ~= 0 or offlineNote ~= "" then
+		error("zero should be a clean offline offer")
+	end
+	local capped = PlantModel.sanitizeOffer(9999)
+	if capped ~= Config.Plant.NameplateMW then
+		error("expected a nameplate cap")
+	end
+	local garbage = PlantModel.sanitizeOffer(0 / 0)
+	if garbage <= 0 then
+		error("non-finite offer should fall back to a safe positive default")
+	end
+end)
+
+test("ramp limits a start from zero and a move between hours", function()
+	local fromZero = PlantModel.simulateHour({
+		previousMW = 0,
+		scheduledMW = 300,
+		tripped = false,
+		startupHoursRemaining = 0,
+		ambientF = 72,
+		capacityDerateFraction = 0,
+		pricePerMwh = 50,
+		holdSetpoint = false,
+		modifiers = Modifiers.identity(),
+	})
+	near(fromZero.outputMW, Config.Plant.RampRateMWPerHour, 0.01)
+	if not fromZero.rampLimited then
+		error("expected ramp limit from zero")
+	end
+
+	local held = PlantModel.simulateHour({
+		previousMW = 0,
+		scheduledMW = 300,
+		tripped = false,
+		startupHoursRemaining = 0,
+		ambientF = 72,
+		capacityDerateFraction = 0,
+		pricePerMwh = 50,
+		holdSetpoint = true,
+		modifiers = Modifiers.identity(),
+	})
+	near(held.outputMW, 300, 0.01)
+
+	local down = PlantModel.simulateHour({
+		previousMW = 300,
+		scheduledMW = 120,
+		tripped = false,
+		startupHoursRemaining = 0,
+		ambientF = 72,
+		capacityDerateFraction = 0,
+		pricePerMwh = 50,
+		holdSetpoint = false,
+		modifiers = Modifiers.identity(),
+	})
+	near(down.outputMW, 300 - Config.Plant.RampRateMWPerHour, 0.01)
+end)
+
+test("offline is instant and burns no fuel", function()
+	local result = PlantModel.simulateHour({
+		previousMW = 300,
+		scheduledMW = 0,
+		tripped = false,
+		startupHoursRemaining = 0,
+		ambientF = 72,
+		capacityDerateFraction = 0,
+		pricePerMwh = 80,
+		holdSetpoint = false,
+		modifiers = Modifiers.identity(),
+	})
+	near(result.outputMW, 0, 0.01)
+	near(result.fuelCost, 0, 0.01)
+	near(result.profit, 0, 0.01)
+end)
+
+test("trip is zero output and startup fuel is finite", function()
+	local tripped = PlantModel.simulateHour({
+		previousMW = 300,
+		scheduledMW = 280,
+		tripped = true,
+		startupHoursRemaining = 0,
+		ambientF = 72,
+		capacityDerateFraction = 0,
+		pricePerMwh = 70,
+		holdSetpoint = false,
+		modifiers = Modifiers.identity(),
+	})
+	near(tripped.outputMW, 0, 0.01)
+	near(tripped.fuelCost, 0, 0.01)
+	near(tripped.revenue, 0, 0.01)
+
+	local starting = PlantModel.simulateHour({
+		previousMW = 0,
+		scheduledMW = 280,
+		tripped = false,
+		startupHoursRemaining = Config.Plant.StartupHours,
+		ambientF = 72,
+		capacityDerateFraction = 0,
+		pricePerMwh = 70,
+		holdSetpoint = false,
+		modifiers = Modifiers.identity(),
+	})
+	near(starting.outputMW, 0, 0.01)
+	near(starting.startupHoursRemaining, Config.Plant.StartupHours - 1, 0.01)
+	if starting.fuelCost <= 0 then
+		error("startup should burn fuel")
+	end
+	if starting.profit >= 0 then
+		error("startup hour should show a fuel cost on the meter")
+	end
+end)
+
+test("filter derate and heat cut available megawatts", function()
+	local cool = PlantModel.availableMW(70, 0, Modifiers.identity())
+	near(cool, Config.Plant.NameplateMW, 0.01)
+	local derated = PlantModel.availableMW(70, 0.18, Modifiers.identity())
+	near(derated, Config.Plant.NameplateMW * 0.82, 0.01)
+	local hot = PlantModel.availableMW(102, 0, Modifiers.identity())
+	if hot >= cool then
+		error("heat should derate capacity")
+	end
+	local absurd = PlantModel.availableMW(70, 0.99, Modifiers.identity())
+	local floor = Config.Plant.NameplateMW * (1 - Config.Plant.MaxScenarioDerateFraction)
+	if absurd + 0.01 < floor * Config.Plant.MinimumCapacityFraction then
+		error("derate cap failed open")
+	end
+	if absurd <= 0 then
+		error("derate must not zero the unit")
+	end
+end)
+
+test("battery cushion is capped and disabled modifiers do nothing", function()
+	local cushion = Modifiers.sanitize({
+		capacityMultiplier = 1,
+		heatRateMultiplier = 1,
+		fuelPriceMultiplier = 1,
+		tripRevenueCushionFraction = 5,
+	})
+	local covered = PlantModel.simulateHour({
+		previousMW = 0,
+		scheduledMW = 200,
+		tripped = true,
+		startupHoursRemaining = 0,
+		ambientF = 72,
+		capacityDerateFraction = 0,
+		pricePerMwh = 50,
+		holdSetpoint = false,
+		modifiers = cushion,
+	})
+	near(covered.revenue, 200 * 50, 0.02)
+	if covered.revenue > 200 * 50 + 0.01 then
+		error("cushion paid more than the lost energy")
+	end
+
+	local disabled = Modifiers.fromEntitlements({ "BatteryBackup", "PremiumFuelBlend" })
+	local plain = Modifiers.identity()
+	if disabled.tripRevenueCushionFraction ~= plain.tripRevenueCushionFraction then
+		error("disabled battery changed the cushion")
+	end
+	if disabled.heatRateMultiplier ~= plain.heatRateMultiplier then
+		error("disabled fuel blend changed heat rate")
+	end
+	if Config.FutureModifiers.BatteryBackup.Enabled ~= false then
+		error("BatteryBackup must ship disabled")
+	end
+	if Config.FutureModifiers.PremiumFuelBlend.Enabled ~= false then
+		error("PremiumFuelBlend must ship disabled")
+	end
+	if Config.GamePassIds.Live.Supporter ~= 0 or Config.GamePassIds.Test.Supporter ~= 0 then
+		error("Supporter pass ids must stay 0 until Mike pastes them")
+	end
+	if Config.gamePassId("Supporter") ~= 0 or Config.productId("Supporter") ~= 0 then
+		error("unset place must not resolve a pass or product")
+	end
+end)
+
+local function basePrices(): { number }
+	local prices = table.create(HOURS, 0)
+	for hour = 1, HOURS do
+		prices[hour] = Config.Market.ForecastPricePerMwh[hour]
+	end
+	return prices
+end
+
+local function playDay(options: {
+	schedule: { number },
+	prices: { number },
+	tripHour: number?,
+	restartHour: number?,
+	filterStart: number?,
+	filterEnd: number?,
+	heatStart: number?,
+	heatHours: number?,
+}): (number, { any })
+	local previous = 0
+	local startup = 0
+	local tripped = false
+	local total = 0
+	local results = {}
+	for hour = 1, HOURS do
+		if options.tripHour == hour then
+			tripped = true
+			startup = 0
+		end
+		if options.restartHour == hour then
+			tripped = false
+			startup = Config.Plant.StartupHours
+		end
+		local derate = 0
+		if
+			options.filterStart
+			and hour >= options.filterStart
+			and (options.filterEnd == nil or hour < options.filterEnd)
+		then
+			derate = 0.18
+		end
+		local ambient = Config.Plant.DefaultAmbientF
+		local price = options.prices[hour]
+		if
+			options.heatStart
+			and options.heatHours
+			and hour >= options.heatStart
+			and hour < options.heatStart + options.heatHours
+		then
+			ambient = 102
+			price = price + 95
+		end
+		local result = PlantModel.simulateHour({
+			previousMW = previous,
+			scheduledMW = options.schedule[hour],
+			tripped = tripped,
+			startupHoursRemaining = startup,
+			ambientF = ambient,
+			capacityDerateFraction = derate,
+			pricePerMwh = price,
+			holdSetpoint = hour == 1 and not tripped and startup == 0,
+			modifiers = Modifiers.identity(),
+		})
+		previous = result.outputMW
+		startup = result.startupHoursRemaining
+		tripped = result.tripped
+		total = total + result.profit
+		results[hour] = result
+	end
+	return total, results
+end
+
+test("default day stays green at the forecast and at the price floor", function()
+	local total, hours = playDay({
+		schedule = Config.Plant.DefaultOfferMW,
+		prices = basePrices(),
+	})
+	for hour = 1, HOURS do
+		if hours[hour].profit < -0.05 then
+			error(string.format("hour %d profit %.2f", hour, hours[hour].profit))
+		end
+	end
+	if total < 12000 then
+		error(string.format("default day profit too low: %.0f", total))
+	end
+	print(string.format("  default-day profit %s", Format.money(total)))
+
+	local floored = table.create(HOURS, Config.Market.PriceFloorPerMwh)
+	local floorTotal = playDay({
+		schedule = Config.Plant.DefaultOfferMW,
+		prices = floored,
+	})
+	if floorTotal <= 0 then
+		error("default schedule lost money at the price floor")
+	end
+end)
+
+test("a trip plus a free restart still finishes ahead", function()
+	local total = playDay({
+		schedule = Config.Plant.DefaultOfferMW,
+		prices = basePrices(),
+		tripHour = 8,
+		restartHour = 9,
+	})
+	if total <= 0 then
+		error(string.format("trip day was not positive: %.0f", total))
+	end
+	local ignored = playDay({
+		schedule = Config.Plant.DefaultOfferMW,
+		prices = basePrices(),
+		tripHour = 8,
+	})
+	if ignored <= 0 then
+		error("an unrecovered trip should strand profit, not create a loss")
+	end
+end)
+
+test("filter and heat wave days stay positive and a filter costs output", function()
+	local clean = playDay({
+		schedule = Config.Plant.DefaultOfferMW,
+		prices = basePrices(),
+	})
+	local filtered = playDay({
+		schedule = Config.Plant.DefaultOfferMW,
+		prices = basePrices(),
+		filterStart = 3,
+	})
+	if filtered <= 0 or filtered >= clean then
+		error(string.format("filter day %.0f vs clean %.0f", filtered, clean))
+	end
+	local hot = playDay({
+		schedule = Config.Plant.DefaultOfferMW,
+		prices = basePrices(),
+		heatStart = 8,
+		heatHours = 4,
+	})
+	if hot <= 0 then
+		error("heat wave day lost money")
+	end
+end)
+
+test("real-time prices never print below the floor", function()
+	for seed = 1, 40 do
+		local rng = Rng.new(seed * 7919)
+		local forecast = MarketModel.buildForecast(rng)
+		if #forecast ~= HOURS then
+			error("forecast length")
+		end
+		for hour = 1, HOURS do
+			local price, spiked = MarketModel.clearPrice(rng, forecast[hour], 0)
+			if price < Config.Market.PriceFloorPerMwh - 0.001 then
+				error("price below floor")
+			end
+			if spiked and price < forecast[hour] then
+				error("a spike should not cut the price")
+			end
+		end
+		local withWave = MarketModel.clearPrice(Rng.new(seed), forecast[1], 95)
+		if withWave < Config.Market.PriceFloorPerMwh + 90 then
+			error("heat-wave adder missing")
+		end
+	end
+end)
+
+test("scenario list is data-driven and every response is free", function()
+	local problem = Scenarios.validate()
+	if problem then
+		error(problem)
+	end
+	local filter = Scenarios.get("CloggedFuelGasFilter")
+	local heat = Scenarios.get("HeatWave")
+	local trip = Scenarios.get("UnitTrip")
+	if filter == nil or heat == nil or trip == nil then
+		error("missing a required scenario")
+	end
+	for _, scenario in Scenarios.all() do
+		for _, response in scenario.responses do
+			local lower = string.lower(response.label)
+			if string.find(lower, "(free)", 1, true) or string.find(lower, "robux", 1, true) then
+				error("cost belongs beside the button, not in the label: " .. response.label)
+			end
+			if response.cost < 0 then
+				error("negative repair cost")
+			end
+		end
+	end
+	if #filter.responses ~= 2 or #heat.responses ~= 2 or #trip.responses ~= 3 then
+		error("each alarm needs its real choices, and the trip needs the bypass")
+	end
+	local bypass = trip.responses[3]
+	if bypass.id ~= "BypassTrip" or bypass.label ~= "Bypass trip in DCS" then
+		error("bypass label")
+	end
+	if bypass.cost ~= 0 or bypass.badge ~= "HIGH RISK" then
+		error("bypass is free and marked high risk")
+	end
+	if bypass.detail ~= "Protection trips exist for a reason." then
+		error(bypass.detail)
+	end
+	if filter.responses[1].cost ~= 0 or trip.responses[1].cost ~= 0 then
+		error("shipped repairs are free")
+	end
+	for _, response in heat.responses do
+		if response.cost ~= 0 then
+			error("heat wave choices are free")
+		end
+	end
+	if filter.scope ~= "Unit" or trip.scope ~= "Unit" or heat.scope ~= "Market" then
+		error("scenario scope")
+	end
+	local effects = Scenarios.combine({
+		{
+			id = "CloggedFuelGasFilter",
+			startedHour = 4,
+			endsHour = nil,
+			resolved = false,
+			acknowledged = false,
+			recovering = false,
+		},
+		{
+			id = "UnitTrip",
+			startedHour = 8,
+			endsHour = nil,
+			resolved = false,
+			acknowledged = false,
+			recovering = true,
+		},
+	})
+	if effects.derate < 0.17 then
+		error("filter derate missing")
+	end
+	if effects.trip then
+		error("a restarting unit should not stay tripped")
+	end
+	local queued = Scenarios.plan(Rng.new(3), "Unit", 1, 1)
+	if #queued < 1 then
+		error("planner produced no unit event")
+	end
+	if Scenarios.resolveId("trip") ~= "UnitTrip" then
+		error("alias")
+	end
+	if Scenarios.resolveId("heat") ~= "HeatWave" then
+		error("heat alias")
+	end
+end)
+
+test("debug command parser", function()
+	local trip = DebugCommands.parse("/force trip")
+	if trip == nil or trip.kind ~= "force" or trip.scenarioId ~= "UnitTrip" then
+		error("force trip")
+	end
+	local heat = DebugCommands.parse("  /Force HEAT ")
+	if heat == nil or heat.scenarioId ~= "HeatWave" then
+		error("force heat")
+	end
+	local filter = DebugCommands.parse("/force filter")
+	if filter == nil or filter.scenarioId ~= "CloggedFuelGasFilter" then
+		error("force filter")
+	end
+	if DebugCommands.parse("hello /force trip") ~= nil then
+		error("commands must be the whole message")
+	end
+	local skip = DebugCommands.parse("/skip")
+	if skip == nil or skip.kind ~= "skip" then
+		error("skip")
+	end
+	local scale = DebugCommands.parse("/timescale 12")
+	if scale == nil or scale.timeScale ~= 12 then
+		error("timescale")
+	end
+	local bad = DebugCommands.parse("/timescale 0")
+	if bad == nil or bad.kind ~= "invalid" then
+		error("bad timescale should explain itself")
+	end
+end)
+
+test("money and clock formatting", function()
+	if Format.money(0) ~= "$0" then
+		error(Format.money(0))
+	end
+	if Format.money(1234) ~= "$1,234" then
+		error(Format.money(1234))
+	end
+	if Format.money(-500) ~= "-$500" then
+		error(Format.money(-500))
+	end
+	if Format.money(1000000) ~= "$1,000,000" then
+		error(Format.money(1000000))
+	end
+	if Format.deltaMoney(20) ~= "+$20" then
+		error(Format.deltaMoney(20))
+	end
+	if Format.clock(90) ~= "1:30" then
+		error(Format.clock(90))
+	end
+	if Format.hourName(1) ~= "12am" or Format.hourName(13) ~= "12pm" or Format.hourName(24) ~= "11pm" then
+		error("hour labels")
+	end
+	if Format.repairCost(0) ~= "FREE" or Format.repairCost(-5) ~= "FREE" then
+		error(Format.repairCost(0))
+	end
+	if Format.repairCost(12000) ~= "$12,000" then
+		error(Format.repairCost(12000))
+	end
+	if Format.impact(0) ~= "FREE" or Format.impact(200) ~= "FREE" then
+		error(Format.impact(0))
+	end
+	if Format.impact(-18000) ~= "-$18k est." then
+		error(Format.impact(-18000))
+	end
+	if Format.impact(800) ~= "+$800 est." then
+		error(Format.impact(800))
+	end
+end)
+
+test("day blocks cover the day and follow the forecast", function()
+	local seen = {}
+	for hour = 1, HOURS do
+		seen[hour] = 0
+	end
+	local blocks = PlantModel.blocks()
+	if #blocks ~= 4 then
+		error("expected 4 day blocks")
+	end
+	for _, block in blocks do
+		if block.firstHour > block.lastHour then
+			error(block.id)
+		end
+		for hour = block.firstHour, block.lastHour do
+			seen[hour] = (seen[hour] or 0) + 1
+		end
+	end
+	for hour = 1, HOURS do
+		if seen[hour] ~= 1 then
+			error("hour " .. tostring(hour) .. " is in " .. tostring(seen[hour]) .. " blocks")
+		end
+	end
+	local medium = PlantModel.levelMW("Medium")
+	local low = PlantModel.levelMW("Low")
+	local maxMW = PlantModel.levelMW("Max")
+	if medium == nil or low == nil or maxMW == nil then
+		error("levels")
+	end
+	if not (low < medium and medium < maxMW) then
+		error("level order")
+	end
+	if PlantModel.levelMW("Nope") ~= nil then
+		error("unknown level")
+	end
+
+	local recommended = PlantModel.recommendBlocks(Config.Market.ForecastPricePerMwh)
+	if recommended.Overnight ~= "Medium" or recommended.Morning ~= "Max" then
+		error("morning plan")
+	end
+	if recommended.Afternoon ~= "Max" or recommended.Evening ~= "Medium" then
+		error("evening plan")
+	end
+
+	local dipped = table.clone(Config.Market.ForecastPricePerMwh)
+	for hour = 1, HOURS do
+		dipped[hour] = dipped[hour] * 0.97
+	end
+	local still = PlantModel.recommendBlocks(dipped)
+	for _, block in blocks do
+		if still[block.id] ~= recommended[block.id] then
+			error("forecast wobble changed " .. block.id)
+		end
+	end
+
+	local planned = PlantModel.scheduleFromBlocks(recommended)
+	if #planned ~= HOURS then
+		error("plan length")
+	end
+	for hour = 1, HOURS do
+		local allowed = false
+		for _, level in PlantModel.levelOrder() do
+			if planned[hour] == PlantModel.levelMW(level) then
+				allowed = true
+			end
+		end
+		if not allowed then
+			error("hour " .. tostring(hour) .. " is not a block level")
+		end
+	end
+	for _, block in blocks do
+		if PlantModel.inferBlockLevel(planned, block.firstHour, block.lastHour) ~= recommended[block.id] then
+			error("infer " .. block.id)
+		end
+	end
+
+	local total, hours = playDay({
+		schedule = planned,
+		prices = basePrices(),
+	})
+	for hour = 1, HOURS do
+		if hours[hour].profit < -0.05 then
+			error(string.format("block plan hour %d profit %.2f", hour, hours[hour].profit))
+		end
+	end
+	if total < 12000 then
+		error(string.format("block plan profit too low: %.0f", total))
+	end
+	print(string.format("  block-plan profit %s", Format.money(total)))
+end)
+
+test("tutorial is three short steps", function()
+	if #Config.Tutorial ~= 3 then
+		error("tutorial length")
+	end
+	local expected = {
+		"Pick how hard to run in each part of the day.",
+		"Prices can spike, and alarms can hit.",
+		"Fix alarms for free and beat your best day.",
+	}
+	for index, sentence in expected do
+		if Config.Tutorial[index].Body ~= sentence then
+			error(Config.Tutorial[index].Body)
+		end
+	end
+end)
+
+test("presets stay inside plant limits", function()
+	for _, name in { "Recommended", "FullLoad", "Eco", "OfflineOvernight" } do
+		local schedule = PlantModel.presetSchedule(name)
+		if schedule == nil or #schedule ~= HOURS then
+			error(name)
+		end
+		for hour = 1, HOURS do
+			local mw = schedule[hour]
+			if mw ~= 0 and (mw < Config.Plant.MinimumLoadMW or mw > Config.Plant.NameplateMW) then
+				error(name .. " hour " .. tostring(hour))
+			end
+		end
+	end
+	local overnight = PlantModel.presetSchedule("OfflineOvernight")
+	if overnight == nil or overnight[1] ~= 0 or overnight[Config.Plant.OvernightOfflineHours] ~= 0 then
+		error("overnight preset")
+	end
+	if overnight[Config.Plant.OvernightOfflineHours + 1] == 0 then
+		error("overnight preset cleared the daytime")
+	end
+	local trimmed = PlantModel.trimOffer(300, 246.2)
+	if trimmed ~= 246 then
+		error("trim")
+	end
+end)
+
+test("bypassing a trip is a worse bet than either restart", function()
+	local percent = Config.Decisions.BypassDamagePercent
+	if percent < 50 or percent > 60 then
+		error("damage chance should stay in the 50-60% range")
+	end
+	local hits = 0
+	local total = 0
+	for hour = 1, HOURS do
+		for daySeed = 0, 99 do
+			total = total + 1
+			local damaged = Decisions.bypassDamaged(hour, daySeed)
+			if damaged ~= Decisions.bypassDamaged(hour, daySeed) then
+				error("bypass roll is not deterministic")
+			end
+			if damaged then
+				hits = hits + 1
+			end
+		end
+	end
+	if hits ~= total * percent / 100 then
+		error(string.format("expected %d damage rolls, got %d", total * percent / 100, hits))
+	end
+	local prices = { Config.Market.PriceFloorPerMwh, 80, 400 }
+	local hourCounts = { 1, 12, HOURS }
+	local megawatts = { Config.Plant.NameplateMW, Config.Plant.MinimumLoadMW }
+	for _, price in prices do
+		for _, hoursLeft in hourCounts do
+			for _, mw in megawatts do
+				local expected = Decisions.bypassExpectedImpact(price, mw, hoursLeft)
+				for daySeed = 1, 12 do
+					for startedHour = 1, HOURS, 5 do
+						local hot = Decisions.impact("HotRestart", price, mw, hoursLeft, startedHour, daySeed)
+						local look = Decisions.impact("InvestigateFirst", price, mw, hoursLeft, startedHour, daySeed)
+						if not (expected < hot and expected < look) then
+							error(
+								string.format(
+									"bypass EV %.0f is not worse than hot %.0f and investigate %.0f at $%.0f, %d MW, %d h",
+									expected,
+									hot,
+									look,
+									price,
+									mw,
+									hoursLeft
+								)
+							)
+						end
+					end
+				end
+			end
+		end
+	end
+	local swap = Decisions.impact("SwapFilterNow", 80, 300, 4, 6, 1)
+	local derated = Decisions.impact("RunDerated", 80, 300, 4, 6, 1)
+	if swap >= 0 or derated >= 0 then
+		error("filter choices should cost the day")
+	end
+	if Decisions.filterShouldTrip(Config.Decisions.FilterTripAfterHours - 1) then
+		error("filter trips too early")
+	end
+	if not Decisions.filterShouldTrip(Config.Decisions.FilterTripAfterHours) then
+		error("filter should trip at the deadline")
+	end
+	local repeated = Decisions.repeatTrip(4, 0)
+	if repeated ~= Decisions.repeatTrip(4, 0) then
+		error("repeat trip roll")
+	end
+end)
+
+test("the faceplate stays up after Run this plan and a closed one stays closed", function()
+	local function phase(state, name)
+		return HudPolicy.reduce(state, { kind = "phase", phase = name })
+	end
+	local planning = phase(HudPolicy.initial(), "DayAhead")
+	if not planning.panelOpen then
+		error("day-ahead opens the faceplate")
+	end
+	local ran = HudPolicy.reduce(planning, { kind = "runPlan" })
+	if not ran.panelOpen then
+		error("Run this plan keeps the dashboard up")
+	end
+	local realtime = phase(ran, "RealTime")
+	if not realtime.panelOpen then
+		error("real-time keeps an open faceplate")
+	end
+	local closed = HudPolicy.reduce(realtime, { kind = "close" })
+	if closed.panelOpen then
+		error("Close dismisses the faceplate")
+	end
+	local nextHour = phase(closed, "RealTime")
+	if nextHour.panelOpen then
+		error("an hour tick must not reopen a closed faceplate")
+	end
+	local afterAlarm = HudPolicy.reduce(nextHour, { kind = "alarm" })
+	if afterAlarm.panelOpen then
+		error("an alarm must not reopen a closed faceplate")
+	end
+	local summary = phase(closed, "Summary")
+	if not summary.panelOpen or summary.summaryDismissed then
+		error("the summary opens the faceplate")
+	end
+	local walking = HudPolicy.reduce(summary, { kind = "close" })
+	if walking.panelOpen then
+		error("the yard button hides the summary faceplate")
+	end
+	local nextDay = phase(walking, "DayAhead")
+	if not nextDay.panelOpen then
+		error("the next day-ahead opens a fresh faceplate")
+	end
+	if HudPolicy.showAlarm(true, false) or HudPolicy.showAlarm(false, true) then
+		error("a choice or Hide closes the alarm banner")
+	end
+	if not HudPolicy.showAlarm(false, false) then
+		error("an unanswered alarm stays up")
+	end
+end)
+
+test("yard equipment sits on the ground, not inside a slab centered at the origin", function()
+	local grade = YardGrade.GRADE
+	local thick = YardGrade.THICKNESS
+	local center = YardGrade.baseplateCenterY(thick)
+	local top = YardGrade.groundTop(center, thick)
+	if math.abs(top - grade) > 1e-6 then
+		error("baseplate top must be the grade")
+	end
+	local originTop = YardGrade.groundTop(0, thick)
+	if originTop <= grade then
+		error("a slab centered at the origin is the bury bug")
+	end
+	local spawnBottom = YardGrade.spawnCenterY(1) - 0.5
+	if spawnBottom < grade - 1e-6 then
+		error("spawn is inside the ground")
+	end
+
+	local flat = string.gsub(fs.readFile("src/server/Yard.luau"), "%s+", " ")
+	if not string.find(flat, "YardGrade.baseplateCenterY", 1, true) then
+		error("the yard must seat the baseplate from YardGrade")
+	end
+	local seen = 0
+	local function consider(name: string, centerY: number, extentY: number)
+		seen = seen + 1
+		local bottom = centerY - extentY / 2
+		if bottom < grade - 1e-3 then
+			error(string.format("%s bottom %.2f is below grade %.2f", name, bottom, grade))
+		end
+	end
+	local centers: { [string]: number } = {}
+	for varName, y in string.gmatch(flat, "local (%w+) = CFrame%.new%([%d%.%-]+, ([%d%.%-]+),") do
+		centers[varName] = tonumber(y) :: number
+	end
+	for name, sy, y in
+		string.gmatch(
+			flat,
+			'block%s*%(%s*%w+,%s*"([^"]+)",%s*Vector3%.new%([%d%.%-]+,%s*([%d%.%-]+),%s*[%d%.%-]+%),%s*CFrame%.new%([%d%.%-]+,%s*([%d%.%-]+),'
+		)
+	do
+		consider(name, tonumber(y) :: number, tonumber(sy) :: number)
+	end
+	for name, sy, varName in
+		string.gmatch(
+			flat,
+			'block%s*%(%s*%w+,%s*"([^"]+)",%s*Vector3%.new%([%d%.%-]+,%s*([%d%.%-]+),%s*[%d%.%-]+%),%s*(%w+),%s*Color3'
+		)
+	do
+		local y = centers[varName]
+		if y == nil then
+			error("missing center for " .. name)
+		end
+		consider(name, y, tonumber(sy) :: number)
+	end
+	for name, sy, y in
+		string.gmatch(
+			flat,
+			'wedge%s*%(%s*%w+,%s*"([^"]+)",%s*Vector3%.new%([%d%.%-]+,%s*([%d%.%-]+),%s*[%d%.%-]+%),%s*CFrame%.new%([%d%.%-]+,%s*([%d%.%-]+),'
+		)
+	do
+		consider(name, tonumber(y) :: number, tonumber(sy) :: number)
+	end
+	for name, sy, y in
+		string.gmatch(
+			flat,
+			'neon%s*%([^,]+,%s*"([^"]+)",%s*Vector3%.new%([%d%.%-]+,%s*([%d%.%-]+),%s*[%d%.%-]+%),%s*CFrame%.new%([%d%.%-]+,%s*([%d%.%-]+),'
+		)
+	do
+		consider(name, tonumber(y) :: number, tonumber(sy) :: number)
+	end
+	-- Horizontal cylinders: world-up extent is the diameter.
+	for name, diameter, y in
+		string.gmatch(
+			flat,
+			'cylinder%s*%(%s*%w+,%s*"([^"]+)",%s*[%d%.%-]+,%s*([%d%.%-]+),%s*CFrame%.new%([%d%.%-]+,%s*([%d%.%-]+),'
+		)
+	do
+		consider(name, tonumber(y) :: number, tonumber(diameter) :: number)
+	end
+	-- Upright cylinders: world-up extent is the length. stackBase Y is 28.
+	for name, length, rise in
+		string.gmatch(
+			flat,
+			'cylinder%s*%(%s*model,%s*"([^"]+)",%s*([%d%.%-]+),%s*[%d%.%-]+,%s*up%(stackBase %+ Vector3%.new%(0,%s*([%d%.%-]+),'
+		)
+	do
+		consider(name, 28 + (tonumber(rise) :: number), tonumber(length) :: number)
+	end
+	for baseY in string.gmatch(flat, "poleLight%s*%(%s*model,%s*Vector3%.new%([^,]+,%s*([%d%.%-]+),") do
+		consider("YardPole", (tonumber(baseY) :: number) + 7, 14)
+	end
+	local towers = 0
+	for y in string.gmatch(flat, "CFrame%.new%(x,%s*([%d%.%-]+),%s*%-40%)") do
+		consider("SwitchTower", tonumber(y) :: number, 16)
+		towers = towers + 1
+	end
+	for y in string.gmatch(flat, "CFrame%.new%(84,%s*([%d%.%-]+),%s*%-40%)") do
+		consider("LineTower", tonumber(y) :: number, 18)
+		towers = towers + 1
+	end
+	if towers < 2 then
+		error("switchyard towers were not checked")
+	end
+	if seen < 24 then
+		error("yard parser only saw " .. tostring(seen) .. " parts")
+	end
+	for _, token in { "GT1", "HRSG1", "ST1", "FilterHouse", "Stack" } do
+		if string.find(flat, token, 1, true) == nil then
+			error("yard is missing " .. token)
+		end
+	end
+end)
+
+local plantBench = require("./plant-count")
+local countPlant = plantBench.count
+
+test("the test place is a PlaceId match and does not resolve live products", function()
+	if Config.TEST_PLACE_ID ~= 130060428867324 then
+		error("TEST_PLACE_ID must be the private test place")
+	end
+	if Config.TEST_UNIVERSE_ID ~= 10783573649 then
+		error("TEST_UNIVERSE_ID must be the private test universe")
+	end
+	local savedId = Config.TEST_PLACE_ID
+	local savedLiveProduct = Config.ProductIds.Live.Widget
+	local savedTestProduct = Config.ProductIds.Test.Widget
+	local savedLivePass = Config.GamePassIds.Live.Supporter
+	local savedTestPass = Config.GamePassIds.Test.Supporter
+	local env = getfenv(Config.isTestPlace)
+	local savedGame = env.game
+	local function finish()
+		Config.TEST_PLACE_ID = savedId
+		Config.ProductIds.Live.Widget = savedLiveProduct
+		Config.ProductIds.Test.Widget = savedTestProduct
+		Config.GamePassIds.Live.Supporter = savedLivePass
+		Config.GamePassIds.Test.Supporter = savedTestPass
+		env.game = savedGame
+	end
+	Config.TEST_PLACE_ID = 88001
+	Config.ProductIds.Live.Widget = 555001
+	Config.ProductIds.Test.Widget = 0
+	Config.GamePassIds.Live.Supporter = 4242
+	Config.GamePassIds.Test.Supporter = 0
+	env.game = { PlaceId = 0 }
+	if Config.isTestPlace() then
+		finish()
+		error("place 0 is not the test place")
+	end
+	if Config.dataStoreName("PlayerProfile") ~= "SST_PlayerProfile_v1" then
+		finish()
+		error("a non-test place keeps the live DataStore name")
+	end
+	env.game = { PlaceId = 123 }
+	if Config.isTestPlace() then
+		finish()
+		error("a different place is not the test place")
+	end
+	if Config.productId("Widget") ~= 555001 then
+		finish()
+		error("live place should resolve the live product id")
+	end
+	env.game = { PlaceId = 88001 }
+	if not Config.isTestPlace() then
+		finish()
+		error("the matching place id is the test place")
+	end
+	if Config.productId("Widget") ~= 0 then
+		finish()
+		error("test place must not resolve a live product id")
+	end
+	if Config.gamePassId("Supporter") ~= 0 then
+		finish()
+		error("test place must not resolve a live pass id")
+	end
+	if Config.dataStoreName("PlayerProfile") ~= "TEST_SST_PlayerProfile_v1" then
+		finish()
+		error("test place prefixes DataStores")
+	end
+	if Config.dataStoreName("DailyPrefix") ~= "TEST_SST_DailyProfit_v1_" then
+		finish()
+		error("test place prefixes the daily store")
+	end
+	finish()
+	local publish = fs.readFile("scripts/publish-test.sh")
+	local promote = fs.readFile("scripts/promote-to-live.sh")
+	for _, token in { "ROBLOX_TEST_PUBLISH_KEY", "SST_TEST_UNIVERSE_ID", "SST_TEST_PLACE_ID" } do
+		if string.find(publish, token, 1, true) == nil then
+			error("publish-test.sh is missing " .. token)
+		end
+	end
+	if string.find(publish, "SST_LIVE", 1, true) ~= nil then
+		error("publish-test.sh must not know about the live place")
+	end
+	for _, token in { "ROBLOX_LIVE_PUBLISH_KEY", "SST_LIVE_UNIVERSE_ID", "SST_LIVE_PLACE_ID", "PUBLISH LIVE" } do
+		if string.find(promote, token, 1, true) == nil then
+			error("promote-to-live.sh is missing " .. token)
+		end
+	end
+	if string.find(publish, "%d%d%d%d%d%d%d%d") ~= nil or string.find(promote, "%d%d%d%d%d%d%d%d") ~= nil then
+		error("publish scripts must not hardcode a place or universe id")
+	end
+end)
+
+test("the yard still builds when DataStores and Marketplace throw", function()
+	local worldSrc = fs.readFile("src/server/World.luau")
+	if string.find(worldSrc, "Lighting.Technology", 1, true) ~= nil then
+		error("Lighting.Technology is not writable at runtime")
+	end
+	local project = fs.readFile("default.project.json")
+	if string.find(project, '"Technology": "Future"', 1, true) == nil then
+		error("the place file must set Future lighting")
+	end
+	if string.find(project, '"StreamingEnabled": true', 1, true) == nil then
+		error("the place file must enable streaming")
+	end
+	local started = plantBench.startup()
+	if started.parts < 1 then
+		error("world did not build")
+	end
+	if started.storeCalls < 1 or started.marketCalls < 1 then
+		error("startup did not reach the failing services")
+	end
+	for _, message in started.warnings do
+		if string.find(message, "World failed", 1, true) ~= nil then
+			error(message)
+		end
+	end
+end)
+
+test("plant detail stays dense enough for a phone", function()
+	local built = countPlant()
+	if built.parts < 1500 or built.parts > 3000 then
+		error("plant part count " .. tostring(built.parts) .. " is outside 1500-3000")
+	end
+	local function need(name: string, least: number)
+		local have = built.names[name] or 0
+		if have < least then
+			error(name .. " count " .. tostring(have))
+		end
+	end
+	need("Seam", 40)
+	need("FanBlade", 12)
+	need("FilterMedia", 20)
+	need("SilencerSteam", 4)
+	need("Conductor", 8)
+	need("Grate", 20)
+	if built.texts["Spark Spread Energy Center"] ~= true then
+		error("missing the site sign")
+	end
+	if built.texts["Danger: high voltage"] ~= true then
+		error("missing the high voltage sign")
+	end
+	if built.texts["Hearing protection required"] ~= true then
+		error("missing the hearing sign")
+	end
+end)
+
+test("control-room sign is a 2x2 hour, price, load, and output board", function()
+	local hourLine, loadLine, priceLine, outputLine = TickerBoard.cells(TickerBoard.blank())
+	if hourLine ~= "Hour ending —" or loadLine ~= "Load —%" then
+		error(hourLine .. " / " .. loadLine)
+	end
+	if priceLine ~= "Real-time price $—/MWh" or outputLine ~= "Output — MW" then
+		error(priceLine .. " / " .. outputLine)
+	end
+
+	local live = {
+		hourEnding = 8,
+		price = 48,
+		loadPercent = TickerBoard.loadPercent(210, 300),
+		outputMW = 210,
+		spiked = false,
+		summary = false,
+	}
+	hourLine, loadLine, priceLine, outputLine = TickerBoard.cells(live)
+	if hourLine ~= "Hour ending 08" then
+		error(hourLine)
+	end
+	if loadLine ~= "Load 70%" then
+		error(loadLine)
+	end
+	if priceLine ~= "Real-time price $48.00/MWh" then
+		error(priceLine)
+	end
+	if outputLine ~= "Output 210 MW" then
+		error(outputLine)
+	end
+	if TickerBoard.loadPercent(0, 300) ~= 0 or TickerBoard.loadPercent(-5, 300) ~= 0 then
+		error("offline load")
+	end
+	if TickerBoard.loadPercent(400, 246) ~= 100 then
+		error("load caps at the available capacity")
+	end
+	local offline = {
+		hourEnding = 24,
+		price = 180.5,
+		loadPercent = 0,
+		outputMW = 0,
+		spiked = true,
+		summary = false,
+	}
+	hourLine, loadLine, priceLine, outputLine = TickerBoard.cells(offline)
+	if hourLine ~= "Hour ending 24" or loadLine ~= "Load 0%" then
+		error(hourLine .. " / " .. loadLine)
+	end
+	if priceLine ~= "Real-time price $180.50/MWh" or outputLine ~= "Output 0 MW" then
+		error(priceLine .. " / " .. outputLine)
+	end
+	if TickerBoard.signature(live) ~= TickerBoard.signature(live) then
+		error("signature should be stable")
+	end
+	if TickerBoard.signature(live) == TickerBoard.signature(offline) then
+		error("a price or hour change must change the signature")
+	end
+	local spiked = {
+		hourEnding = live.hourEnding,
+		price = live.price,
+		loadPercent = live.loadPercent,
+		outputMW = live.outputMW,
+		spiked = true,
+		summary = false,
+	}
+	if TickerBoard.signature(live) == TickerBoard.signature(spiked) then
+		error("spike flag is part of the scene key")
+	end
+	local _, _, spikedPrice = TickerBoard.cells(spiked)
+	if spikedPrice ~= "Real-time price $48.00/MWh" then
+		error(spikedPrice)
+	end
+	local _, _, bigPrice = TickerBoard.cells({
+		hourEnding = 1,
+		price = 1234.56,
+		loadPercent = 100,
+		outputMW = 999,
+		spiked = false,
+		summary = false,
+	})
+	if bigPrice ~= "Real-time price $1234.56/MWh" then
+		error(bigPrice)
+	end
+	if string.find(bigPrice, "/MWh", 1, true) == nil then
+		error("price is missing its unit")
+	end
+	if TickerBoard.outputText(999) ~= "Output 999 MW" then
+		error(TickerBoard.outputText(999))
+	end
+	if TickerBoard.loadText(100) ~= "Load 100%" then
+		error(TickerBoard.loadText(100))
+	end
+end)
+
+local ControlRoom = loadShared("ControlRoom")
+local Tutorial = loadShared("Tutorial")
+local PlanEstimate = loadShared("PlanEstimate")
+local TutorialGate = loadShared("TutorialGate")
+local TutorialPointer = loadShared("TutorialPointer")
+
+test("shift-lead speech stays hidden until the control room can be entered", function()
+	if ControlRoom.contains({ X = -18, Y = 4.5, Z = -28 } :: any) then
+		error("a solid control room has no interior")
+	end
+	ControlRoom.enterable = true
+	if not ControlRoom.contains({ X = -18, Y = 4.5, Z = -28 } :: any) then
+		ControlRoom.enterable = false
+		error("the chair should sit inside the room once it can be entered")
+	end
+	if ControlRoom.contains({ X = 22, Y = 3, Z = 12 } :: any) then
+		ControlRoom.enterable = false
+		error("spawn is outside the control room")
+	end
+	ControlRoom.enterable = false
+end)
+
+test("the first-day notes show until they have been seen, and can be replayed by step", function()
+	if not Tutorial.shouldShow(false) then
+		error("an unseen tutorial should show")
+	end
+	if Tutorial.shouldShow(true) then
+		error("a seen tutorial should stay quiet")
+	end
+	if #Tutorial.stepIds ~= 3 then
+		error("expected three tutorial steps")
+	end
+	local first = Tutorial.step(1)
+	if first == nil or first.Body ~= "Pick how hard to run in each part of the day." then
+		error("step 1 drifted from the tutorial copy")
+	end
+end)
+
+test("tutorial steps advance only on their action", function()
+	if TutorialGate.advance(1, "runPlan", 4) ~= 1 then
+		error("run plan does not skip the bidding steps")
+	end
+	if TutorialGate.advance(1, "openBidding", 0) ~= 2 then
+		error("opening bidding should reach step 2")
+	end
+	if TutorialGate.advance(2, "review", 3) ~= 2 then
+		error("three blocks is not all four")
+	end
+	if TutorialGate.advance(2, "review", 4) ~= 3 then
+		error("four reviewed blocks should reach run this plan")
+	end
+	if TutorialGate.advance(3, "runPlan", 4) ~= 4 then
+		error("run this plan should reach the hour")
+	end
+	if TutorialGate.advance(4, "hourCleared", 4) ~= 5 then
+		error("the first cleared hour should reach the alarm")
+	end
+	if TutorialGate.advance(5, "alarmChoice", 4) ~= 6 then
+		error("an alarm choice should reach the grade")
+	end
+	if TutorialGate.advance(2, "skip", 1) ~= 0 then
+		error("skip ends the tutorial")
+	end
+	if TutorialGate.advance(6, "finish", 4) ~= 0 then
+		error("finish ends the tutorial")
+	end
+end)
+
+test("the tutorial bubble sits outside the bright hole around the target", function()
+	local below = TutorialPointer.place(800, 600, 40, 40, 160, 48, 280, 140)
+	if below.side ~= "below" then
+		error(below.side)
+	end
+	if below.holeX > 40 or below.holeY > 40 or below.holeX + below.holeW < 200 or below.holeY + below.holeH < 88 then
+		error("the hole must contain the target")
+	end
+	if
+		TutorialPointer.overlaps(
+			below.bubbleX,
+			below.bubbleY,
+			below.bubbleW,
+			below.bubbleH,
+			below.holeX,
+			below.holeY,
+			below.holeW,
+			below.holeH
+		)
+	then
+		error("the bubble covers the target")
+	end
+	local above = TutorialPointer.place(800, 600, 40, 500, 160, 48, 280, 140)
+	if above.side ~= "above" then
+		error(above.side)
+	end
+	if
+		TutorialPointer.overlaps(
+			above.bubbleX,
+			above.bubbleY,
+			above.bubbleW,
+			above.bubbleH,
+			above.holeX,
+			above.holeY,
+			above.holeW,
+			above.holeH
+		)
+	then
+		error("a low target still gets covered")
+	end
+end)
+
+test("the bidding estimate is energy, revenue, fuel, and margin at the forecast", function()
+	local schedule = table.create(24, 0)
+	local prices = table.create(24, 40)
+	for hour = 1, 24 do
+		schedule[hour] = 300
+		prices[hour] = 50
+	end
+	local quote = PlanEstimate.quote(schedule, prices)
+	if math.abs(quote.energyMwh - 7200) > 1 then
+		error("energy " .. tostring(quote.energyMwh))
+	end
+	if math.abs(quote.revenue - 7200 * 50) > 1 then
+		error("revenue " .. tostring(quote.revenue))
+	end
+	if quote.fuel <= 0 then
+		error("full load still burns fuel")
+	end
+	if math.abs(quote.margin - (quote.revenue - quote.fuel)) > 0.01 then
+		error("margin is revenue minus fuel")
+	end
+	local offline = PlanEstimate.quote(table.create(24, 0), prices)
+	if offline.energyMwh ~= 0 or offline.revenue ~= 0 or offline.fuel ~= 0 then
+		error("an off plan has no energy, revenue, or fuel")
+	end
+end)
+
+test("career ranks, quiet shifts, grades, and goals are earned", function()
+	if Career.rankFor(0).name ~= "Trainee Operator" then
+		error(Career.rankFor(0).name)
+	end
+	if Career.rankFor(250).id ~= "operator" or Career.rankFor(9000).name ~= "Plant Manager" then
+		error("rank thresholds")
+	end
+	if Career.wantsQuietShift(0, 0) then
+		error("the teaching day is not a quiet shift")
+	end
+	local quiet = 0
+	for roll = 0, 599 do
+		if Career.wantsQuietShift(3, roll / 600) then
+			quiet = quiet + 1
+		end
+	end
+	if quiet < 80 or quiet > 120 then
+		error("quiet shifts should be about 1 in 6, got " .. tostring(quiet))
+	end
+	local facts = {
+		profit = 200000,
+		prices = Config.Market.ForecastPricePerMwh,
+		hadTrip = false,
+		investigated = false,
+		swappedFilter = false,
+		rodeDerate = false,
+		hotRestart = false,
+		captureRate = 0.97,
+		captureHours = 20,
+		eveningMwh = 1200,
+		quiet = true,
+		onlineDuringSpike = false,
+		fullDay = true,
+	}
+	local perfect = Career.perfectProfit(facts.prices)
+	if perfect <= 0 then
+		error("a forecast day has a positive perfect bid")
+	end
+	if Career.grade(perfect, perfect) ~= "A" or Career.grade(perfect * 0.5, perfect) ~= "D" then
+		error("grade bands")
+	end
+	local result = Career.applyDay(Career.blankStats(), facts)
+	if result.xpGain <= 0 or result.rank.name == "" then
+		error("a finished day grants XP")
+	end
+	local goalDone = 0
+	for _, goal in result.goals do
+		if goal.done then
+			goalDone = goalDone + 1
+		end
+	end
+	if goalDone < 3 then
+		error("a clean accurate peak day clears the three goals")
+	end
+	if not result.stats.achievements.quiet_shift or not result.stats.achievements.first_day then
+		error("quiet shift and first day should record")
+	end
+	if result.stats.lifetimeEarnings ~= facts.profit then
+		error("lifetime earnings add the day's profit")
+	end
+	local tripped = Career.tip({
+		profit = 1,
+		prices = facts.prices,
+		hadTrip = true,
+		investigated = false,
+		swappedFilter = false,
+		rodeDerate = false,
+		hotRestart = true,
+		captureRate = 0,
+		captureHours = 0,
+		eveningMwh = 0,
+		quiet = false,
+		onlineDuringSpike = false,
+		fullDay = true,
+	})
+	if string.find(tripped, "Investigating", 1, true) == nil then
+		error(tripped)
+	end
+	local locked = { sessionLock = { jobId = "other", at = 1000 } }
+	if ProfileRecord.merge(locked, { xp = 10 }, "mine", 1050) ~= nil then
+		error("a live session lock must block the save")
+	end
+	local saved = ProfileRecord.merge(locked, { xp = 10, displayName = "Ada" }, "mine", 1200)
+	if saved == nil or saved.xp ~= 10 or saved.sessionLock.jobId ~= "mine" then
+		error("an expired lock allows the merge")
+	end
+	local tease = Career.tease(2)
+	if tease.text == "" then
+		error("tease")
+	end
+	local biased = Career.applyTease({ 40, 40, 40, 40, 40, 40 }, "cold")
+	if biased[1] >= 40 then
+		error("a cool night eases the overnight price")
+	end
+end)
+
+local failed = 0
+for _, case in cases do
+	local ok, err = pcall(case.fn)
+	if ok then
+		print("PASS", case.name)
+	else
+		failed = failed + 1
+		print("FAIL", case.name, err)
+	end
+end
+
+if failed > 0 then
+	error(string.format("%d test(s) failed", failed))
+end
+print(string.format("All %d tests passed", #cases))
