@@ -6,11 +6,11 @@ One page. Nothing here publishes or merges.
 
 Open the tip of the stack, not an earlier snapshot.
 
-Branch `cursor/overnight-autoplan-tune-cd8b`.
+Branch `cursor/overnight-monetization-plan-cd8b`.
 
-Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/37
+Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/38
 
-That branch is the tip. Days 1–3 still get the block suggestion. From day 4 an empty bid gets the auto plan. Leave pull request 10, 19, and 36 as earlier snapshots.
+That branch is the tip. It is the monetization plan only. No new items are for sale. Leave pull request 10, 19, and 37 as earlier snapshots.
 
 `rojo serve`, connect the plugin to `localhost:34873`, press Play. Studio shows the red TEST banner. That is expected. It is not the live place.
 
