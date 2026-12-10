@@ -13,7 +13,7 @@ local PIPE = {
 }
 
 local PLOT_W = 432
-local PLOT_H = 64
+local PLOT_H = 92
 local INK = Color3.fromRGB(236, 240, 245)
 local MUTED = Color3.fromRGB(152, 163, 176)
 local GOLD = Color3.fromRGB(216, 189, 106)
@@ -80,7 +80,7 @@ local function pipe(
 	color: Color3,
 	axis: string,
 	dotColor: Color3
-)
+): Frame
 	local bar = Instance.new("Frame")
 	bar.Name = "Pipe"
 	bar.BackgroundColor3 = color
@@ -100,6 +100,7 @@ local function pipe(
 	dot.Position = UDim2.fromScale(0.5, 0.5)
 	dot.Size = UDim2.fromOffset(6, 6)
 	dot.ZIndex = 4
+	dot.Visible = false
 	dot:SetAttribute("DesktopFlow", true)
 	dot:SetAttribute("FlowAxis", axis)
 	dot.Parent = bar
@@ -107,11 +108,12 @@ local function pipe(
 	dotRound.CornerRadius = UDim.new(1, 0)
 	dotRound.Parent = dot
 	table.insert(flow, dot)
+	return bar
 end
 
 local function chart(parent: Instance, title: string, ink: Color3): { [string]: any }
 	local card = box(parent, Color3.fromRGB(18, 22, 27), 10)
-	card.Size = UDim2.new(1, 0, 0, 112)
+	card.Size = UDim2.new(1, 0, 0, 140)
 	card.ClipsDescendants = false
 	local caption = text(card, title, 12, MUTED, true)
 	caption.Position = UDim2.fromOffset(40, 2)
@@ -127,11 +129,11 @@ local function chart(parent: Instance, title: string, ink: Color3): { [string]: 
 	yHigh.Size = UDim2.fromOffset(32, 12)
 	yHigh.TextXAlignment = Enum.TextXAlignment.Right
 	local yMid = text(card, "—", 11, Color3.fromRGB(108, 118, 132), false)
-	yMid.Position = UDim2.fromOffset(0, 46)
+	yMid.Position = UDim2.fromOffset(0, 58)
 	yMid.Size = UDim2.fromOffset(32, 12)
 	yMid.TextXAlignment = Enum.TextXAlignment.Right
 	local yLow = text(card, "0", 11, Color3.fromRGB(108, 118, 132), false)
-	yLow.Position = UDim2.fromOffset(0, 72)
+	yLow.Position = UDim2.fromOffset(0, 100)
 	yLow.Size = UDim2.fromOffset(32, 12)
 	yLow.TextXAlignment = Enum.TextXAlignment.Right
 	local plot = Instance.new("Frame")
@@ -155,7 +157,7 @@ local function chart(parent: Instance, title: string, ink: Color3): { [string]: 
 	for index, label in ticks do
 		local tick = text(card, label, 11, Color3.fromRGB(108, 118, 132), false)
 		tick.AnchorPoint = Vector2.new(0.5, 0)
-		tick.Position = UDim2.fromOffset(36 + ((index - 1) / 4) * PLOT_W, 86)
+		tick.Position = UDim2.fromOffset(36 + ((index - 1) / 4) * PLOT_W, 114)
 		tick.Size = UDim2.fromOffset(36, 12)
 		tick.TextXAlignment = Enum.TextXAlignment.Center
 		local mark = Instance.new("Frame")
@@ -604,17 +606,30 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: any }): { [str
 	fans.Position = UDim2.fromOffset(500, 54)
 	fans.Size = UDim2.fromOffset(96, 12)
 	fans.ZIndex = 4
-	local dark = Color3.fromRGB(20, 16, 8)
-	pipe(schematic, flow, 0, 53, 56, 6, PIPE.fuel, "X", dark)
-	pipe(schematic, flow, 90, 22, 6, 18, PIPE.hp, "Y", dark)
-	pipe(schematic, flow, 90, 22, 130, 6, PIPE.hp, "X", dark)
-	pipe(schematic, flow, 214, 22, 6, 16, PIPE.hp, "Y", dark)
-	pipe(schematic, flow, 316, 53, 50, 6, Color3.fromRGB(229, 72, 77), "X", dark)
-	pipe(schematic, flow, 250, 74, 6, 14, PIPE.cond, "Y", INK)
-	pipe(schematic, flow, 250, 84, 260, 5, PIPE.cond, "X", INK)
-	pipe(schematic, flow, 139, 68, 6, 32, PIPE.electric, "Y", Color3.fromRGB(12, 20, 18))
-	pipe(schematic, flow, 451, 68, 6, 32, PIPE.electric, "Y", Color3.fromRGB(12, 20, 18))
-	pipe(schematic, flow, 139, 96, 570, 6, PIPE.electric, "X", Color3.fromRGB(12, 20, 18))
+	local pipes = {}
+	local function route(
+		x: number,
+		y: number,
+		wide: number,
+		tall: number,
+		color: Color3,
+		axis: string,
+		dotColor: Color3
+	)
+		local bar = pipe(schematic, flow, x, y, wide, tall, PIPE.idle, axis, dotColor)
+		table.insert(pipes, { bar = bar, color = color })
+	end
+	local dark = Color3.fromRGB(236, 240, 245)
+	route(0, 53, 56, 6, PIPE.fuel, "X", dark)
+	route(90, 22, 6, 18, PIPE.hp, "Y", dark)
+	route(90, 22, 130, 6, PIPE.hp, "X", dark)
+	route(214, 22, 6, 16, PIPE.hp, "Y", dark)
+	route(316, 53, 50, 6, Color3.fromRGB(229, 72, 77), "X", dark)
+	route(250, 74, 6, 14, PIPE.cond, "Y", dark)
+	route(250, 84, 260, 5, PIPE.cond, "X", dark)
+	route(139, 68, 6, 32, PIPE.electric, "Y", dark)
+	route(451, 68, 6, 32, PIPE.electric, "Y", dark)
+	route(139, 96, 570, 6, PIPE.electric, "X", dark)
 	local fuelCaption = text(schematic, "FUEL GAS", 11, PIPE.fuel, true)
 	fuelCaption.Position = UDim2.fromOffset(2, 38)
 	fuelCaption.Size = UDim2.fromOffset(46, 14)
@@ -848,17 +863,23 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: any }): { [str
 	priceUnit.Size = UDim2.fromOffset(36, 12)
 	priceUnit.TextXAlignment = Enum.TextXAlignment.Right
 	local outputChart = chart(right, "OUTPUT VS BID", outputInk)
-	outputChart.value.Parent.Position = UDim2.fromOffset(0, 140)
+	outputChart.value.Parent.Position = UDim2.fromOffset(0, 168)
 	local profitChart = chart(right, "PROFIT VS BEST DAY", profitInk)
-	profitChart.value.Parent.Position = UDim2.fromOffset(0, 260)
+	profitChart.value.Parent.Position = UDim2.fromOffset(0, 316)
 
 	local alarm = box(right, Color3.fromRGB(24, 29, 35), 12)
-	alarm.Position = UDim2.fromOffset(0, 384)
-	alarm.Size = UDim2.new(1, 0, 0, 196)
+	alarm.Position = UDim2.fromOffset(0, 464)
+	alarm.Size = UDim2.new(1, 0, 0, 116)
 	alarm.Visible = true
 	local alarmStroke = stroke(alarm, Color3.fromRGB(69, 77, 88), 1.5)
+	local clearDot = disc(alarm, 12, 5, 12, Color3.fromRGB(62, 194, 123))
+	clearDot.ZIndex = 5
+	local clearMark = text(clearDot, "", 11, Color3.fromRGB(18, 48, 31), true)
+	clearMark.Size = UDim2.fromScale(1, 1)
+	clearMark.TextXAlignment = Enum.TextXAlignment.Center
+	clearMark.ZIndex = 6
 	local alarmTitle = text(alarm, "ALARMS · ALL CLEAR", 13, Color3.fromRGB(215, 221, 229), true)
-	alarmTitle.Position = UDim2.fromOffset(12, 4)
+	alarmTitle.Position = UDim2.fromOffset(30, 4)
 	alarmTitle.Size = UDim2.new(1, -24, 0, 14)
 	local alarmBody = text(alarm, "", 13, Color3.fromRGB(228, 233, 239), false)
 	alarmBody.Position = UDim2.fromOffset(12, 18)
@@ -999,6 +1020,8 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: any }): { [str
 		stLabel = stLabel,
 		hrsgLabel = hrsgLabel,
 		tubes = tubes,
+		pipes = pipes,
+		clearDot = clearDot,
 		fans = fans,
 		gtChip = gtChip,
 		stChip = stChip,
@@ -1187,6 +1210,14 @@ function DesktopFace.paint(
 	for index, bank in widgets.tubes do
 		bank.BackgroundColor3 = if steamState == "OFFLINE" then PIPE.idle else tubeColors[((index - 1) % 3) + 1]
 	end
+	local flowing = gtState ~= "OFFLINE" or stState ~= "OFFLINE" or steamState ~= "OFFLINE"
+	for _, run in widgets.pipes do
+		run.bar.BackgroundColor3 = if flowing then run.color else PIPE.idle
+		local dot = run.bar:FindFirstChild("Flow")
+		if dot and dot:IsA("GuiObject") then
+			dot.Visible = flowing
+		end
+	end
 	local phase = tostring(snapshot.phase or "DayAhead")
 	if phase == "RealTime" then
 		widgets.banner.Text = string.format(
@@ -1223,6 +1254,8 @@ function DesktopFace.paint(
 	if alarmOpen then
 		widgets.alarm.BackgroundColor3 = Color3.fromRGB(42, 21, 23)
 		widgets.alarmStroke.Color = Color3.fromRGB(229, 72, 77)
+		widgets.clearDot.Visible = false
+		widgets.alarmTitle.Position = UDim2.fromOffset(12, 4)
 		widgets.alarmTitle.Text = "ALARM  ·  " .. string.upper(alarmName)
 		local alarmId = tostring(firstAlarm.id or "")
 		local report = "Field report: " .. alarmName .. "."
@@ -1256,6 +1289,8 @@ function DesktopFace.paint(
 	else
 		widgets.alarm.BackgroundColor3 = Color3.fromRGB(24, 29, 35)
 		widgets.alarmStroke.Color = Color3.fromRGB(69, 77, 88)
+		widgets.clearDot.Visible = true
+		widgets.alarmTitle.Position = UDim2.fromOffset(30, 4)
 		widgets.alarmTitle.Text = "ALARMS · ALL CLEAR"
 		widgets.alarmBody.Text = if kind == "standby" or kind == "off"
 			then "Plant offline. Awaiting dispatch."
@@ -1285,10 +1320,17 @@ function DesktopFace.paint(
 		math.floor(outputMW + 0.5),
 		if cleared then priceText(snapshot.price or 0) else "$—"
 	)
-	local function draw(chartWidgets, solidValues, dashValues, caption: string, labeler: (number) -> string)
+	local function draw(
+		chartWidgets,
+		solidValues,
+		dashValues,
+		caption: string,
+		labeler: (number) -> string,
+		emptyTop: number
+	)
 		local dataPeak = math.max(peakOf(solidValues, 0), peakOf(dashValues, 0))
-		local peak = math.max(dataPeak, 1)
-		local shown = if dataPeak > 0.5 then dataPeak else 0
+		local shown = if dataPeak > 0.5 then dataPeak else emptyTop
+		local peak = math.max(shown, 1)
 		chartWidgets.yHigh.Text = labeler(shown)
 		chartWidgets.yMid.Text = labeler(shown / 2)
 		chartWidgets.yLow.Text = labeler(0)
@@ -1307,16 +1349,17 @@ function DesktopFace.paint(
 	end
 	local forecast = if typeof(snapshot.forecast) == "table" then snapshot.forecast else {}
 	local priceCaption = if cleared then richValue(priceText(snapshot.price or 0), "/MWh", 12) else "—"
-	draw(widgets.price, if cleared then snapshot.actual else {}, forecast, priceCaption, axisText)
+	draw(widgets.price, if cleared then snapshot.actual else {}, forecast, priceCaption, axisText, 120)
 	local mwCaption = richValue(string.format("%d", math.floor(outputMW + 0.5)), "MW", 12)
-	draw(widgets.output, snapshot.outputByHour, snapshot.schedule, mwCaption, axisText)
+	draw(widgets.output, snapshot.outputByHour, snapshot.schedule, mwCaption, axisText, 300)
 	local bestLine = table.create(24, 0)
 	local bestTotal = if typeof(bestValue) == "number" and bestValue > 0 then bestValue else 0
 	for step = 1, 24 do
 		bestLine[step] = bestTotal * step / 24
 	end
 	local profitDash = if bestTotal > 0.5 then bestLine else {}
-	draw(widgets.profitChart, snapshot.profitByHour, profitDash, money(profitValue), axisMoney)
+	local profitScale = if bestTotal > 0.5 then bestTotal else 160000
+	draw(widgets.profitChart, snapshot.profitByHour, profitDash, money(profitValue), axisMoney, profitScale)
 	local goals = if typeof(snapshot.goals) == "table" then snapshot.goals else {}
 	for index, row in widgets.goalRows do
 		local goal = goals[index]
