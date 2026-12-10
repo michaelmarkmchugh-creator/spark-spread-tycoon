@@ -24,6 +24,8 @@ local ProfileRecord = loadModule(Shared, "ProfileRecord")
 local Decisions = loadModule(Shared, "Decisions")
 local DebugCommands = loadModule(Shared, "DebugCommands")
 local Format = loadModule(Shared, "Format")
+local OfferWindow = loadModule(Shared, "OfferWindow")
+local StatusKind = loadModule(Shared, "StatusKind")
 local TickerBoard = loadModule(Shared, "TickerBoard")
 local Tutorial = loadModule(Shared, "Tutorial")
 local MarketModel = loadModule(Shared, "MarketModel")
@@ -134,6 +136,8 @@ local skipFlag = false
 local currentPrice = 0
 local currentSpiked = false
 local runs: { [Player]: Run } = {}
+-- Same server, same market day. A rejoin keeps the live offers instead of a fresh plan.
+local rejoin: { [number]: { roundId: number, run: Run } } = {}
 local remoteBudget: { [Player]: { t: number, n: number } } = {}
 
 local stateEvent: RemoteEvent
@@ -797,38 +801,22 @@ local function buildSnapshot(player: Player, run: Run)
 end
 
 function statusKindFor(run: Run, env: Env): string
-	local restarting = run.startupHoursRemaining > 0
+	local startup = run.startupHoursRemaining
 	for _, active in run.scenarios do
 		if active.recovering then
-			restarting = true
+			startup = math.max(startup, 1)
 		end
 	end
-	if restarting then
-		return "restarting"
-	end
-	if run.tripped or env.trip then
-		return "tripped"
-	end
-	if env.derate > 0.01 or run.filterChoice == "RunDerated" then
-		return "derated"
-	end
-	if phase == "RealTime" and run.outputMW <= 0 then
-		return "off"
-	end
-	if phase == "DayAhead" or phase == "Boot" or hourIndex < 1 then
-		return "standby"
-	end
-	if phase ~= "RealTime" then
-		local anyMw = false
-		for hour = 1, HOURS do
-			if (run.schedule[hour] or 0) > 0 then
-				anyMw = true
-				break
-			end
-		end
-		return if anyMw then "running" else "off"
-	end
-	return "running"
+	return StatusKind.kind({
+		phase = phase,
+		hourIndex = hourIndex,
+		outputMW = run.outputMW,
+		scheduledMW = run.schedule,
+		tripped = run.tripped or env.trip,
+		startupHoursRemaining = startup,
+		derate = env.derate,
+		filterChoice = run.filterChoice,
+	})
 end
 
 local function liveReadout(): (number, number)
@@ -958,13 +946,7 @@ local function allowRemote(player: Player): boolean
 end
 
 local function editable(hour: number): boolean
-	if phase == "Summary" or phase == "Boot" then
-		return false
-	end
-	if phase == "RealTime" and hour <= hourIndex then
-		return false
-	end
-	return hour >= 1 and hour <= HOURS
+	return OfferWindow.canEdit(phase, hourIndex, hour)
 end
 
 local function onSetSchedule(player: Player, payload: any)
@@ -993,6 +975,11 @@ local function onSetSchedule(player: Player, payload: any)
 				return
 			end
 			levels[block.id] = level
+		end
+		if OfferWindow.openHours(phase, hourIndex) == 0 then
+			setNotice(run, "The bidding window is closed.")
+			broadcast()
+			return
 		end
 		local planned = PlantModel.scheduleFromBlocks(levels)
 		for hour = 1, HOURS do
@@ -1564,7 +1551,13 @@ local function ensureRun(player: Player)
 end
 
 local function onPlayer(player: Player)
-	ensureRun(player)
+	local saved = rejoin[player.UserId]
+	if saved and saved.roundId == roundId then
+		runs[player] = saved.run
+		rejoin[player.UserId] = nil
+	else
+		ensureRun(player)
+	end
 	player.Chatted:Connect(function(message)
 		if not debugAllowed() then
 			return
@@ -1622,6 +1615,10 @@ local function onPlayer(player: Player)
 end
 
 local function onRemoving(player: Player)
+	local live = runs[player]
+	if live then
+		rejoin[player.UserId] = { roundId = roundId, run = live }
+	end
 	runs[player] = nil
 	remoteBudget[player] = nil
 	Supporter.forget(player)
