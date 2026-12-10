@@ -108,5 +108,4 @@ The fix is on `cursor/overnight-ci-cd8b` (pull request 17), which is where the w
 
 Pull requests 2–5, 7–11, and 13–16 do not contain the workflow, so Check does not run there. There is no open pull request 6 or 12. After the retry landed, Check on pull requests 17–36 was green.
 
-
-
+Yard board, `62e3099`, is on pull request 39. The day sign sat across the control-room door. It now mounts on the left pier, in Builder Sans and the faceplate palette, and it does not collide with the walk.
