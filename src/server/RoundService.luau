@@ -254,7 +254,27 @@ local function planUnit(player: Player, run: Run)
 	local count = unitEventCount(run.roundsCompleted, rng)
 	local minHour = if phase == "RealTime" then hourIndex + 1 else 1
 	run.queued = Scenarios.plan(rng, "Unit", count, minHour)
-	run.quietShift = count == 0 and #queuedMarket == 0
+	-- Teaching day: one gentle filter alarm if the roll did not already queue one.
+	if run.roundsCompleted <= 0 and Tutorial.shouldShow(run.tutorialSeen) then
+		local hasFilter = false
+		for _, queued in run.queued do
+			if queued.id == "CloggedFuelGasFilter" then
+				hasFilter = true
+			end
+		end
+		if not hasFilter then
+			local hour = 8
+			if #run.queued > 0 and typeof(run.queued[1].hour) == "number" then
+				hour = run.queued[1].hour
+			end
+			if #run.queued == 0 then
+				table.insert(run.queued, { id = "CloggedFuelGasFilter", hour = hour })
+			else
+				run.queued[1] = { id = "CloggedFuelGasFilter", hour = hour }
+			end
+		end
+	end
+	run.quietShift = #run.queued == 0 and #queuedMarket == 0
 end
 
 local function setNotice(run: Run, text: string)

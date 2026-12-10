@@ -1211,6 +1211,8 @@ end)
 
 local ControlRoom = loadShared("ControlRoom")
 local Tutorial = loadShared("Tutorial")
+local PlanEstimate = loadShared("PlanEstimate")
+local TutorialGate = loadShared("TutorialGate")
 
 test("shift-lead speech stays hidden until the control room can be entered", function()
 	if ControlRoom.contains({ X = -18, Y = 4.5, Z = -28 } :: any) then
@@ -1241,6 +1243,62 @@ test("the first-day notes show until they have been seen, and can be replayed by
 	local first = Tutorial.step(1)
 	if first == nil or first.Body ~= "Pick how hard to run in each part of the day." then
 		error("step 1 drifted from the tutorial copy")
+	end
+end)
+
+test("tutorial steps advance only on their action", function()
+	if TutorialGate.advance(1, "runPlan", 4) ~= 1 then
+		error("run plan does not skip the bidding steps")
+	end
+	if TutorialGate.advance(1, "openBidding", 0) ~= 2 then
+		error("opening bidding should reach step 2")
+	end
+	if TutorialGate.advance(2, "review", 3) ~= 2 then
+		error("three blocks is not all four")
+	end
+	if TutorialGate.advance(2, "review", 4) ~= 3 then
+		error("four reviewed blocks should reach run this plan")
+	end
+	if TutorialGate.advance(3, "runPlan", 4) ~= 4 then
+		error("run this plan should reach the hour")
+	end
+	if TutorialGate.advance(4, "hourCleared", 4) ~= 5 then
+		error("the first cleared hour should reach the alarm")
+	end
+	if TutorialGate.advance(5, "alarmChoice", 4) ~= 6 then
+		error("an alarm choice should reach the grade")
+	end
+	if TutorialGate.advance(2, "skip", 1) ~= 0 then
+		error("skip ends the tutorial")
+	end
+	if TutorialGate.advance(6, "finish", 4) ~= 0 then
+		error("finish ends the tutorial")
+	end
+end)
+
+test("the bidding estimate is energy, revenue, fuel, and margin at the forecast", function()
+	local schedule = table.create(24, 0)
+	local prices = table.create(24, 40)
+	for hour = 1, 24 do
+		schedule[hour] = 300
+		prices[hour] = 50
+	end
+	local quote = PlanEstimate.quote(schedule, prices)
+	if math.abs(quote.energyMwh - 7200) > 1 then
+		error("energy " .. tostring(quote.energyMwh))
+	end
+	if math.abs(quote.revenue - 7200 * 50) > 1 then
+		error("revenue " .. tostring(quote.revenue))
+	end
+	if quote.fuel <= 0 then
+		error("full load still burns fuel")
+	end
+	if math.abs(quote.margin - (quote.revenue - quote.fuel)) > 0.01 then
+		error("margin is revenue minus fuel")
+	end
+	local offline = PlanEstimate.quote(table.create(24, 0), prices)
+	if offline.energyMwh ~= 0 or offline.revenue ~= 0 or offline.fuel ~= 0 then
+		error("an off plan has no energy, revenue, or fuel")
 	end
 end)
 

@@ -24,24 +24,32 @@ local Config = loadModule(Shared, "Config")
 local Format = loadModule(Shared, "Format")
 local HudPolicy = loadModule(Shared, "HudPolicy")
 local Net = loadModule(Shared, "Net")
+local PlanEstimate = loadModule(Shared, "PlanEstimate")
 local PlantModel = loadModule(Shared, "PlantModel")
+local TutorialGate = loadModule(Shared, "TutorialGate")
 
 local Hmi = {}
 
 local COLOR = {
-	bg = Color3.fromRGB(14, 16, 20),
-	panel = Color3.fromRGB(24, 28, 34),
+	bg = Color3.fromRGB(14, 16, 19),
+	panel = Color3.fromRGB(21, 25, 30),
+	card = Color3.fromRGB(28, 33, 39),
 	raised = Color3.fromRGB(36, 42, 50),
-	line = Color3.fromRGB(88, 96, 108),
+	line = Color3.fromRGB(52, 59, 68),
+	line2 = Color3.fromRGB(69, 77, 88),
 	text = Color3.fromRGB(236, 240, 245),
-	muted = Color3.fromRGB(154, 164, 176),
-	green = Color3.fromRGB(62, 214, 140),
-	greenDeep = Color3.fromRGB(16, 48, 36),
-	amber = Color3.fromRGB(255, 196, 64),
-	amberDeep = Color3.fromRGB(72, 52, 12),
-	ink = Color3.fromRGB(16, 18, 22),
-	red = Color3.fromRGB(232, 86, 86),
-	redDeep = Color3.fromRGB(72, 22, 26),
+	muted = Color3.fromRGB(152, 163, 176),
+	dim = Color3.fromRGB(108, 118, 132),
+	green = Color3.fromRGB(102, 208, 143),
+	greenDeep = Color3.fromRGB(29, 107, 67),
+	amber = Color3.fromRGB(232, 184, 46),
+	amberDeep = Color3.fromRGB(122, 92, 11),
+	ink = Color3.fromRGB(23, 20, 10),
+	red = Color3.fromRGB(229, 72, 77),
+	redDeep = Color3.fromRGB(141, 31, 38),
+	gold = Color3.fromRGB(216, 189, 106),
+	steel = Color3.fromRGB(43, 62, 90),
+	white = Color3.fromRGB(255, 255, 255),
 }
 
 local HOURS = Config.Round.MarketHours
@@ -52,6 +60,9 @@ local tripHidden = ""
 local coachStep = 0
 local coachDismissed = false
 local replayCoach = false
+local reviewedBlocks: { [string]: boolean } = {}
+local flowDots: { Frame } = {}
+local flowOffset = 0
 local shownProfit = 0
 local targetProfit = 0
 local shakeUntil = 0
@@ -142,6 +153,109 @@ local function alarmCount(snapshot: any): number
 	return count
 end
 
+local TUTORIAL_STEPS = {
+	{
+		title = "Open Bidding to set today's plan.",
+		body = "The grid wants to know how hard you will run. Coffee is on me. Window closes in %s.",
+		wait = "Open Bidding",
+	},
+	{
+		title = "Pick a load for each part of the day.",
+		body = "Afternoon Peak is the day's best price, around $90/MWh. Max pays there. Off is allowed when power costs less than fuel.",
+		wait = "reviewed",
+	},
+	{
+		title = "All four set. Run this plan.",
+		body = "That sends your offer and takes you back to the plant. Need to change it? Reopen Bidding until the window closes.",
+		wait = "Run this plan",
+	},
+	{
+		title = "Watch the hour clear.",
+		body = "Each hour clears at the real-time price. Profit is price × MW, minus fuel. Watch it tick up. Everyone stares at it a bit.",
+		wait = "Hour 1 clears",
+	},
+	{
+		title = "Alarm. Pick a response.",
+		body = "Hot restart is fast but can trip again. Investigate is slower and clean. Bypass is High risk. Protection trips exist for a reason.",
+		wait = "Any response",
+	},
+	{
+		title = "That is your grade.",
+		body = "Beat your personal best and the rank climbs. No streaks, no timers, no pressure. Start the next day when you feel like it.",
+		wait = "Finish",
+	},
+}
+
+local function reviewedCount(): number
+	local count = 0
+	for _, block in PlantModel.blocks() do
+		if reviewedBlocks[block.id] then
+			count = count + 1
+		end
+	end
+	return count
+end
+
+local function refreshTutorial(snapshot: any?)
+	local coach = gui.coach
+	if coach == nil then
+		return
+	end
+	local page = TUTORIAL_STEPS[coachStep]
+	local showing = coachStep > 0
+		and not coachDismissed
+		and (replayCoach or (snapshot ~= nil and snapshot.tutorial == true))
+	coach.Visible = showing
+	if gui.dimmer then
+		gui.dimmer.Visible = showing
+	end
+	if not showing or page == nil then
+		return
+	end
+	gui.coachCount.Text = string.format("Step %d of 6", coachStep)
+	gui.coachText.Text = page.title
+	local window = "1:12"
+	if snapshot ~= nil then
+		window = Format.clock(snapshot.phaseSecondsLeft or 0)
+	end
+	local body = page.body
+	if coachStep == 1 then
+		body = string.format(page.body, window)
+	end
+	gui.coachBody.Text = body
+	local waiting = page.wait
+	if coachStep == 2 then
+		waiting = string.format("%d of 4 reviewed", reviewedCount())
+	end
+	gui.coachWait.Text = "Waiting for: " .. waiting
+	if gui.coachSkip then
+		gui.coachSkip.Text = if coachStep == 6 then "Finish" else "Skip tutorial"
+	end
+end
+
+local function finishTutorial()
+	coachDismissed = true
+	coachStep = 0
+	replayCoach = false
+	refreshTutorial(lastSnapshot)
+	if dismissEvent then
+		dismissEvent:FireServer()
+	end
+end
+
+local function tutorialNote(action: string)
+	if coachStep <= 0 or coachDismissed then
+		return
+	end
+	local nextStep = TutorialGate.advance(coachStep, action, reviewedCount())
+	if nextStep == 0 then
+		finishTutorial()
+		return
+	end
+	coachStep = nextStep
+	refreshTutorial(lastSnapshot)
+end
+
 local function sendPlan()
 	if setEvent == nil then
 		return
@@ -156,6 +270,7 @@ local function sendPlan()
 	end
 	setEvent:FireServer({ kind = "blocks", levels = levels })
 	hud = HudPolicy.reduce(hud, { kind = "runPlan" })
+	tutorialNote("runPlan")
 end
 
 local function choose(scenarioId: string, responseId: string)
@@ -164,32 +279,36 @@ local function choose(scenarioId: string, responseId: string)
 	end
 	responseEvent:FireServer({ scenarioId = scenarioId, responseId = responseId })
 	tripHidden = scenarioId
+	tutorialNote("alarmChoice")
 end
 
 local function statusCopy(snapshot: any): (string, string, Color3, Color3)
 	local kind = if typeof(snapshot.statusKind) == "string" then snapshot.statusKind else "running"
 	local mw = math.floor((snapshot.outputMW or 0) + 0.5)
 	if kind == "tripped" then
-		return "TRIPPED", "Output is 0 MW. Choose a restart.", COLOR.text, COLOR.redDeep
+		return "TRIPPED",
+			"0 MW · Hot restart is faster, investigating avoids a repeat trip",
+			COLOR.white,
+			COLOR.redDeep
 	end
 	if kind == "restarting" then
 		local left = math.max(0, math.floor((snapshot.startupHoursRemaining or 0) + 0.5))
-		return "RESTARTING", string.format("%d market hour(s) at 0 MW.", left), COLOR.text, COLOR.redDeep
+		return "RESTARTING", string.format("%d market hours at 0 MW", left), COLOR.white, COLOR.redDeep
 	end
 	if kind == "derated" then
 		local name = "Filter alarm"
 		if findAlarm(snapshot, "HeatWave") then
 			name = "Heat alarm"
 		end
-		return "DERATED", string.format("%d MW · %s · Tap to investigate ›", mw, name), COLOR.ink, COLOR.amber
+		return "DERATED", string.format("%d MW · %s", mw, name), COLOR.ink, COLOR.amber
 	end
 	if kind == "off" then
-		return "OFF", "By plan · 0 MW", COLOR.text, COLOR.raised
+		return "OFF", "By plan · 0 MW", COLOR.white, Color3.fromRGB(58, 64, 72)
 	end
 	if kind == "standby" then
-		return "STANDBY", "Awaiting dispatch · 0 MW", COLOR.text, COLOR.raised
+		return "STANDBY", "Awaiting dispatch · 0 MW", COLOR.white, COLOR.steel
 	end
-	return "RUNNING", string.format("As bid · %d MW", mw), COLOR.ink, COLOR.green
+	return "RUNNING", string.format("As bid · %d MW", mw), COLOR.white, COLOR.greenDeep
 end
 
 local function fillChoices(parent: Instance, alarm: any, layoutOrderStart: number)
@@ -238,7 +357,23 @@ local function showSection(name: string)
 	end
 end
 
+local function paintEstimate()
+	if gui.estimate == nil or lastSnapshot == nil then
+		return
+	end
+	local prices = if typeof(lastSnapshot.forecast) == "table" then lastSnapshot.forecast else {}
+	local quote = PlanEstimate.quote(schedule, prices)
+	gui.estimate.Text = string.format(
+		"Energy %s MWh    Revenue %s    Fuel %s    Margin %s",
+		Format.grouped(quote.energyMwh),
+		Format.money(quote.revenue),
+		Format.money(quote.fuel),
+		Format.money(quote.margin)
+	)
+end
+
 local function openBidding()
+	tutorialNote("openBidding")
 	showSection("bidding")
 	gui.panelTitle.Text = "Bidding"
 	local advanced = false
@@ -298,10 +433,19 @@ local function openBidding()
 							schedule[hour] = mw
 						end
 						chosenLevels[captured.id] = picked
+						reviewedBlocks[captured.id] = true
+						tutorialNote("review")
 						redraw()
 					end)
 				end
 			end
+			local estimate = label(gui.panelBody, "", 14, COLOR.gold, Enum.Font.GothamBold)
+			estimate.Name = "Estimate"
+			estimate.Size = UDim2.new(1, 0, 0, 36)
+			estimate.TextWrapped = true
+			estimate.LayoutOrder = 19
+			gui.estimate = estimate
+			paintEstimate()
 			local run = metalButton(gui.panelBody, "Run this plan")
 			run.LayoutOrder = 20
 			run.BackgroundColor3 = COLOR.amber
@@ -522,10 +666,7 @@ local function openHelp()
 		coachDismissed = false
 		coachStep = 1
 		replayCoach = true
-		gui.coach.Visible = true
-		local page = Config.Tutorial[1]
-		gui.coachText.Text = if page then page.Body else ""
-		gui.coachCount.Text = string.format("1 / %d", #Config.Tutorial)
+		refreshTutorial(lastSnapshot)
 	end)
 end
 
@@ -564,6 +705,38 @@ local function apply(raw: any)
 	end
 	hud = HudPolicy.reduce(hud, { kind = "phase", phase = snapshot.phase })
 	targetProfit = snapshot.profit or 0
+	if gui.profit then
+		gui.profit.TextColor3 = if targetProfit > 0
+			then COLOR.green
+			elseif targetProfit < 0 then COLOR.red
+			else COLOR.dim
+	end
+	if gui.gtTrain then
+		gui.gtTrain.Text = string.format("GT  %.0f MW", snapshot.gtMW or 0)
+		gui.stTrain.Text = string.format("ST  %.0f MW", snapshot.stMW or 0)
+		gui.hrsgTrain.Text = "HRSG"
+	end
+	if gui.trend then
+		gui.trend.Text = string.format(
+			"Trends  Hour ending %s  ·  %s/MWh  ·  %d MW",
+			gui.heValue.Text,
+			Format.price(snapshot.price or 0),
+			math.floor((snapshot.outputMW or 0) + 0.5)
+		)
+	end
+	if gui.goals then
+		local bits = {}
+		local goals = if typeof(snapshot.goals) == "table" then snapshot.goals else {}
+		for _, goal in goals do
+			if typeof(goal) == "table" then
+				local mark = if goal.done == true then "On track" else "Not yet"
+				table.insert(bits, string.format("%s · %s", tostring(goal.title), mark))
+			end
+		end
+		gui.goals.Text = if #bits > 0
+			then "Goals  " .. table.concat(bits, "   ")
+			else "Goals  Optional. No penalty for skipping."
+	end
 	gui.rank.Text = tostring(snapshot.rankName or "Trainee Operator")
 	gui.shift.Text = "Shift lead"
 	local alarms = alarmCount(snapshot)
@@ -626,7 +799,13 @@ local function apply(raw: any)
 	if showCoach and not coachDismissed and coachStep == 0 then
 		coachStep = 1
 	end
-	gui.coach.Visible = coachStep > 0 and showCoach and not coachDismissed
+	if coachStep == 4 and snapshot.phase == "RealTime" and (snapshot.hourIndex or 0) >= 1 then
+		tutorialNote("hourCleared")
+	end
+	if coachStep == 5 and snapshot.phase == "Summary" and alarmCount(snapshot) == 0 then
+		tutorialNote("alarmChoice")
+	end
+	refreshTutorial(snapshot)
 	if gui.coach.Visible then
 		local page = Config.Tutorial[coachStep]
 		gui.coachText.Text = if page then page.Body else ""
@@ -793,8 +972,53 @@ local function build(playerGui: PlayerGui)
 		end
 	end)
 
+	local train = Instance.new("Frame")
+	train.Name = "PlantTrain"
+	train.BackgroundColor3 = COLOR.card
+	train.Size = UDim2.new(1, 0, 0, 64)
+	train.LayoutOrder = 8
+	train.Parent = home
+	corner(train, 10)
+	stroke(train, COLOR.line)
+	gui.gtTrain = label(train, "GT  0 MW", 14, COLOR.text, Enum.Font.GothamBold)
+	gui.gtTrain.Position = UDim2.fromOffset(10, 8)
+	gui.gtTrain.Size = UDim2.new(0.3, 0, 0, 18)
+	gui.hrsgTrain = label(train, "HRSG", 14, COLOR.text, Enum.Font.GothamBold)
+	gui.hrsgTrain.Position = UDim2.new(0.35, 0, 0, 8)
+	gui.hrsgTrain.Size = UDim2.new(0.3, 0, 0, 18)
+	gui.hrsgTrain.TextXAlignment = Enum.TextXAlignment.Center
+	gui.stTrain = label(train, "ST  0 MW", 14, COLOR.text, Enum.Font.GothamBold)
+	gui.stTrain.Position = UDim2.new(0.7, -10, 0, 8)
+	gui.stTrain.Size = UDim2.new(0.3, 0, 0, 18)
+	gui.stTrain.TextXAlignment = Enum.TextXAlignment.Right
+	local dotRow = Instance.new("Frame")
+	dotRow.BackgroundTransparency = 1
+	dotRow.Position = UDim2.fromOffset(10, 36)
+	dotRow.Size = UDim2.new(1, -20, 0, 16)
+	dotRow.Parent = train
+	for index = 1, 8 do
+		local dot = Instance.new("Frame")
+		dot.Name = "Flow"
+		dot.BackgroundColor3 = COLOR.amber
+		dot.Size = UDim2.fromOffset(8, 8)
+		dot.Position = UDim2.new((index - 1) / 8, 0, 0.5, -4)
+		dot.Parent = dotRow
+		corner(dot, 4)
+		table.insert(flowDots, dot)
+	end
+	local trend = label(home, "Trends  —", 13, COLOR.muted, Enum.Font.GothamMedium)
+	trend.Size = UDim2.new(1, 0, 0, 20)
+	trend.LayoutOrder = 9
+	trend.TextWrapped = true
+	gui.trend = trend
+	local goals = label(home, "Goals  —", 13, COLOR.muted, Enum.Font.GothamMedium)
+	goals.Size = UDim2.new(1, 0, 0, 32)
+	goals.LayoutOrder = 10
+	goals.TextWrapped = true
+	gui.goals = goals
+
 	local yard = metalButton(home, "Walk the yard")
-	yard.LayoutOrder = 8
+	yard.LayoutOrder = 11
 	yard.Size = UDim2.new(1, 0, 0, 44)
 	yard.MouseButton1Click:Connect(function()
 		hud = HudPolicy.reduce(hud, { kind = "close" })
@@ -804,7 +1028,7 @@ local function build(playerGui: PlayerGui)
 	local grid = Instance.new("Frame")
 	grid.BackgroundTransparency = 1
 	grid.Size = UDim2.new(1, 0, 0, 300)
-	grid.LayoutOrder = 9
+	grid.LayoutOrder = 12
 	grid.Parent = home
 	local gridLayout = Instance.new("UIGridLayout")
 	gridLayout.CellPadding = UDim2.fromOffset(8, 8)
@@ -972,51 +1196,64 @@ local function build(playerGui: PlayerGui)
 	tripButton("Investigate first", "Longer outage, then a clean start. No repeat trip.", "InvestigateFirst", false)
 	tripButton("Bypass trip in DCS", "Protection trips exist for a reason.", "BypassTrip", true)
 
+	local dimmer = Instance.new("Frame")
+	dimmer.Name = "Dimmer"
+	dimmer.Visible = false
+	dimmer.Active = false
+	dimmer.BackgroundColor3 = Color3.new(0, 0, 0)
+	dimmer.BackgroundTransparency = 0.45
+	dimmer.Size = UDim2.fromScale(1, 1)
+	dimmer.ZIndex = 20
+	dimmer.Parent = root
+	gui.dimmer = dimmer
+
 	local coach = Instance.new("Frame")
 	coach.Visible = false
-	coach.BackgroundColor3 = COLOR.panel
+	coach.BackgroundColor3 = Color3.fromRGB(244, 236, 214)
 	coach.AnchorPoint = Vector2.new(0.5, 1)
-	coach.Position = UDim2.new(0.5, 0, 1, -148)
-	coach.Size = UDim2.new(1, -32, 0, 120)
+	coach.Position = UDim2.new(0.5, 0, 1, -88)
+	coach.Size = UDim2.new(1, -32, 0, 148)
+	coach.ZIndex = 30
 	coach.Parent = root
-	corner(coach, 10)
-	stroke(coach, COLOR.amber)
+	corner(coach, 12)
+	stroke(coach, COLOR.gold)
 	gui.coach = coach
-	gui.coachText = label(coach, "", 16, COLOR.text, Enum.Font.GothamMedium)
-	gui.coachText.Position = UDim2.fromOffset(12, 12)
-	gui.coachText.Size = UDim2.new(1, -24, 0, 48)
+	gui.coachCount = label(coach, "Step 1 of 6", 12, COLOR.ink, Enum.Font.GothamBold)
+	gui.coachCount.Position = UDim2.fromOffset(12, 8)
+	gui.coachCount.Size = UDim2.new(1, -24, 0, 16)
+	gui.coachCount.ZIndex = 31
+	gui.coachText = label(coach, "", 16, COLOR.ink, Enum.Font.GothamBold)
+	gui.coachText.Position = UDim2.fromOffset(12, 26)
+	gui.coachText.Size = UDim2.new(1, -24, 0, 36)
 	gui.coachText.TextWrapped = true
-	gui.coachCount = label(coach, "", 12, COLOR.muted, Enum.Font.GothamBold)
-	gui.coachCount.Position = UDim2.fromOffset(12, 64)
-	gui.coachCount.Size = UDim2.fromOffset(80, 20)
-	local nextCoach = metalButton(coach, "Next")
-	nextCoach.Size = UDim2.fromOffset(100, 44)
-	nextCoach.Position = UDim2.new(1, -112, 1, -52)
-	nextCoach.BackgroundColor3 = COLOR.amber
-	nextCoach.TextColor3 = COLOR.ink
-	local skip = metalButton(coach, "Skip")
-	skip.Size = UDim2.fromOffset(88, 44)
-	skip.Position = UDim2.new(1, -208, 1, -52)
-	local function finishCoach()
-		coachDismissed = true
-		coachStep = 0
-		replayCoach = false
-		gui.coach.Visible = false
-		if dismissEvent then
-			dismissEvent:FireServer()
-		end
-	end
-	skip.MouseButton1Click:Connect(finishCoach)
-	nextCoach.MouseButton1Click:Connect(function()
-		if coachStep >= #Config.Tutorial then
-			finishCoach()
+	gui.coachText.ZIndex = 31
+	gui.coachBody = label(coach, "", 13, Color3.fromRGB(40, 36, 24), Enum.Font.GothamMedium)
+	gui.coachBody.Position = UDim2.fromOffset(12, 62)
+	gui.coachBody.Size = UDim2.new(1, -24, 0, 40)
+	gui.coachBody.TextWrapped = true
+	gui.coachBody.ZIndex = 31
+	gui.coachWait = label(coach, "", 12, COLOR.greenDeep, Enum.Font.GothamBold)
+	gui.coachWait.Position = UDim2.fromOffset(12, 108)
+	gui.coachWait.Size = UDim2.new(1, -90, 0, 18)
+	gui.coachWait.ZIndex = 31
+	local skip = Instance.new("TextButton")
+	skip.BackgroundTransparency = 1
+	skip.Font = Enum.Font.GothamMedium
+	skip.TextSize = 13
+	skip.TextColor3 = COLOR.ink
+	skip.Text = "Skip tutorial"
+	skip.Size = UDim2.fromOffset(90, 22)
+	skip.Position = UDim2.new(1, -100, 1, -28)
+	skip.ZIndex = 31
+	skip.Parent = coach
+	skip.MouseButton1Click:Connect(function()
+		if coachStep == 6 then
+			tutorialNote("finish")
 		else
-			coachStep = coachStep + 1
-			if lastSnapshot then
-				apply(lastSnapshot)
-			end
+			tutorialNote("skip")
 		end
 	end)
+	gui.coachSkip = skip
 
 	local reopen = metalButton(root, "HMI")
 	reopen.Visible = false
@@ -1104,7 +1341,18 @@ function Hmi.start()
 		shownProfit = shownProfit + (targetProfit - shownProfit) * math.clamp(dt * 5, 0, 1)
 		if gui.profit then
 			gui.profit.Text = Format.money(shownProfit)
-			gui.profit.TextColor3 = if shownProfit >= 0 then COLOR.green else COLOR.red
+			gui.profit.TextColor3 = if shownProfit > 1
+				then COLOR.green
+				elseif shownProfit < -1 then COLOR.red
+				else COLOR.dim
+		end
+		local pace = 0.2
+		if lastSnapshot and typeof(lastSnapshot.outputMW) == "number" then
+			pace = 0.15 + math.clamp(lastSnapshot.outputMW / 300, 0, 1) * 1.4
+		end
+		flowOffset = (flowOffset + dt * pace) % 1
+		for index, dot in flowDots do
+			dot.Position = UDim2.new(((index - 1) / 8 + flowOffset) % 1, 0, 0.5, -4)
 		end
 		if lastSnapshot and lastSnapshot.priceSpiked == true and gui.priceValue then
 			local pulse = 0.55 + 0.45 * math.abs(math.sin(os.clock() * 4))
