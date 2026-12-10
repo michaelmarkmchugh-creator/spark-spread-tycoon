@@ -17,7 +17,7 @@ That branch is the tip. An untouched plan is the block suggestion, and the first
 ## Ten-minute play
 
 1. You should be standing on the ground with the plant in front of you. An empty dark baseplate means the boot failed. Stop and look at the server output.
-2. The faceplate says Standby, hour ending 01, and every number has a unit. The day-ahead line names the day type, a word plus a subline. The first three days say Ordinary or Heat wave. Open Bidding. The plan is already the suggestion. Set a different plan, or leave it. Run this plan. The faceplate stays up. If you never bid, the next phase says we used the suggested plan.
+2. The faceplate says Standby, hour ending 01, and every number has a unit. The day-ahead line names the day type, a word plus a subline. The first three days say Ordinary or Heat wave. Open Bidding. The plan is already the suggestion. Set a different plan, or leave it. Run this plan. The faceplate stays up. If you never bid on days 1–3, the next phase says we used the suggested plan. From day 4 the same empty bid says you could have earned about some dollars more, and Dismiss clears that card for the day.
 3. Press H, or Walk the yard. The bottom of the screen stays clear for the thumbstick. Walk in the cream door. The shift lead speaks only inside the room. The desk has Bidding, Faceplate, and Trends. Step back outside. The speech goes away.
 4. Settings. Turn on Reduced motion, then Colorblind shapes. The status word gains a mark. Turn them off. They reset when you leave.
 5. Advanced view is off. Turn it on. You should see gas turbine, HRSG, steam turbine, and grid export. Turn it off. The short train and the trends come back.
@@ -40,4 +40,4 @@ In Studio you can type `/skip` to move the phase. `/force trip`, `/force drum`, 
 
 **Gas-spike buttons.** The buttons now score that day's fuel, so a gas spike suggestion finishes about $1,108 instead of -$17,610. Hour-by-hour still makes about $9,600. Recommendation: leave this. The remaining gap is the thin hour inside a block.
 
-**New players.** Naive is Medium at 210 MW all day, and it loses on a shoulder, a gas spike, and a windy night. An untouched player does not run it. The window close submits the block suggestion. The first three days are Ordinary or Heat wave. A plan that projects a loss shows the dollar figure and a Use suggested plan button. Recommendation: play one day without opening Bidding, then one day with a Max-all-day plan on a later shoulder or gas spike, and confirm the warning.
+**New players.** Naive is Medium at 210 MW all day, and it loses on a shoulder, a gas spike, and a windy night. Days 1–3, an empty bid still gets the block suggestion. From day 4 it gets the auto plan, about 85% of that margin, in real megawatts. The card says what bidding yourself was worth, once, and Dismiss clears it. Recommendation: play day 1 without bidding, then a later day the same way, and confirm the two sentences.

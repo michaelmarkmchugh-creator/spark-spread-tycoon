@@ -22,6 +22,11 @@ local Config = {
 	TEST_PLACE_ID = 130060428867324,
 	TEST_UNIVERSE_ID = 10783573649,
 
+	-- Day 4 and later, an empty bid runs softer than the block suggestion.
+	-- 0.85 aims each day-part's forecast margin at 85% of the suggestion.
+	-- Days 1–3 still receive the full suggestion. Recalibrate this one number.
+	AUTO_PLAN_EFFICIENCY = 0.85,
+
 	-- 90 + 24 * 32.5 + 30 = 900 seconds. One round is one market day.
 	Round = {
 		DayAheadSeconds = 90,

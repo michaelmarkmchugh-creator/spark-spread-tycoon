@@ -14,7 +14,9 @@ Fuel is **$8.10/MMBtu**. At that price a full-load hour burns about **$57/MWh**,
 
 Always Max was the best of the four on **71 of 400** days (18%). It is not the habit to teach.
 
-Naive is Medium, **210 MW**, in all 24 hours. It does not read the forecast, the fuel multiplier, the windy floor, or the emergency cap. It is a comparison habit. It is not what an untouched player runs. If the day-ahead window closes and the player has not submitted a plan, the game submits the block suggestion for that day type and says so. That pre-filled default matches the block suggestion, so a player who never opens Bidding does not take the naive loss.
+Naive is Medium, **210 MW**, in all 24 hours. It does not read the forecast, the fuel multiplier, the windy floor, or the emergency cap. It is a comparison habit. It is not what an untouched player runs.
+
+If the day-ahead window closes and the player has not submitted a plan, days 1–3 submit the block suggestion. From day 4, the same empty bid submits the auto plan. `AUTO_PLAN_EFFICIENCY` is **0.85**. For each day-part the game tries Off and then every 10 MW from minimum load up to the suggestion, and keeps the megawatts whose forecast margin is closest to 85% of that block's suggestion. It never bids above the suggestion, and it will not take a block that projects a loss when the suggestion is profitable. The cash is not scaled. The plant really runs those megawatts. On a gas spike the suggestion is already near break-even, so the closest safe point is the suggestion itself.
 
 The base forecast pre-fills **Overnight Off, Morning Max, Afternoon Peak Max, Evening Off**. Hour ending 07 sits inside the morning Max block and still loses about $2,900 at the forecast, because $52/MWh is under the $57/MWh fuel cost. An hour-by-hour plan skips that hour. That is the gap between Average and Expert.
 
@@ -28,16 +30,16 @@ A shaped default offer (low overnight, full on the peak) finishes the forecast d
 
 Each row is 200 days of that type alone. The morning ticker names the type. The first teaching day stays Ordinary so the notes are not a windy night. Fuel on a gas spike is 1.6×, about $91/MWh at full load. A windy night lets hours 1–6 print below $0/MWh. A grid emergency caps hour ending 15 at $250/MWh.
 
-| Day | Block suggestion | Pre-filled default | Hour-by-hour | Always Max | Naive |
-| --- | --- | --- | --- | --- | --- |
-| Ordinary | $101,726 | $101,726 | $107,942 | $80,476 | $13,340 |
-| Heat wave | $212,638 | $212,638 | $218,854 | $191,388 | $90,978 |
-| Shoulder | $16,159 | $16,159 | $24,111 | $5,837 | -$38,908 |
-| Gas spike | $1,108 | $1,108 | $9,600 | -$165,203 | -$184,432 |
-| Windy night | $101,726 | $101,726 | $107,942 | -$25,405 | -$60,778 |
-| Grid emergency | $144,722 | $144,722 | $150,938 | $123,472 | $43,436 |
+| Day | Block suggestion | Days 1–3 empty bid | Auto plan (day 4+) | Hour-by-hour | Always Max | Naive |
+| --- | --- | --- | --- | --- | --- | --- |
+| Ordinary | $101,726 | $101,726 | $87,879 | $107,942 | $80,476 | $13,340 |
+| Heat wave | $212,638 | $212,638 | $179,693 | $218,854 | $191,388 | $90,978 |
+| Shoulder | $16,159 | $16,159 | $14,225 | $24,111 | $5,837 | -$38,908 |
+| Gas spike | $1,108 | $1,108 | $1,108 | $9,600 | -$165,203 | -$184,432 |
+| Windy night | $101,726 | $101,726 | $87,879 | $107,942 | -$25,405 | -$60,778 |
+| Grid emergency | $144,722 | $144,722 | $125,947 | $150,938 | $123,472 | $43,436 |
 
-The pre-filled default is the block suggestion, so the two columns match. An untouched player finishes green on every day type. Naive still loses on a shoulder day, a gas spike, and a windy night, because it stays at 210 MW when the hour does not pay. The first three days a new player sees are Ordinary or Heat wave only. A gas spike cannot be their first day.
+Days 1–3 match the block suggestion. From day 4 the auto plan lands near 85% of that margin on an ordinary day ($87,879 / $101,726), a heat wave, a shoulder, a windy night, and a grid emergency. The gas-spike suggestion is only about $1,108, so stepping down would miss 85% by more than staying put, and the auto plan keeps it. Every auto-plan row is still green. Naive still loses on a shoulder day, a gas spike, and a windy night. The first three days are Ordinary or Heat wave only.
 
 ### Gas spike buttons, before and after
 

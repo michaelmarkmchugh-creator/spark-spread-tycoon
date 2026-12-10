@@ -202,6 +202,7 @@ Strings.Hint = {
 
 Strings.Notice = {
 	suggested = "We used the suggested plan. Open Bidding to set your own.",
+	auto = "Auto plan used. You could have earned about %s more by bidding yourself.",
 }
 
 Strings.Warn = {

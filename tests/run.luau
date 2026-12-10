@@ -1430,12 +1430,12 @@ test("an unsubmitted plan becomes the suggestion, not Medium all day", function(
 	if same then
 		error("the gas-spike suggestion should not be the naive plan")
 	end
-	local closed = BidPlan.atWindowClose(false, naive, suggested)
-	if not closed.usedSuggestion or closed.schedule[1] ~= suggested[1] then
-		error("a missed window should submit the suggestion")
+	local closed = BidPlan.atWindowClose(false, naive, suggested, 0, forecast, day)
+	if closed.kind ~= "suggested" or closed.schedule[1] ~= suggested[1] then
+		error("days 1 to 3 should submit the suggestion")
 	end
-	local kept = BidPlan.atWindowClose(true, naive, suggested)
-	if kept.usedSuggestion or kept.schedule[8] ~= naive[8] then
+	local kept = BidPlan.atWindowClose(true, naive, suggested, 5, forecast, day)
+	if kept.kind ~= "player" or kept.schedule[8] ~= naive[8] then
 		error("a submitted plan should stay")
 	end
 	local forecastProfit = BalanceSim.play(suggested, forecast, day.fuelMultiplier)
@@ -1446,12 +1446,74 @@ test("an unsubmitted plan becomes the suggestion, not Medium all day", function(
 	if string.find(round, "BidPlan.atWindowClose", 1, true) == nil then
 		error("the window close should call the pre-fill")
 	end
-	if string.find(round, "Strings.Notice.suggested", 1, true) == nil then
+	if string.find(round, "BidPlan.noticeText", 1, true) == nil then
 		error("the suggested-plan notice should be sent")
+	end
+	if string.find(round, 'id == "autoPlan"', 1, true) == nil then
+		error("the auto-plan notice should be dismissible for the day")
 	end
 	local Strings = loadShared("Strings")
 	if Strings.Notice.suggested ~= "We used the suggested plan. Open Bidding to set your own." then
 		error(Strings.Notice.suggested)
+	end
+	if BidPlan.noticeText("suggested", 0) ~= Strings.Notice.suggested then
+		error("days 1 to 3 keep the suggested-plan sentence")
+	end
+end)
+
+test("from day 4 an empty bid is the auto plan, not a projected loss", function()
+	if Config.AUTO_PLAN_EFFICIENCY ~= 0.85 then
+		error("the efficiency constant moved")
+	end
+	local AutoPlanAnalytics = loadShared("AutoPlanAnalytics")
+	if AutoPlanAnalytics.event(3, 1000) ~= nil or AutoPlanAnalytics.event(4, -1) ~= nil then
+		error("auto-plan analytics should ignore onboarding days and a negative gap")
+	end
+	local logged = AutoPlanAnalytics.event(4, 1500.4)
+	if logged == nil or logged.name ~= "AutoPlan" or logged.value ~= 1500 or logged.dayIndex ~= 4 then
+		error("auto-plan analytics")
+	end
+	for _, id in DayType.ids() do
+		local day = DayType.get(id)
+		local forecast = DayType.shape(day, MarketModel.buildForecast(Rng.new(11)))
+		local suggested = BidPlan.suggestedSchedule(forecast, day)
+		for _, completed in { 0, 1, 2 } do
+			local early = BidPlan.atWindowClose(false, suggested, suggested, completed, forecast, day)
+			if early.kind ~= "suggested" then
+				error(id .. " day " .. tostring(completed + 1))
+			end
+			for hour = 1, 24 do
+				if early.schedule[hour] ~= suggested[hour] then
+					error("onboarding should keep the suggestion")
+				end
+			end
+		end
+		local later = BidPlan.atWindowClose(false, suggested, suggested, 3, forecast, day)
+		if later.kind ~= "auto" then
+			error(id .. " day 4 should use the auto plan")
+		end
+		local suggestedMargin = BidPlan.forecastMargin(suggested, forecast, day)
+		local autoMargin = BidPlan.forecastMargin(later.schedule, forecast, day)
+		if suggestedMargin > 0.5 and autoMargin < -0.5 then
+			error(string.format("%s auto plan projected a loss of %.0f", id, autoMargin))
+		end
+		if suggestedMargin > 1000 then
+			local ratio = autoMargin / suggestedMargin
+			if ratio < 0.7 or ratio > 1.001 then
+				error(string.format("%s auto plan ratio %.2f", id, ratio))
+			end
+		end
+		local notice = BidPlan.noticeText("auto", later.gap)
+		if string.find(notice, "Auto plan used.", 1, true) == nil or string.find(notice, "$", 1, true) == nil then
+			error(notice)
+		end
+		if BidPlan.noticeText("auto", later.gap) ~= notice then
+			error("the notice is one sentence for the day")
+		end
+	end
+	local face = fs.readFile("src/client/Hmi.luau")
+	if string.find(face, "AutoPlanAnalytics.event", 1, true) == nil then
+		error("the client should log the auto plan once")
 	end
 end)
 

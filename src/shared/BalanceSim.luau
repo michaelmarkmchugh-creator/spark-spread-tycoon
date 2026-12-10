@@ -19,6 +19,7 @@ export type Report = {
 	naive: number,
 	average: number,
 	prefilled: number,
+	auto: number,
 	expert: number,
 	alwaysMax: number,
 	alwaysMaxBestDays: number,
@@ -77,6 +78,7 @@ function BalanceSim.schedules(forecast: { number }, day: DayType.Kind?): { [stri
 	local alwaysMax = table.create(hours, Config.Plant.NameplateMW)
 	local fuel = if day ~= nil then day.fuelMultiplier else 1
 	local average = BidPlan.suggestedSchedule(forecast, day)
+	local auto = BidPlan.autoSchedule(forecast, day)
 	local expert = table.create(hours, 0)
 	local cost = BalanceSim.fullLoadCostPerMwh() * fuel
 	for hour = 1, hours do
@@ -86,6 +88,7 @@ function BalanceSim.schedules(forecast: { number }, day: DayType.Kind?): { [stri
 	return {
 		naive = naive,
 		average = average,
+		auto = auto,
 		expert = expert,
 		alwaysMax = alwaysMax,
 	}
@@ -96,6 +99,7 @@ function BalanceSim.run(days: number): Report
 		naive = 0,
 		average = 0,
 		prefilled = 0,
+		auto = 0,
 		expert = 0,
 		alwaysMax = 0,
 	}
@@ -118,6 +122,7 @@ function BalanceSim.run(days: number): Report
 		totals.naive = totals.naive + scored.naive
 		totals.average = totals.average + scored.average
 		totals.prefilled = totals.prefilled + scored.average
+		totals.auto = totals.auto + BalanceSim.play(plans.auto, actual)
 		totals.expert = totals.expert + scored.expert
 		totals.alwaysMax = totals.alwaysMax + scored.alwaysMax
 		if
@@ -133,6 +138,7 @@ function BalanceSim.run(days: number): Report
 		naive = totals.naive / count,
 		average = totals.average / count,
 		prefilled = totals.prefilled / count,
+		auto = totals.auto / count,
 		expert = totals.expert / count,
 		alwaysMax = totals.alwaysMax / count,
 		alwaysMaxBestDays = maxBest,
@@ -142,7 +148,7 @@ end
 
 function BalanceSim.runKind(days: number, kindId: string): Report
 	local day = DayType.get(kindId)
-	local totals = { naive = 0, average = 0, prefilled = 0, expert = 0, alwaysMax = 0 }
+	local totals = { naive = 0, average = 0, prefilled = 0, auto = 0, expert = 0, alwaysMax = 0 }
 	local count = math.max(1, math.floor(days))
 	for seed = 1, count do
 		local rng = Rng.new(seed * 997 + 13)
@@ -158,6 +164,7 @@ function BalanceSim.runKind(days: number, kindId: string): Report
 		totals.naive = totals.naive + naiveProfit
 		totals.average = totals.average + suggestedProfit
 		totals.prefilled = totals.prefilled + suggestedProfit
+		totals.auto = totals.auto + BalanceSim.play(plans.auto, actual, day.fuelMultiplier)
 		totals.expert = totals.expert + BalanceSim.play(plans.expert, actual, day.fuelMultiplier)
 		totals.alwaysMax = totals.alwaysMax + BalanceSim.play(plans.alwaysMax, actual, day.fuelMultiplier)
 	end
@@ -166,6 +173,7 @@ function BalanceSim.runKind(days: number, kindId: string): Report
 		naive = totals.naive / count,
 		average = totals.average / count,
 		prefilled = totals.prefilled / count,
+		auto = totals.auto / count,
 		expert = totals.expert / count,
 		alwaysMax = totals.alwaysMax / count,
 		alwaysMaxBestDays = 0,
