@@ -7,11 +7,15 @@
 --   Plant.DefaultOfferMW, Plant.FuelPriceDollarsPerMmBtu, Plant.StartupHours
 --   Round.DayAheadSeconds, Round.HourSeconds
 --   ScenarioList (weights, derate, heat-wave adder)
---   GamePassIds.Supporter (0 disables the cosmetic pass check)
+--   GamePassIds.Live.Supporter (0 disables the cosmetic pass check)
 
 local Config = {
 	GameName = "Spark Spread Tycoon",
 	GameSubtitle = "Every megawatt counts",
+
+	-- Published TEST experience only. 0 matches nothing, including Studio.
+	-- Paste the test place id here. Do not put a live place or universe id in this repo.
+	TEST_PLACE_ID = 0,
 
 	-- 90 + 24 * 32.5 + 30 = 900 seconds. One round is one market day.
 	Round = {
@@ -358,10 +362,23 @@ local Config = {
 	},
 
 	-- 0 skips MarketplaceService entirely. Paste a real pass id only after the
-	-- pass exists on this experience. Ownership shows a badge and a nameplate.
+	-- pass exists on that experience. Ownership shows a badge and a nameplate.
 	-- It must not change MW, price, fuel, or profit.
+	-- Test stays 0 so a test place never prompts for a live pass.
 	GamePassIds = {
-		Supporter = 0,
+		Live = {
+			Supporter = 0,
+		} :: { [string]: number },
+		Test = {
+			Supporter = 0,
+		} :: { [string]: number },
+	},
+
+	-- Developer products are not sold. Test stays empty so a test place cannot
+	-- resolve a live product id.
+	ProductIds = {
+		Live = {} :: { [string]: number },
+		Test = {} :: { [string]: number },
 	},
 
 	Debug = {
@@ -397,5 +414,63 @@ local Config = {
 		},
 	},
 }
+
+-- True only in the published TEST experience. Studio's PlaceId is 0, so it is not this.
+function Config.isTestPlace(): boolean
+	local ok, placeId = pcall(function()
+		return game.PlaceId
+	end)
+	if not ok or type(placeId) ~= "number" then
+		return false
+	end
+	return placeId ~= 0 and placeId == Config.TEST_PLACE_ID
+end
+
+-- The banner is the one Studio exception. Live servers are not Studio and not the test place.
+function Config.showTestBanner(): boolean
+	if Config.isTestPlace() then
+		return true
+	end
+	local ok, studio = pcall(function()
+		return game:GetService("RunService"):IsStudio()
+	end)
+	return ok and studio == true
+end
+
+local function catalogId(testBucket: { [string]: number }, liveBucket: { [string]: number }, name: string): number
+	local bucket = if Config.isTestPlace() then testBucket else liveBucket
+	local id = bucket[name]
+	if type(id) ~= "number" or id <= 0 then
+		return 0
+	end
+	return id
+end
+
+function Config.gamePassId(name: string): number
+	return catalogId(Config.GamePassIds.Test, Config.GamePassIds.Live, name)
+end
+
+function Config.productId(name: string): number
+	return catalogId(Config.ProductIds.Test, Config.ProductIds.Live, name)
+end
+
+function Config.dataStoreName(which: string): string
+	local base = ""
+	if which == "PlayerProfile" then
+		base = Config.DataStores.PlayerProfile
+	elseif which == "Leaderboard" then
+		base = Config.DataStores.Leaderboard
+	elseif which == "Lifetime" then
+		base = Config.DataStores.Lifetime
+	elseif which == "DailyPrefix" then
+		base = Config.DataStores.DailyPrefix
+	else
+		error("Unknown DataStore " .. which)
+	end
+	if Config.isTestPlace() then
+		return "TEST_" .. base
+	end
+	return base
+end
 
 return Config

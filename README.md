@@ -84,7 +84,7 @@ All of them live in [`src/shared/Config.luau`](src/shared/Config.luau). Look her
 - `Round.DayAheadSeconds` and `Round.HourSeconds` — keep `DayAhead + HourSeconds × 24 + Summary` at 900 if the day should stay 15 minutes
 - `ScenarioList` — weights, derate, heat-wave adder, alarm text, and the choice on each button
 - `Decisions` — in-game dollar effects. `BypassDamagePercent` is the chance a DCS bypass was a real trip (keep it near 50–60). `BypassRepairDollars` and `BypassNextDayLateHours` are the damage.
-- `GamePassIds.Supporter` — leave `0` until the pass exists
+- `GamePassIds.Live.Supporter` — leave `0` until the live pass exists. The test place reads `GamePassIds.Test`.
 
 `tests/run.luau` locks the promise that the suggested schedule finishes in the green, including a trip-and-restart day and a price-floor day.
 
@@ -97,7 +97,7 @@ Do these on the Creator Dashboard and in Studio before the public Early Access o
 3. **Icon and thumbnails.** This repo has no image assets. Upload a 512×512 icon and thumbnails on the dashboard. The yard is a code-built 1x1 at dusk (GT, HRSG, stack, steam turbine, ACC, switchyard, control room). Screenshot that, and don't promise Toolbox models that aren't in the build.
 4. **Description.** Say it's Early Access, one plant, a 15-minute market day, and that alarms are free to clear.
 5. **Visibility.** Set the experience to public when you want it open. Private until then.
-6. **Supporter pass (optional, cosmetic).** Create one Game Pass on **this** experience. Do not attach it to any stat. Copy the pass id into `GamePassIds.Supporter` in `src/shared/Config.luau` and publish again. `0` ships with the check skipped. Ownership only shows the HMI chip and the nameplate.
+6. **Supporter pass (optional, cosmetic).** Create one Game Pass on **this** experience. Do not attach it to any stat. Copy the pass id into `GamePassIds.Live.Supporter` in `src/shared/Config.luau` and publish again. `0` ships with the check skipped. Ownership only shows the HMI chip and the nameplate. The test experience uses `GamePassIds.Test`, which stays `0` until that place has its own pass.
 7. **Studio API access.** Game Settings → Security → Enable Studio Access to API Services, or playtest scores stay on the in-server board only.
 8. **Do not add developer products** for repairs, restarts, skips, or filters. Those responses are free on purpose. Battery backup and premium fuel are disabled hooks in `FutureModifiers` for later; they are not for sale in this build.
 9. **Play a day.** `rojo serve`, connect, Play. Spawn faces the control-room glass. Finish a day or use `/timescale 12` plus `/skip`. Force each alarm and read the two numbers. On the unit trip, try Bypass trip in DCS once: the meter climbs, then the next hour either damages the unit or says you got away with it. A bad one keeps the next day's first hours at 0 MW. Confirm the yard board changes at the summary.

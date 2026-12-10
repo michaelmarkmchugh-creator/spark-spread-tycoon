@@ -15,4 +15,7 @@ local Config = loadModule(ReplicatedStorage:WaitForChild("Shared"), "Config")
 local RoundService = loadModule(script.Parent, "RoundService")
 
 print(("[%s] server started"):format(Config.GameName))
+if Config.isTestPlace() then
+	warn("[SST] TEST BUILD - running in TEST place", game.PlaceId)
+end
 RoundService.start()

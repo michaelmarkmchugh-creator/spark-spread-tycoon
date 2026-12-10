@@ -289,8 +289,11 @@ test("battery cushion is capped and disabled modifiers do nothing", function()
 	if Config.FutureModifiers.PremiumFuelBlend.Enabled ~= false then
 		error("PremiumFuelBlend must ship disabled")
 	end
-	if Config.GamePassIds.Supporter ~= 0 then
-		error("Supporter pass id must stay 0 until Mike pastes one")
+	if Config.GamePassIds.Live.Supporter ~= 0 or Config.GamePassIds.Test.Supporter ~= 0 then
+		error("Supporter pass ids must stay 0 until Mike pastes them")
+	end
+	if Config.gamePassId("Supporter") ~= 0 or Config.productId("Supporter") ~= 0 then
+		error("unset place must not resolve a pass or product")
 	end
 end)
 
@@ -969,6 +972,90 @@ test("yard equipment sits on the ground, not inside a slab centered at the origi
 end)
 
 local countPlant = require("./plant-count")
+
+test("the test place is a PlaceId match and does not resolve live products", function()
+	if Config.TEST_PLACE_ID ~= 0 then
+		error("TEST_PLACE_ID must stay 0 until Mike pastes the test place")
+	end
+	local savedId = Config.TEST_PLACE_ID
+	local savedLiveProduct = Config.ProductIds.Live.Widget
+	local savedTestProduct = Config.ProductIds.Test.Widget
+	local savedLivePass = Config.GamePassIds.Live.Supporter
+	local savedTestPass = Config.GamePassIds.Test.Supporter
+	local env = getfenv(Config.isTestPlace)
+	local savedGame = env.game
+	local function finish()
+		Config.TEST_PLACE_ID = savedId
+		Config.ProductIds.Live.Widget = savedLiveProduct
+		Config.ProductIds.Test.Widget = savedTestProduct
+		Config.GamePassIds.Live.Supporter = savedLivePass
+		Config.GamePassIds.Test.Supporter = savedTestPass
+		env.game = savedGame
+	end
+	Config.TEST_PLACE_ID = 88001
+	Config.ProductIds.Live.Widget = 555001
+	Config.ProductIds.Test.Widget = 0
+	Config.GamePassIds.Live.Supporter = 4242
+	Config.GamePassIds.Test.Supporter = 0
+	env.game = { PlaceId = 0 }
+	if Config.isTestPlace() then
+		finish()
+		error("place 0 is not the test place")
+	end
+	if Config.dataStoreName("PlayerProfile") ~= "SST_PlayerProfile_v1" then
+		finish()
+		error("a non-test place keeps the live DataStore name")
+	end
+	env.game = { PlaceId = 123 }
+	if Config.isTestPlace() then
+		finish()
+		error("a different place is not the test place")
+	end
+	if Config.productId("Widget") ~= 555001 then
+		finish()
+		error("live place should resolve the live product id")
+	end
+	env.game = { PlaceId = 88001 }
+	if not Config.isTestPlace() then
+		finish()
+		error("the matching place id is the test place")
+	end
+	if Config.productId("Widget") ~= 0 then
+		finish()
+		error("test place must not resolve a live product id")
+	end
+	if Config.gamePassId("Supporter") ~= 0 then
+		finish()
+		error("test place must not resolve a live pass id")
+	end
+	if Config.dataStoreName("PlayerProfile") ~= "TEST_SST_PlayerProfile_v1" then
+		finish()
+		error("test place prefixes DataStores")
+	end
+	if Config.dataStoreName("DailyPrefix") ~= "TEST_SST_DailyProfit_v1_" then
+		finish()
+		error("test place prefixes the daily store")
+	end
+	finish()
+	local publish = fs.readFile("scripts/publish-test.sh")
+	local promote = fs.readFile("scripts/promote-to-live.sh")
+	for _, token in { "ROBLOX_TEST_PUBLISH_KEY", "SST_TEST_UNIVERSE_ID", "SST_TEST_PLACE_ID" } do
+		if string.find(publish, token, 1, true) == nil then
+			error("publish-test.sh is missing " .. token)
+		end
+	end
+	if string.find(publish, "SST_LIVE", 1, true) ~= nil then
+		error("publish-test.sh must not know about the live place")
+	end
+	for _, token in { "ROBLOX_LIVE_PUBLISH_KEY", "SST_LIVE_UNIVERSE_ID", "SST_LIVE_PLACE_ID", "PUBLISH LIVE" } do
+		if string.find(promote, token, 1, true) == nil then
+			error("promote-to-live.sh is missing " .. token)
+		end
+	end
+	if string.find(publish, "%d%d%d%d%d%d%d%d") ~= nil or string.find(promote, "%d%d%d%d%d%d%d%d") ~= nil then
+		error("publish scripts must not hardcode a place or universe id")
+	end
+end)
 
 test("plant detail stays dense enough for a phone", function()
 	local built = countPlant()

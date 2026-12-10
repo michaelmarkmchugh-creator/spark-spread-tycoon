@@ -14,7 +14,7 @@ Do these in Roblox before the public open (Friday–Saturday, Dec 12–13). This
 
 6. Game Settings → Security → Enable Studio Access to API Services, or playtest scores stay on the in-server board.
 7. Create one Game Pass on this experience. It is a thank-you only: a badge and a nameplate. Do not attach it to MW, price, fuel, restarts, or repairs.
-8. Paste the pass id into `GamePassIds.Supporter` in `src/shared/Config.luau` and publish again. `0` skips the check.
+8. Paste the live pass id into `GamePassIds.Live.Supporter` in `src/shared/Config.luau`. Leave `GamePassIds.Test.Supporter` at `0` unless the test experience has its own pass. `0` skips the check. Do not put a live place id in the repo.
 
 ## Do not add
 
@@ -37,3 +37,32 @@ Do these in Roblox before the public open (Friday–Saturday, Dec 12–13). This
 - Trip card with hot restart, investigate, and the high-risk DCS bypass. No Robux.
 - Career ranks from XP, three optional goals, achievements, and cosmetic plume/mug/accent colors by rank.
 - Quiet shift callout when a day has no unit alarm and no heat wave.
+
+## TEST vs LIVE
+
+The live experience and the private TEST experience are different places. This repo does not store either place id or either universe id. `Config.TEST_PLACE_ID` stays `0` until you paste the test place id. A published server shows the red "TEST BUILD - NOT LIVE" banner, uses `TEST_` DataStore names, and resolves pass and product ids from the Test tables only when `game.PlaceId` is that value and is not 0. Studio also shows the banner so a local playtest is obvious. Studio does not use the test DataStores or the test pass table, because its PlaceId is 0.
+
+1. Create a private experience for test. Copy its place id into `Config.TEST_PLACE_ID` and publish that build to the test place. Do not paste the live place id anywhere in the repo.
+2. Create an Open Cloud API key that can publish the test universe, and a separate key that can publish the live universe. Keep them in the environment, not in git.
+3. Test publish, from the repo root:
+
+```bash
+export ROBLOX_TEST_PUBLISH_KEY=...
+export SST_TEST_UNIVERSE_ID=...
+export SST_TEST_PLACE_ID=...
+./scripts/publish-test.sh
+```
+
+The script takes no arguments. It builds with rojo, writes `builds/sst-test-<utc timestamp>-<git sha>.rbxl`, and uploads that file only to `SST_TEST_PLACE_ID`. It refuses to run if any of those three variables is missing. `builds/*.rbxl` is gitignored.
+
+4. Play the test place. The banner is pinned at the top. The server output line is `[SST] TEST BUILD - running in TEST place` plus the place id. Scores go to stores named `TEST_SST_...`, not the live stores.
+5. When that exact file is the one you want on live, promote it. This does not rebuild.
+
+```bash
+export ROBLOX_LIVE_PUBLISH_KEY=...
+export SST_LIVE_UNIVERSE_ID=...
+export SST_LIVE_PLACE_ID=...
+./scripts/promote-to-live.sh --file builds/sst-test-<timestamp>-<sha>.rbxl
+```
+
+The script asks you to type `PUBLISH LIVE`. Anything else cancels. There are no default ids and no default key. Neither script prints the API key.

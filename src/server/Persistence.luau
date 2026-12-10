@@ -55,7 +55,7 @@ local function profileStore(): GlobalDataStore?
 		return cachedProfile
 	end
 	local ok, store = pcall(function()
-		return DataStoreService:GetDataStore(Config.DataStores.PlayerProfile)
+		return DataStoreService:GetDataStore(Config.dataStoreName("PlayerProfile"))
 	end)
 	if not ok then
 		noteFailure(store)
@@ -70,7 +70,7 @@ local function orderedStore(): OrderedDataStore?
 		return cachedOrdered
 	end
 	local ok, store = pcall(function()
-		return DataStoreService:GetOrderedDataStore(Config.DataStores.Leaderboard)
+		return DataStoreService:GetOrderedDataStore(Config.dataStoreName("Leaderboard"))
 	end)
 	if not ok then
 		noteFailure(store)

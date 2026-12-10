@@ -300,7 +300,7 @@ function Leaderboard.refreshGlobal()
 		})
 	end
 	local combined = merge(named, sessionRows())
-	local dayName = Config.DataStores.DailyPrefix .. os.date("!%Y%m%d")
+	local dayName = Config.dataStoreName("DailyPrefix") .. os.date("!%Y%m%d")
 	local fetchedDay = Persistence.topOrdered(dayName)
 	if fetchedDay then
 		dailyGlobal = {}
@@ -312,7 +312,7 @@ function Leaderboard.refreshGlobal()
 			})
 		end
 	end
-	local fetchedLife = Persistence.topOrdered(Config.DataStores.Lifetime)
+	local fetchedLife = Persistence.topOrdered(Config.dataStoreName("Lifetime"))
 	if fetchedLife then
 		lifeGlobal = {}
 		for _, row in fetchedLife do
@@ -358,14 +358,14 @@ function Leaderboard.recordDay(userId: number, displayName: string, profit: numb
 	remember(dailySession, userId, displayName, profit, false)
 	task.spawn(function()
 		local day = os.date("!%Y%m%d")
-		Persistence.submitOrdered(Config.DataStores.DailyPrefix .. day, userId, profit)
+		Persistence.submitOrdered(Config.dataStoreName("DailyPrefix") .. day, userId, profit)
 	end)
 end
 
 function Leaderboard.recordLife(userId: number, displayName: string, total: number)
 	remember(lifeSession, userId, displayName, total, true)
 	task.spawn(function()
-		Persistence.submitOrdered(Config.DataStores.Lifetime, userId, total)
+		Persistence.submitOrdered(Config.dataStoreName("Lifetime"), userId, total)
 	end)
 end
 

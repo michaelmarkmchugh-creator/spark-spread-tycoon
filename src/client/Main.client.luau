@@ -17,6 +17,41 @@ local Hmi = loadModule(script.Parent, "Hmi")
 
 print(("[%s] client started"):format(Config.GameName))
 
+-- Separate from the faceplate so H cannot hide it and a click falls through.
+local function mountTestBanner()
+	if not Config.showTestBanner() then
+		return
+	end
+	local player = Players.LocalPlayer
+	local playerGui = player:WaitForChild("PlayerGui")
+	if playerGui:FindFirstChild("SparkTestBanner") then
+		return
+	end
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "SparkTestBanner"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.DisplayOrder = 100
+	gui.Parent = playerGui
+
+	local banner = Instance.new("TextLabel")
+	banner.Name = "Banner"
+	banner.AnchorPoint = Vector2.new(0.5, 0)
+	banner.Position = UDim2.new(0.5, 0, 0, 2)
+	banner.Size = UDim2.fromOffset(240, 18)
+	banner.BackgroundColor3 = Color3.fromRGB(176, 32, 28)
+	banner.BorderSizePixel = 0
+	banner.Font = Enum.Font.GothamBold
+	banner.TextSize = 12
+	banner.TextColor3 = Color3.fromRGB(255, 244, 240)
+	banner.Text = "TEST BUILD - NOT LIVE"
+	banner.Active = false
+	banner.Selectable = false
+	banner.Parent = gui
+end
+
+mountTestBanner()
+
 local ok, err = pcall(function()
 	Hmi.start()
 end)

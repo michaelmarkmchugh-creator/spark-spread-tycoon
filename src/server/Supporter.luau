@@ -1,5 +1,5 @@
 --!strict
--- Cosmetic supporter pass. GamePassIds.Supporter = 0 skips MarketplaceService.
+-- Cosmetic supporter pass. A pass id of 0 skips MarketplaceService.
 -- Ownership never changes MW, price, fuel, ramp, or profit.
 
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -78,7 +78,7 @@ function Supporter.watch(player: Player)
 	end)
 
 	local owns = false
-	local passId = Config.GamePassIds.Supporter
+	local passId = Config.gamePassId("Supporter")
 	if typeof(passId) == "number" and passId > 0 and player.UserId > 0 then
 		local ok, result = pcall(function()
 			return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)

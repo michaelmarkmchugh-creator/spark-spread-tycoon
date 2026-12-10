@@ -112,7 +112,7 @@ Renaming either store starts a new board. Don't rename them casually after launc
 
 ## Supporter pass
 
-`GamePassIds.Supporter` defaults to `0`. That path does not call `MarketplaceService`. When the id is a real pass on this experience, the server checks `UserOwnsGamePassAsync` and, if owned, sets a `Supporter` attribute, an HMI chip, and a nameplate. Nothing in dispatch reads that attribute.
+`GamePassIds.Live.Supporter` and `GamePassIds.Test.Supporter` default to `0`. The test place reads the Test table. `0` does not call `MarketplaceService`. When the id is a real pass on that experience, the server checks `UserOwnsGamePassAsync` and, if owned, sets a `Supporter` attribute, an HMI chip, and a nameplate. Nothing in dispatch reads that attribute.
 
 ## Debug (Studio)
 
