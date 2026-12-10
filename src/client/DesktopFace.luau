@@ -13,7 +13,7 @@ local PIPE = {
 }
 
 local PLOT_W = 432
-local PLOT_H = 92
+local PLOT_H = 88
 local INK = Color3.fromRGB(236, 240, 245)
 local MUTED = Color3.fromRGB(152, 163, 176)
 local GOLD = Color3.fromRGB(216, 189, 106)
@@ -113,7 +113,7 @@ end
 
 local function chart(parent: Instance, title: string, ink: Color3): { [string]: any }
 	local card = box(parent, Color3.fromRGB(18, 22, 27), 10)
-	card.Size = UDim2.new(1, 0, 0, 132)
+	card.Size = UDim2.new(1, 0, 0, 128)
 	card.ClipsDescendants = false
 	local caption = text(card, title, 12, MUTED, true)
 	caption.Position = UDim2.fromOffset(40, 2)
@@ -133,7 +133,7 @@ local function chart(parent: Instance, title: string, ink: Color3): { [string]: 
 	yMid.Size = UDim2.fromOffset(32, 12)
 	yMid.TextXAlignment = Enum.TextXAlignment.Right
 	local yLow = text(card, "0", 11, Color3.fromRGB(108, 118, 132), false)
-	yLow.Position = UDim2.fromOffset(0, 100)
+	yLow.Position = UDim2.fromOffset(0, 96)
 	yLow.Size = UDim2.fromOffset(32, 12)
 	yLow.TextXAlignment = Enum.TextXAlignment.Right
 	local plot = Instance.new("Frame")
@@ -157,7 +157,7 @@ local function chart(parent: Instance, title: string, ink: Color3): { [string]: 
 	for index, label in ticks do
 		local tick = text(card, label, 11, Color3.fromRGB(108, 118, 132), false)
 		tick.AnchorPoint = Vector2.new(0.5, 0)
-		tick.Position = UDim2.fromOffset(36 + ((index - 1) / 4) * PLOT_W, 114)
+		tick.Position = UDim2.fromOffset(36 + ((index - 1) / 4) * PLOT_W, 110)
 		tick.Size = UDim2.fromOffset(36, 12)
 		tick.TextXAlignment = Enum.TextXAlignment.Center
 		local mark = Instance.new("Frame")
@@ -868,13 +868,13 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: any }): { [str
 	priceUnit.Size = UDim2.fromOffset(52, 12)
 	priceUnit.TextXAlignment = Enum.TextXAlignment.Left
 	local outputChart = chart(right, "OUTPUT VS BID", outputInk)
-	outputChart.value.Parent.Position = UDim2.fromOffset(0, 160)
+	outputChart.value.Parent.Position = UDim2.fromOffset(0, 156)
 	local profitChart = chart(right, "PROFIT VS BEST DAY", profitInk)
-	profitChart.value.Parent.Position = UDim2.fromOffset(0, 300)
+	profitChart.value.Parent.Position = UDim2.fromOffset(0, 292)
 
 	local alarm = box(right, Color3.fromRGB(24, 29, 35), 12)
-	alarm.Position = UDim2.fromOffset(0, 440)
-	alarm.Size = UDim2.new(1, 0, 0, 140)
+	alarm.Position = UDim2.fromOffset(0, 428)
+	alarm.Size = UDim2.new(1, 0, 0, 152)
 	alarm.Visible = true
 	local alarmStroke = stroke(alarm, Color3.fromRGB(69, 77, 88), 1.5)
 	local clearDot = disc(alarm, 12, 5, 12, Color3.fromRGB(62, 194, 123))
