@@ -21,6 +21,7 @@ local TickerBoard = loadShared("TickerBoard")
 local BalanceSim = loadShared("BalanceSim")
 local Settings = loadShared("Settings")
 local TutorialAnalytics = loadShared("TutorialAnalytics")
+local ViewMode = loadShared("ViewMode")
 
 type Case = { name: string, fn: () -> () }
 
@@ -1651,6 +1652,21 @@ test("tutorial funnel events are steps, skips, and finishes", function()
 	end
 	if TutorialAnalytics.event("step", 0) ~= nil or TutorialAnalytics.event("buy", 1) ~= nil then
 		error("rejected a bad funnel event")
+	end
+end)
+
+test("the process graphic is an optional advanced view", function()
+	if ViewMode.trainHeight(false) ~= 64 then
+		error("standard train height")
+	end
+	if ViewMode.trainHeight(true) <= ViewMode.trainHeight(false) then
+		error("advanced train should grow")
+	end
+	if ViewMode.showsTrendStrips(true, true) or ViewMode.showsTrendLine(true, false) then
+		error("advanced view hides both trend readouts")
+	end
+	if not ViewMode.showsTrendStrips(false, true) or not ViewMode.showsTrendLine(false, false) then
+		error("standard view keeps the phone line and the wide strips")
 	end
 end)
 
