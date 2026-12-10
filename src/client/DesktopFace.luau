@@ -113,7 +113,7 @@ end
 
 local function chart(parent: Instance, title: string, ink: Color3): { [string]: any }
 	local card = box(parent, Color3.fromRGB(18, 22, 27), 10)
-	card.Size = UDim2.new(1, 0, 0, 140)
+	card.Size = UDim2.new(1, 0, 0, 132)
 	card.ClipsDescendants = false
 	local caption = text(card, title, 12, MUTED, true)
 	caption.Position = UDim2.fromOffset(40, 2)
@@ -545,9 +545,9 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: any }): { [str
 		bank.Parent = hrsg
 		table.insert(tubes, bank)
 	end
-	local hrsgLabel = text(hrsg, "HRSG", 12, MUTED, true)
-	hrsgLabel.Position = UDim2.fromOffset(4, 2)
-	hrsgLabel.Size = UDim2.new(1, -8, 0, 14)
+	local hrsgLabel = text(schematic, "HRSG", 12, MUTED, true)
+	hrsgLabel.Position = UDim2.fromOffset(230, 2)
+	hrsgLabel.Size = UDim2.fromOffset(80, 14)
 	hrsgLabel.TextXAlignment = Enum.TextXAlignment.Center
 	hrsgLabel.ZIndex = 6
 	local stBody = box(schematic, Color3.fromRGB(63, 71, 82), 8)
@@ -858,18 +858,23 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: any }): { [str
 	local profitInk = Color3.fromRGB(102, 208, 143)
 	local priceChart = chart(right, "REAL-TIME PRICE", priceInk)
 	priceChart.value.Parent.Position = UDim2.fromOffset(0, 20)
+	for _, child in priceChart.value.Parent:GetChildren() do
+		if child:IsA("TextLabel") and child.Text == "REAL-TIME PRICE" then
+			child.Size = UDim2.fromOffset(140, 14)
+		end
+	end
 	local priceUnit = text(priceChart.value.Parent, "$/MWh", 10, MUTED, true)
-	priceUnit.Position = UDim2.fromOffset(0, 2)
-	priceUnit.Size = UDim2.fromOffset(36, 12)
-	priceUnit.TextXAlignment = Enum.TextXAlignment.Right
+	priceUnit.Position = UDim2.fromOffset(186, 3)
+	priceUnit.Size = UDim2.fromOffset(52, 12)
+	priceUnit.TextXAlignment = Enum.TextXAlignment.Left
 	local outputChart = chart(right, "OUTPUT VS BID", outputInk)
-	outputChart.value.Parent.Position = UDim2.fromOffset(0, 168)
+	outputChart.value.Parent.Position = UDim2.fromOffset(0, 160)
 	local profitChart = chart(right, "PROFIT VS BEST DAY", profitInk)
-	profitChart.value.Parent.Position = UDim2.fromOffset(0, 316)
+	profitChart.value.Parent.Position = UDim2.fromOffset(0, 300)
 
 	local alarm = box(right, Color3.fromRGB(24, 29, 35), 12)
-	alarm.Position = UDim2.fromOffset(0, 464)
-	alarm.Size = UDim2.new(1, 0, 0, 116)
+	alarm.Position = UDim2.fromOffset(0, 440)
+	alarm.Size = UDim2.new(1, 0, 0, 140)
 	alarm.Visible = true
 	local alarmStroke = stroke(alarm, Color3.fromRGB(69, 77, 88), 1.5)
 	local clearDot = disc(alarm, 12, 5, 12, Color3.fromRGB(62, 194, 123))
@@ -897,7 +902,7 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: any }): { [str
 		button.TextTruncate = Enum.TextTruncate.AtEnd
 		button.Text = ""
 		button.Position = UDim2.fromOffset(12, y)
-		button.Size = UDim2.new(0.62, -12, 0, 24)
+		button.Size = UDim2.new(0.62, -12, 0, 26)
 		button.Visible = false
 		button.Parent = alarm
 		local buttonCorner = Instance.new("UICorner")
@@ -910,11 +915,11 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: any }): { [str
 		local impact = text(alarm, "", 14, Color3.fromRGB(232, 184, 46), true)
 		impact.AnchorPoint = Vector2.new(1, 0)
 		impact.Position = UDim2.new(1, -12, 0, y)
-		impact.Size = UDim2.fromOffset(120, 24)
+		impact.Size = UDim2.fromOffset(120, 26)
 		impact.TextXAlignment = Enum.TextXAlignment.Right
 		impact.Visible = false
 		local detail = text(alarm, "", 12, MUTED, false)
-		detail.Position = UDim2.fromOffset(12, y + 24)
+		detail.Position = UDim2.fromOffset(12, y + 28)
 		detail.Size = UDim2.new(1, -24, 0, 16)
 		detail.TextTruncate = Enum.TextTruncate.AtEnd
 		detail.Visible = false
@@ -928,7 +933,7 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: any }): { [str
 		end)
 		return { button = button, impact = impact, detail = detail }
 	end
-	local choices = { choiceRow(36), choiceRow(74) }
+	local choices = { choiceRow(42), choiceRow(84) }
 
 	local goals = box(right, Color3.fromRGB(18, 22, 27), 10)
 	goals.Position = UDim2.fromOffset(0, 588)
