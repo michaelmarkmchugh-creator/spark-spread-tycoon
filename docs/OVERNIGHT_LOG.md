@@ -26,3 +26,13 @@ These three open into `cursor/early-access-core-loop-cd8b` on their own:
 | Docs | `cursor/overnight-docs-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/9 | Architecture matches the faceplate, boot order, and the TEST place. How to play keeps the three locked sentences and adds seven guide lines under them. | None. The guide does not mention the new fuel price, because that change is on the balance branch. |
 
 Tests, Selene, and StyLua were green on every branch before it was pushed. No Open Cloud calls and no publish scripts were run.
+
+## Round 2
+
+The seven drafts stay open. This stack sits on the integration branch so each diff is only that item. Play the integration build for the whole first night, then these on top.
+
+| Item | Branch | PR | Summary | Needs Mike |
+| --- | --- | --- | --- | --- |
+| Integration | `cursor/overnight-integration-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/10 | Merges the seven drafts in order and resolves `tests/run.luau`. 40 tests passed. Always-Max no longer expects an A. | This is the one build to open in the morning. The seven drafts are unchanged. |
+| Authority | `cursor/overnight-authority-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/11 | Every remote is type-checked, length-capped, and rate-limited. A client cannot set profit, output, or a grade. No RemoteFunctions. Stacked on #10. | None. |
+| Performance | `cursor/overnight-performance-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/13 | Plant is 1,833 parts and 12 SurfaceGuis. Flow dots and profit text stop when the faceplate is closed. Console labels write only when the text changes. See `docs/PERFORMANCE.md`. Stacked on #11. | Frame time on a handset was not measured in this environment. |
