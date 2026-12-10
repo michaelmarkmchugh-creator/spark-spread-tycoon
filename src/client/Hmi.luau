@@ -1013,8 +1013,24 @@ function apply(raw: any)
 		gui.hrsgTrain.Text = "HRSG"
 	end
 	if gui.gtBox then
-		gui.gtBox.Text = string.format("%.0f MW", snapshot.gtMW or 0)
-		gui.stBox.Text = string.format("%.0f MW", snapshot.stMW or 0)
+		local gtMW = snapshot.gtMW or 0
+		local stMW = snapshot.stMW or 0
+		local outputMW = snapshot.outputMW or 0
+		local function online(mw: number): string
+			return if mw > 1 then "Online" else "Off"
+		end
+		gui.gtBox.Text = string.format("%.0f MW", gtMW)
+		gui.stBox.Text = string.format("%.0f MW", stMW)
+		gui.hrsgBox.Text = if gtMW > 1 then "Steam" else "Idle"
+		gui.gridBox.Text = string.format("%.0f MW", outputMW)
+		gui.gtState.Text = online(gtMW)
+		gui.stState.Text = online(stMW)
+		gui.hrsgState.Text = if gtMW > 1 then "Online" else "Idle"
+		gui.gridState.Text = online(outputMW)
+		local heat = snapshot.heatRate or 0
+		gui.fuelLine.Text = if heat > 0 and outputMW > 0
+			then string.format("Fuel gas  %.0f MMBtu/h", outputMW * heat / 1000)
+			else "Fuel gas  — MMBtu/h"
 	end
 	if gui.trend then
 		gui.trend.Text = string.format(
@@ -1385,13 +1401,13 @@ local function build(playerGui: PlayerGui)
 	process.Position = UDim2.fromOffset(8, 8)
 	process.Parent = train
 	gui.process = process
-	local processTitle = label(process, "Process", 14, COLOR.muted, Enum.Font.GothamBold)
+	local processTitle = label(process, "Plant train  ·  Gas turbine to grid", 14, COLOR.text, Enum.Font.GothamBold)
 	processTitle.Size = UDim2.new(1, 0, 0, 18)
-	local function processBox(captionText: string, xScale: number)
+	local function processBox(captionText: string, xScale: number): (TextLabel, TextLabel)
 		local card = Instance.new("Frame")
 		card.BackgroundColor3 = COLOR.raised
-		card.Position = UDim2.new(xScale, 0, 0, 28)
-		card.Size = UDim2.new(0.22, -6, 0, 78)
+		card.Position = UDim2.new(xScale, 0, 0, 26)
+		card.Size = UDim2.new(0.24, -6, 0, 84)
 		card.Parent = process
 		corner(card, 8)
 		stroke(card, COLOR.line)
@@ -1399,16 +1415,29 @@ local function build(playerGui: PlayerGui)
 		caption.Position = UDim2.fromOffset(8, 8)
 		caption.Size = UDim2.new(1, -12, 0, 18)
 		local value = label(card, "—", 16, COLOR.gold, Enum.Font.GothamBold)
-		value.Position = UDim2.fromOffset(8, 36)
-		value.Size = UDim2.new(1, -12, 0, 24)
-		return value
+		value.Position = UDim2.fromOffset(8, 30)
+		value.Size = UDim2.new(1, -12, 0, 22)
+		local state = label(card, "Off", 13, COLOR.muted, Enum.Font.GothamMedium)
+		state.Position = UDim2.fromOffset(8, 54)
+		state.Size = UDim2.new(1, -12, 0, 18)
+		return value, state
 	end
-	gui.fuelBox = processBox("Fuel gas", 0)
-	gui.gtBox = processBox("Gas turbine", 0.26)
-	gui.hrsgBox = processBox("HRSG", 0.52)
-	gui.stBox = processBox("Steam turbine", 0.78)
-	gui.fuelBox.Text = "In"
-	gui.hrsgBox.Text = "Steam"
+	gui.gtBox, gui.gtState = processBox("Gas turbine", 0)
+	gui.hrsgBox, gui.hrsgState = processBox("HRSG", 0.25)
+	gui.stBox, gui.stState = processBox("Steam turbine", 0.5)
+	gui.gridBox, gui.gridState = processBox("Grid export", 0.75)
+	local legend = label(
+		process,
+		"Fuel gas  ·  HP steam  ·  LP steam  ·  Condensate  ·  Electric",
+		13,
+		COLOR.muted,
+		Enum.Font.GothamMedium
+	)
+	legend.Position = UDim2.fromOffset(0, 118)
+	legend.Size = UDim2.new(1, 0, 0, 18)
+	gui.fuelLine = label(process, "Fuel gas  — MMBtu/h", 13, COLOR.gold, Enum.Font.GothamBold)
+	gui.fuelLine.Position = UDim2.fromOffset(0, 140)
+	gui.fuelLine.Size = UDim2.new(1, 0, 0, 18)
 	local dotRow = Instance.new("Frame")
 	dotRow.BackgroundTransparency = 1
 	dotRow.Position = UDim2.fromOffset(10, 36)
