@@ -19,6 +19,8 @@ local Career = loadShared("Career")
 local ProfileRecord = loadShared("ProfileRecord")
 local TickerBoard = loadShared("TickerBoard")
 local BalanceSim = loadShared("BalanceSim")
+local Settings = loadShared("Settings")
+local TutorialAnalytics = loadShared("TutorialAnalytics")
 
 type Case = { name: string, fn: () -> () }
 
@@ -1038,6 +1040,21 @@ test("the test place is a PlaceId match and does not resolve live products", fun
 		finish()
 		error("test place must not resolve a live pass id")
 	end
+	if Config.canPromptSupporter() then
+		finish()
+		error("a zero test pass must not prompt")
+	end
+	Config.GamePassIds.Test.Supporter = 77
+	if not Config.canPromptSupporter() then
+		finish()
+		error("a test-place pass id should be promptable")
+	end
+	env.game = { PlaceId = 123 }
+	if Config.canPromptSupporter() then
+		finish()
+		error("a live place must not prompt the supporter pass")
+	end
+	env.game = { PlaceId = 88001 }
 	if Config.dataStoreName("PlayerProfile") ~= "TEST_SST_PlayerProfile_v1" then
 		finish()
 		error("test place prefixes DataStores")
@@ -1596,6 +1613,44 @@ test("skill pays and always-max is not the winning habit", function()
 	end
 	if report.alwaysMaxBestDays > report.days * 0.4 then
 		error(string.format("always-max won %d of %d days", report.alwaysMaxBestDays, report.days))
+	end
+end)
+
+test("reduced motion stops the roll-up and the flow speedup", function()
+	local snapped = Settings.shownProfit(0, 1000, 0.016, true)
+	if snapped ~= 1000 then
+		error("reduced motion should show the profit immediately")
+	end
+	local crawling = Settings.shownProfit(0, 1000, 0.016, false)
+	if crawling <= 0 or crawling >= 1000 then
+		error("the roll-up should move partway")
+	end
+	local steady = Settings.flowPace(300, true)
+	local fast = Settings.flowPace(300, false)
+	if steady ~= 0.15 or fast <= steady then
+		error(string.format("pace steady %.2f fast %.2f", steady, fast))
+	end
+	if Settings.statusWord("DERATED", false) ~= "DERATED" then
+		error("colorblind off keeps the word")
+	end
+	if Settings.statusWord("DERATED", true) == "DERATED" then
+		error("colorblind on adds a shape")
+	end
+end)
+
+test("tutorial funnel events are steps, skips, and finishes", function()
+	local step = TutorialAnalytics.event("step", 2)
+	if step == nil or step.name ~= "TutorialFunnel" or step.value ~= 2 or step.action ~= "step" then
+		error("step event")
+	end
+	if TutorialAnalytics.event("skip", 4) == nil then
+		error("skip event")
+	end
+	if TutorialAnalytics.event("finish", 6) == nil then
+		error("finish event")
+	end
+	if TutorialAnalytics.event("step", 0) ~= nil or TutorialAnalytics.event("buy", 1) ~= nil then
+		error("rejected a bad funnel event")
 	end
 end)
 

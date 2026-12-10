@@ -455,6 +455,15 @@ function Config.gamePassId(name: string): number
 	return catalogId(Config.GamePassIds.Test, Config.GamePassIds.Live, name)
 end
 
+-- The thanks badge can be prompted only in the published TEST place, and only
+-- after that place has its own pass id. Live ids are never prompted from here.
+function Config.canPromptSupporter(): boolean
+	if not Config.isTestPlace() then
+		return false
+	end
+	return Config.gamePassId("Supporter") > 0
+end
+
 function Config.productId(name: string): number
 	return catalogId(Config.ProductIds.Test, Config.ProductIds.Live, name)
 end
