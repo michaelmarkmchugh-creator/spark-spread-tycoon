@@ -24,7 +24,7 @@ That branch is the tip. It adds one dismissable hint for a special day, a negati
 6. If a hint card appears, only one shows. Dismiss it. It should not come back.
 7. If you have time, finish the day. The summary has three bars, a one-line grade, a best call, and one thing to try tomorrow. The goals card invites one aim and does not mention a streak.
 
-In Studio you can type `/skip` to move the phase, and `/force trip` if you want the alarm card. Those commands are Studio only.
+In Studio you can type `/skip` to move the phase. `/force trip`, `/force drum`, `/force lube`, `/force pressure`, and `/force inlet` open an alarm card. Those commands are Studio only.
 
 ## Decisions
 
