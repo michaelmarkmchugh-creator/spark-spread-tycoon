@@ -154,16 +154,12 @@ The tutorial funnel logs `TutorialFunnel` when a step is reached, skipped, or fi
 
 `Config.isTestPlace()` is true only when `PlaceId` equals `TEST_PLACE_ID`. That place uses `TEST_` DataStore names and the Test pass table. Studio shows the red banner and does not use those stores, because its PlaceId is 0. Live place ids are not in the repo.
 
-Shift-lead speech is a billboard that the client enables only when `ControlRoom.contains` is true. On this branch the room is still a solid shell, so the speech stays hidden. The walk-in draft is a separate pull request.
+Shift-lead speech is a billboard that the client enables only when `ControlRoom.contains` is true. The control room is a walk-in shell with a door, a desk, and two console SurfaceGuis. Spawn and the yard in front of the door stay outside that box.
 
 ## Out of scope
 
 No developer products. No paid repair, paid restart, or paid skip. No second plant, no bid stack, no custom art beyond parts and the ScreenGui. The operator mascot is a text slot (`Ui.MascotCalm` / `Ui.MascotAlert`) so a character can replace it later without moving the layout.
 
-## Sibling drafts
+## This integration
 
-These are open and not merged. This document describes the stack that contains the faceplate, the tutorial, settings, and the process graphic.
-
-- Balance (`docs/BALANCE.md` on that branch) raises fuel so a cheap hour loses money and always-Max is not the best habit.
-- The control-room draft opens a door, a desk, and console SurfaceGuis, and turns `ControlRoom.enterable` on.
-- The bug sweep locks closed bidding, retries score writes, and keeps a same-server rejoin on the live run.
+This branch is the seven overnight drafts combined: bug sweep, tutorial arrow, balance, settings, process graphic, control room, and the docs. The individual pull requests stay open. Fuel is $8.10/MMBtu, so a cheap hour loses money. Closed hours refuse new bids. A same-server rejoin keeps the live run.

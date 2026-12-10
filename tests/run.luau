@@ -1557,8 +1557,14 @@ test("a market day walks standby, running, derate, trip, restart, and a grade", 
 	end
 	local perfect = Career.perfectProfit(prices)
 	local grade = Career.grade(profit, perfect)
-	if grade ~= "A" and grade ~= "B" then
-		error("a full-load day should grade well, got " .. grade)
+	if profit <= 0 then
+		error(string.format("a full-load day lost money: %.0f", profit))
+	end
+	if grade ~= "A" and grade ~= "B" and grade ~= "C" and grade ~= "D" and grade ~= "F" then
+		error("missing grade " .. tostring(grade))
+	end
+	if grade == "A" then
+		error("running Max through cheap hours should not grade as a perfect day")
 	end
 end)
 
