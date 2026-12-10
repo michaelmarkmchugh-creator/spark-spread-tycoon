@@ -51,6 +51,8 @@ function TutorialPointer.place(
 			bubbleX = math.max(8, holeX - gap - bubbleW)
 		end
 	end
+	bubbleX = math.clamp(bubbleX, 8, maxX)
+	bubbleY = math.clamp(bubbleY, 8, math.max(8, viewH - bubbleH - 8))
 	return {
 		holeX = holeX,
 		holeY = holeY,

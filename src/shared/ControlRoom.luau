@@ -1,11 +1,10 @@
 --!strict
 -- Where the shift lead can be heard.
--- The control room is a solid shell today. Players stand outside the glass,
--- so there is no interior to enter and speech stays hidden.
--- Set enterable when a walk-in volume exists. contains() is the check.
+-- The shell has a door on the spawn side. Speech shows only while the player
+-- is inside this box. Draft: the look is for Mike to compare with the mockups.
 
 local ControlRoom = {
-	enterable = false,
+	enterable = true,
 }
 
 local CENTER_X = -18

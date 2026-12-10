@@ -63,14 +63,15 @@ local Config = {
 		-- Ambient at or above this tints the yard (heat-wave visual).
 		HeatVisualAboveF = 90,
 
-		FuelPriceDollarsPerMmBtu = 3.25,
+		-- High enough that a cheap hour loses money at full load. Skill is
+		-- staying offline overnight, not holding Max through every print.
+		FuelPriceDollarsPerMmBtu = 8.1,
 		-- Flat dollar cost, split across StartupHours, so the ding is predictable.
 		StartupFuelCostDollars = 2500,
 		StartupHours = 2,
 
 		-- Suggested day-ahead offers (MW), hour-ending 1..24 (12am through 11pm).
-		-- Shaped to stay at or above an efficient load. The safety tests require
-		-- this schedule, at the forecast, to finish the day in the green.
+		-- Shaped toward the hours that clear above fuel. Cheap hours stay low.
 		DefaultOfferMW = {
 			200,
 			180,
@@ -104,8 +105,8 @@ local Config = {
 	},
 
 	Market = {
-		-- Real-time clears never print below this. It sits above part-load fuel
-		-- cost at normal ambient so a default (or clumsy) first day cannot sink.
+		-- Real-time clears never print below this. It is below full-load fuel
+		-- cost, so a cheap hour loses money if the unit stays online.
 		PriceFloorPerMwh = 34,
 		-- Day-ahead forecast before the small per-day wobble. $/MWh, hours 1..24.
 		ForecastPricePerMwh = {
@@ -141,10 +142,11 @@ local Config = {
 		SpikeMinPerMwh = 70,
 		SpikeMaxPerMwh = 180,
 		-- Average forecast in a day-part picks Off / Low / Medium / Max.
-		-- Tuned so the base forecast pre-fills Overnight Medium, Morning Max,
-		-- Afternoon Peak Max, Evening Medium.
-		BlockMaxAtOrAbove = 60,
-		BlockMediumAtOrAbove = 36,
+		-- Tuned so the base forecast pre-fills Overnight Off, Morning Max,
+		-- Afternoon Peak Max, Evening Off. A ±3% wobble does not flip a block.
+		BlockMaxAtOrAbove = 66,
+		BlockMediumAtOrAbove = 58,
+		BlockLowAtOrAbove = 52,
 	},
 
 	-- First-time bidding. Each block expands to the same MW every hour in the range.
@@ -416,6 +418,17 @@ local Config = {
 			Body = "Fix alarms for free and beat your best day.",
 		},
 	},
+
+	-- Extra How to play lines. The three Tutorial sentences above stay exact.
+	PlayerGuide = {
+		"The faceplate stays up after you run the plan. H, or Walk the yard, puts it away so you can walk.",
+		"Status is a word with a line under it. The color is extra.",
+		"A cleared hour stays locked. The rest of the plan can still change.",
+		"Alarms are free to fix. The supporter badge does not change megawatts, price, or profit.",
+		"Advanced view shows the process graphic. It starts off.",
+		"Settings can slow the motion and add a shape next to the status word.",
+		"Show the notes plays the six steps again.",
+	},
 }
 
 -- True only in the published TEST experience. Studio's PlaceId is 0, so it is not this.
@@ -451,6 +464,15 @@ end
 
 function Config.gamePassId(name: string): number
 	return catalogId(Config.GamePassIds.Test, Config.GamePassIds.Live, name)
+end
+
+-- The thanks badge can be prompted only in the published TEST place, and only
+-- after that place has its own pass id. Live ids are never prompted from here.
+function Config.canPromptSupporter(): boolean
+	if not Config.isTestPlace() then
+		return false
+	end
+	return Config.gamePassId("Supporter") > 0
 end
 
 function Config.productId(name: string): number

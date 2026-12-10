@@ -1,0 +1,131 @@
+--!strict
+-- Many market days for the four bidding habits.
+-- Naive holds Medium. Average takes the block suggestion. Expert runs Max only
+-- when the forecast covers fuel plus a small spike cushion. Always-Max never is.
+
+local Config = require(script.Parent:WaitForChild("Config"))
+local MarketModel = require(script.Parent:WaitForChild("MarketModel"))
+local Modifiers = require(script.Parent:WaitForChild("Modifiers"))
+local PlantModel = require(script.Parent:WaitForChild("PlantModel"))
+local Rng = require(script.Parent:WaitForChild("Rng"))
+
+local BalanceSim = {}
+
+export type Report = {
+	days: number,
+	naive: number,
+	average: number,
+	expert: number,
+	alwaysMax: number,
+	alwaysMaxBestDays: number,
+	fullLoadCostPerMwh: number,
+}
+
+-- About the expected spike (5% of a $70 to $180 add). Bidding this far under
+-- fuel cost is a coin flip, not a plan.
+local SPIKE_CUSHION = 6
+
+function BalanceSim.fullLoadCostPerMwh(): number
+	local mw = Config.Plant.NameplateMW
+	local result = PlantModel.simulateHour({
+		previousMW = mw,
+		scheduledMW = mw,
+		tripped = false,
+		startupHoursRemaining = 0,
+		ambientF = Config.Plant.DefaultAmbientF,
+		capacityDerateFraction = 0,
+		pricePerMwh = 0,
+		holdSetpoint = true,
+		modifiers = Modifiers.identity(),
+	})
+	return -result.profit / math.max(mw, 1)
+end
+
+function BalanceSim.play(schedule: { number }, prices: { number }): number
+	local previous = 0
+	local total = 0
+	local hours = Config.Round.MarketHours
+	for hour = 1, hours do
+		local result = PlantModel.simulateHour({
+			previousMW = previous,
+			scheduledMW = schedule[hour] or 0,
+			tripped = false,
+			startupHoursRemaining = 0,
+			ambientF = Config.Plant.DefaultAmbientF,
+			capacityDerateFraction = 0,
+			pricePerMwh = prices[hour] or 0,
+			holdSetpoint = hour == 1 and previous <= 0,
+			modifiers = Modifiers.identity(),
+		})
+		total = total + result.profit
+		previous = result.outputMW
+	end
+	return total
+end
+
+function BalanceSim.schedules(forecast: { number }): { [string]: { number } }
+	local hours = Config.Round.MarketHours
+	local naive = table.create(hours, Config.Plant.BlockMediumMW)
+	local alwaysMax = table.create(hours, Config.Plant.NameplateMW)
+	local average = PlantModel.scheduleFromBlocks(PlantModel.recommendBlocks(forecast))
+	local expert = table.create(hours, 0)
+	local cost = BalanceSim.fullLoadCostPerMwh()
+	for hour = 1, hours do
+		local price = forecast[hour] or 0
+		expert[hour] = if price >= cost - SPIKE_CUSHION then Config.Plant.NameplateMW else 0
+	end
+	return {
+		naive = naive,
+		average = average,
+		expert = expert,
+		alwaysMax = alwaysMax,
+	}
+end
+
+function BalanceSim.run(days: number): Report
+	local totals = {
+		naive = 0,
+		average = 0,
+		expert = 0,
+		alwaysMax = 0,
+	}
+	local maxBest = 0
+	local count = math.max(1, math.floor(days))
+	for seed = 1, count do
+		local rng = Rng.new(seed * 997 + 13)
+		local forecast = MarketModel.buildForecast(rng)
+		local actual = table.create(Config.Round.MarketHours, 0)
+		for hour = 1, Config.Round.MarketHours do
+			actual[hour] = MarketModel.clearPrice(rng, forecast[hour], 0)
+		end
+		local plans = BalanceSim.schedules(forecast)
+		local scored = {
+			naive = BalanceSim.play(plans.naive, actual),
+			average = BalanceSim.play(plans.average, actual),
+			expert = BalanceSim.play(plans.expert, actual),
+			alwaysMax = BalanceSim.play(plans.alwaysMax, actual),
+		}
+		totals.naive = totals.naive + scored.naive
+		totals.average = totals.average + scored.average
+		totals.expert = totals.expert + scored.expert
+		totals.alwaysMax = totals.alwaysMax + scored.alwaysMax
+		if
+			scored.alwaysMax > scored.expert
+			and scored.alwaysMax > scored.average
+			and scored.alwaysMax > scored.naive
+		then
+			maxBest = maxBest + 1
+		end
+	end
+	return {
+		days = count,
+		naive = totals.naive / count,
+		average = totals.average / count,
+		expert = totals.expert / count,
+		alwaysMax = totals.alwaysMax / count,
+		alwaysMaxBestDays = maxBest,
+		fullLoadCostPerMwh = BalanceSim.fullLoadCostPerMwh(),
+	}
+end
+
+return BalanceSim

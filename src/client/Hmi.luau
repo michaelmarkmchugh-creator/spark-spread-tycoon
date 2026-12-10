@@ -26,8 +26,11 @@ local HudPolicy = loadModule(Shared, "HudPolicy")
 local Net = loadModule(Shared, "Net")
 local PlanEstimate = loadModule(Shared, "PlanEstimate")
 local PlantModel = loadModule(Shared, "PlantModel")
+local Settings = loadModule(Shared, "Settings")
+local TutorialAnalytics = loadModule(Shared, "TutorialAnalytics")
 local TutorialGate = loadModule(Shared, "TutorialGate")
 local TutorialPointer = loadModule(Shared, "TutorialPointer")
+local ViewMode = loadModule(Shared, "ViewMode")
 
 local Hmi = {}
 
@@ -191,6 +194,7 @@ local TUTORIAL_STEPS = {
 }
 
 local placePointer: () -> ()
+local apply: (any) -> ()
 
 local function reviewedCount(): number
 	local count = 0
@@ -242,6 +246,23 @@ local function refreshTutorial(snapshot: any?)
 	end
 end
 
+local function reportFunnel(action: string, step: number)
+	local event = TutorialAnalytics.event(action, step)
+	if event == nil then
+		return
+	end
+	pcall(function()
+		local AnalyticsService = game:GetService("AnalyticsService")
+		local key = "customField01"
+		pcall(function()
+			key = Enum.AnalyticsCustomFieldKeys.CustomField01.Name
+		end)
+		local fields: { [string]: string } = {}
+		fields[key] = event.action
+		AnalyticsService:LogCustomEvent(Players.LocalPlayer, event.name, event.value, fields)
+	end)
+end
+
 local function finishTutorial()
 	coachDismissed = true
 	coachStep = 0
@@ -256,38 +277,72 @@ local function tutorialNote(action: string)
 	if coachStep <= 0 or coachDismissed then
 		return
 	end
+	local previous = coachStep
 	local nextStep = TutorialGate.advance(coachStep, action, reviewedCount())
 	if nextStep == 0 then
+		reportFunnel(if action == "skip" then "skip" else "finish", previous)
 		finishTutorial()
 		return
 	end
 	coachStep = nextStep
+	if nextStep ~= previous then
+		reportFunnel("step", nextStep)
+	end
 	refreshTutorial(lastSnapshot)
 end
 
-local function targetForStep(): GuiObject?
-	if coachStep == 1 then
-		return gui.bidButton
-	end
-	if coachStep == 2 then
-		return gui.bidAnchor or gui.bidButton
-	end
-	if coachStep == 3 then
-		return gui.runButton or gui.bidButton
-	end
-	if coachStep == 4 then
-		return gui.profitMeter
-	end
-	if coachStep == 5 then
-		if gui.trip and gui.trip.Visible then
-			return gui.trip
+local function chainVisible(object: Instance?): boolean
+	local current = object
+	while current do
+		if current:IsA("GuiObject") and not current.Visible then
+			return false
 		end
-		return gui.alarmButton
+		if current:IsA("ScreenGui") and not current.Enabled then
+			return false
+		end
+		current = current.Parent
 	end
-	if coachStep == 6 then
-		return gui.summaryButton
+	return object ~= nil
+end
+
+local function usableTarget(object: GuiObject?): GuiObject?
+	if object == nil or not chainVisible(object) or object.AbsoluteSize.X < 2 or object.AbsoluteSize.Y < 2 then
+		return nil
 	end
-	return nil
+	return object
+end
+
+local function targetForStep(): GuiObject?
+	local picked: GuiObject? = nil
+	if coachStep == 1 then
+		picked = gui.bidButton
+	elseif coachStep == 2 then
+		picked = gui.bidAnchor or gui.bidButton
+	elseif coachStep == 3 then
+		picked = gui.runButton or gui.bidButton
+	elseif coachStep == 4 then
+		picked = gui.profitMeter
+	elseif coachStep == 5 then
+		picked = if gui.trip and gui.trip.Visible then gui.trip else gui.alarmButton
+	elseif coachStep == 6 then
+		picked = gui.summaryButton
+	end
+	return usableTarget(picked) or usableTarget(gui.bidButton) or usableTarget(gui.profitMeter)
+end
+
+local function revealTarget(target: GuiObject)
+	local home = gui.home
+	if home == nil or not home:IsA("ScrollingFrame") then
+		return
+	end
+	if not target:IsDescendantOf(home) then
+		return
+	end
+	local relative = target.AbsolutePosition.Y - home.AbsolutePosition.Y + home.CanvasPosition.Y
+	local view = home.AbsoluteSize.Y
+	if relative < home.CanvasPosition.Y or relative > home.CanvasPosition.Y + view - 80 then
+		home.CanvasPosition = Vector2.new(0, math.max(0, relative - 24))
+	end
 end
 
 function placePointer()
@@ -364,6 +419,9 @@ function placePointer()
 		gui.arrow = arrow
 	end
 	local target = targetForStep()
+	if target then
+		revealTarget(target)
+	end
 	if target == nil or target.AbsoluteSize.X < 2 then
 		top.Visible = false
 		bottom.Visible = false
@@ -825,6 +883,13 @@ local function openHelp()
 		body.LayoutOrder = order
 		order = order + 1
 	end
+	for _, line in Config.PlayerGuide do
+		local extra = label(gui.panelBody, line, 15, COLOR.text, Enum.Font.GothamMedium)
+		extra.Size = UDim2.new(1, 0, 0, 48)
+		extra.TextWrapped = true
+		extra.LayoutOrder = order
+		order = order + 1
+	end
 	local replay = metalButton(gui.panelBody, "Show the notes")
 	replay.Size = UDim2.new(1, 0, 0, 48)
 	replay.LayoutOrder = order
@@ -832,6 +897,8 @@ local function openHelp()
 		coachDismissed = false
 		coachStep = 1
 		replayCoach = true
+		reviewedBlocks = {}
+		reportFunnel("step", 1)
 		refreshTutorial(lastSnapshot)
 	end)
 end
@@ -846,6 +913,60 @@ local function openSupporter(snapshot: any)
 	local line = label(gui.panelBody, body, 16, COLOR.text, Enum.Font.GothamMedium)
 	line.Size = UDim2.new(1, 0, 0, 72)
 	line.TextWrapped = true
+	line.LayoutOrder = 1
+	local noteText =
+		"Not for sale in this build. A test pass id would prompt only in the TEST place. It never sells a restart or extra MW."
+	if Config.canPromptSupporter() then
+		noteText =
+			"This prompts the TEST place pass only. It is a badge and a nameplate. It never sells a restart or extra MW."
+	end
+	local note = label(gui.panelBody, noteText, 14, COLOR.muted, Enum.Font.GothamMedium)
+	note.Size = UDim2.new(1, 0, 0, 64)
+	note.TextWrapped = true
+	note.LayoutOrder = 2
+	if Config.canPromptSupporter() then
+		local buy = metalButton(gui.panelBody, if owned then "Thanks" else "Get the thanks badge")
+		buy.Size = UDim2.new(1, 0, 0, 48)
+		buy.LayoutOrder = 3
+		buy.MouseButton1Click:Connect(function()
+			pcall(function()
+				game:GetService("MarketplaceService")
+					:PromptGamePassPurchase(Players.LocalPlayer, Config.gamePassId("Supporter"))
+			end)
+		end)
+	end
+end
+
+local function openSettings()
+	showSection("settings")
+	gui.panelTitle.Text = "Settings"
+	local function toggle(caption: string, on: boolean, order: number, handler: () -> ())
+		local button = metalButton(gui.panelBody, caption .. (if on then "  On" else "  Off"))
+		button.Size = UDim2.new(1, 0, 0, 48)
+		button.LayoutOrder = order
+		button.MouseButton1Click:Connect(handler)
+	end
+	toggle("Reduced motion", Settings.reducedMotion, 1, function()
+		Settings.reducedMotion = not Settings.reducedMotion
+		openSettings()
+	end)
+	toggle("Colorblind shapes", Settings.colorblind, 2, function()
+		Settings.colorblind = not Settings.colorblind
+		if lastSnapshot then
+			apply(lastSnapshot)
+		end
+		openSettings()
+	end)
+	local hint = label(
+		gui.panelBody,
+		"Reduced motion keeps the flow dots at one speed and shows profit immediately. Colorblind adds a shape next to the status word.",
+		14,
+		COLOR.muted,
+		Enum.Font.GothamMedium
+	)
+	hint.Size = UDim2.new(1, 0, 0, 72)
+	hint.TextWrapped = true
+	hint.LayoutOrder = 3
 end
 
 local function refreshChrome()
@@ -854,7 +975,7 @@ local function refreshChrome()
 	gui.reopen.Visible = not open
 end
 
-local function apply(raw: any)
+function apply(raw: any)
 	if typeof(raw) ~= "table" or typeof(raw.phase) ~= "string" then
 		return
 	end
@@ -882,6 +1003,10 @@ local function apply(raw: any)
 		gui.stTrain.Text = string.format("ST  %.0f MW", snapshot.stMW or 0)
 		gui.hrsgTrain.Text = "HRSG"
 	end
+	if gui.gtBox then
+		gui.gtBox.Text = string.format("%.0f MW", snapshot.gtMW or 0)
+		gui.stBox.Text = string.format("%.0f MW", snapshot.stMW or 0)
+	end
 	if gui.trend then
 		gui.trend.Text = string.format(
 			"Trends  Hour ending %s  ·  %s/MWh  ·  %d MW",
@@ -895,11 +1020,24 @@ local function apply(raw: any)
 	if camera and camera.ViewportSize.X >= 1000 then
 		wide = true
 	end
+	local advanced = gui.advancedView == true
+	if gui.train then
+		gui.train.Size = UDim2.new(1, 0, 0, ViewMode.trainHeight(advanced))
+	end
+	if gui.process then
+		gui.process.Visible = advanced
+	end
+	if gui.compactTrain then
+		gui.compactTrain.Visible = not advanced
+	end
+	if gui.viewToggle then
+		gui.viewToggle.Text = if advanced then "Standard view" else "Advanced view"
+	end
 	if gui.trendStrips then
-		gui.trendStrips.Visible = wide
+		gui.trendStrips.Visible = ViewMode.showsTrendStrips(advanced, wide)
 	end
 	if gui.trend then
-		gui.trend.Visible = not wide
+		gui.trend.Visible = ViewMode.showsTrendLine(advanced, wide)
 	end
 	if wide and gui.priceBars then
 		local function seriesMax(list: { number }?, floor: number): number
@@ -984,7 +1122,7 @@ local function apply(raw: any)
 		then string.format("Heat rate %s Btu/kWh", Format.grouped(heat))
 		else "Heat rate — Btu/kWh"
 	local title, detail, ink, fill = statusCopy(snapshot)
-	gui.statusWord.Text = title
+	gui.statusWord.Text = Settings.statusWord(title, Settings.colorblind)
 	gui.statusWord.TextColor3 = ink
 	gui.statusDetail.Text = detail
 	gui.statusDetail.TextColor3 = ink
@@ -1018,6 +1156,7 @@ local function apply(raw: any)
 	local showCoach = snapshot.tutorial == true or replayCoach
 	if showCoach and not coachDismissed and coachStep == 0 then
 		coachStep = 1
+		reportFunnel("step", 1)
 	end
 	if coachStep == 4 and snapshot.phase == "RealTime" and (snapshot.hourIndex or 0) >= 1 then
 		tutorialNote("hourCleared")
@@ -1189,30 +1328,80 @@ local function build(playerGui: PlayerGui)
 		end
 	end)
 
+	local viewToggle = metalButton(home, "Advanced view")
+	viewToggle.LayoutOrder = 8
+	viewToggle.Size = UDim2.new(1, 0, 0, 40)
+	viewToggle.MouseButton1Click:Connect(function()
+		gui.advancedView = not gui.advancedView
+		if lastSnapshot then
+			apply(lastSnapshot)
+		end
+	end)
+	gui.viewToggle = viewToggle
+
 	local train = Instance.new("Frame")
 	train.Name = "PlantTrain"
 	train.BackgroundColor3 = COLOR.card
 	train.Size = UDim2.new(1, 0, 0, 64)
-	train.LayoutOrder = 8
+	train.LayoutOrder = 9
 	train.Parent = home
 	corner(train, 10)
 	stroke(train, COLOR.line)
-	gui.gtTrain = label(train, "GT  0 MW", 14, COLOR.text, Enum.Font.GothamBold)
+	gui.train = train
+	local compact = Instance.new("Frame")
+	compact.Name = "Compact"
+	compact.BackgroundTransparency = 1
+	compact.Size = UDim2.fromScale(1, 1)
+	compact.Parent = train
+	gui.compactTrain = compact
+	gui.gtTrain = label(compact, "GT  0 MW", 14, COLOR.text, Enum.Font.GothamBold)
 	gui.gtTrain.Position = UDim2.fromOffset(10, 8)
 	gui.gtTrain.Size = UDim2.new(0.3, 0, 0, 18)
-	gui.hrsgTrain = label(train, "HRSG", 14, COLOR.text, Enum.Font.GothamBold)
+	gui.hrsgTrain = label(compact, "HRSG", 14, COLOR.text, Enum.Font.GothamBold)
 	gui.hrsgTrain.Position = UDim2.new(0.35, 0, 0, 8)
 	gui.hrsgTrain.Size = UDim2.new(0.3, 0, 0, 18)
 	gui.hrsgTrain.TextXAlignment = Enum.TextXAlignment.Center
-	gui.stTrain = label(train, "ST  0 MW", 14, COLOR.text, Enum.Font.GothamBold)
+	gui.stTrain = label(compact, "ST  0 MW", 14, COLOR.text, Enum.Font.GothamBold)
 	gui.stTrain.Position = UDim2.new(0.7, -10, 0, 8)
 	gui.stTrain.Size = UDim2.new(0.3, 0, 0, 18)
 	gui.stTrain.TextXAlignment = Enum.TextXAlignment.Right
+	local process = Instance.new("Frame")
+	process.Name = "Process"
+	process.BackgroundTransparency = 1
+	process.Visible = false
+	process.Size = UDim2.new(1, -16, 1, -16)
+	process.Position = UDim2.fromOffset(8, 8)
+	process.Parent = train
+	gui.process = process
+	local processTitle = label(process, "Process", 14, COLOR.muted, Enum.Font.GothamBold)
+	processTitle.Size = UDim2.new(1, 0, 0, 18)
+	local function processBox(captionText: string, xScale: number)
+		local card = Instance.new("Frame")
+		card.BackgroundColor3 = COLOR.raised
+		card.Position = UDim2.new(xScale, 0, 0, 28)
+		card.Size = UDim2.new(0.22, -6, 0, 78)
+		card.Parent = process
+		corner(card, 8)
+		stroke(card, COLOR.line)
+		local caption = label(card, captionText, 13, COLOR.text, Enum.Font.GothamBold)
+		caption.Position = UDim2.fromOffset(8, 8)
+		caption.Size = UDim2.new(1, -12, 0, 18)
+		local value = label(card, "—", 16, COLOR.gold, Enum.Font.GothamBold)
+		value.Position = UDim2.fromOffset(8, 36)
+		value.Size = UDim2.new(1, -12, 0, 24)
+		return value
+	end
+	gui.fuelBox = processBox("Fuel gas", 0)
+	gui.gtBox = processBox("Gas turbine", 0.26)
+	gui.hrsgBox = processBox("HRSG", 0.52)
+	gui.stBox = processBox("Steam turbine", 0.78)
+	gui.fuelBox.Text = "In"
+	gui.hrsgBox.Text = "Steam"
 	local dotRow = Instance.new("Frame")
 	dotRow.BackgroundTransparency = 1
 	dotRow.Position = UDim2.fromOffset(10, 36)
 	dotRow.Size = UDim2.new(1, -20, 0, 16)
-	dotRow.Parent = train
+	dotRow.Parent = compact
 	for index = 1, 8 do
 		local dot = Instance.new("Frame")
 		dot.Name = "Flow"
@@ -1360,6 +1549,9 @@ local function build(playerGui: PlayerGui)
 		if lastSnapshot then
 			openSupporter(lastSnapshot)
 		end
+	end)
+	sectionButton("Settings", 7, function()
+		openSettings()
 	end)
 
 	local panel = Instance.new("Frame")
@@ -1618,7 +1810,7 @@ function Hmi.start()
 
 	local baseCamera: CFrame? = nil
 	RunService.Heartbeat:Connect(function(dt: number)
-		shownProfit = shownProfit + (targetProfit - shownProfit) * math.clamp(dt * 5, 0, 1)
+		shownProfit = Settings.shownProfit(shownProfit, targetProfit, dt, Settings.reducedMotion)
 		if gui.profit then
 			gui.profit.Text = Format.money(shownProfit)
 			gui.profit.TextColor3 = if shownProfit > 1
@@ -1626,10 +1818,11 @@ function Hmi.start()
 				elseif shownProfit < -1 then COLOR.red
 				else COLOR.dim
 		end
-		local pace = 0.2
+		local outputMW = 0
 		if lastSnapshot and typeof(lastSnapshot.outputMW) == "number" then
-			pace = 0.15 + math.clamp(lastSnapshot.outputMW / 300, 0, 1) * 1.4
+			outputMW = lastSnapshot.outputMW
 		end
+		local pace = Settings.flowPace(outputMW, Settings.reducedMotion)
 		flowOffset = (flowOffset + dt * pace) % 1
 		for index, dot in flowDots do
 			dot.Position = UDim2.new(((index - 1) / 8 + flowOffset) % 1, 0, 0.5, -4)
@@ -1638,23 +1831,34 @@ function Hmi.start()
 			placePointer()
 			local pulse = if gui.ring then gui.ring:FindFirstChild("Pulse") else nil
 			if pulse and pulse:IsA("UIStroke") then
-				pulse.Transparency = 0.15 + 0.55 * math.abs(math.sin(os.clock() * 3))
+				if Settings.reducedMotion then
+					pulse.Transparency = 0.15
+				else
+					pulse.Transparency = 0.15 + 0.55 * math.abs(math.sin(os.clock() * 3))
+				end
 			end
 		end
-		if lastSnapshot and lastSnapshot.priceSpiked == true and gui.priceValue then
+		if Settings.reducedMotion then
+			if gui.priceValue then
+				gui.priceValue.TextTransparency = 0
+			end
+			if gui.statusBox then
+				gui.statusBox.BackgroundTransparency = 0
+			end
+		elseif lastSnapshot and lastSnapshot.priceSpiked == true and gui.priceValue then
 			local pulse = 0.55 + 0.45 * math.abs(math.sin(os.clock() * 4))
 			gui.priceValue.TextTransparency = 1 - pulse
 		elseif gui.priceValue then
 			gui.priceValue.TextTransparency = 0
 		end
-		if lastStatus == "TRIPPED" and gui.statusBox then
+		if not Settings.reducedMotion and lastStatus == "TRIPPED" and gui.statusBox then
 			local flash = 0.35 + 0.65 * math.abs(math.sin(os.clock() * 6))
 			gui.statusBox.BackgroundTransparency = 1 - flash
-		elseif gui.statusBox then
+		elseif gui.statusBox and not Settings.reducedMotion then
 			gui.statusBox.BackgroundTransparency = 0
 		end
 		local camera = Workspace.CurrentCamera
-		if camera then
+		if camera and not Settings.reducedMotion then
 			if os.clock() < shakeUntil then
 				if baseCamera == nil then
 					baseCamera = camera.CFrame

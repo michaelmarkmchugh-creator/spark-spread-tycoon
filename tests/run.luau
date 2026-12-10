@@ -18,6 +18,10 @@ local Scenarios = loadShared("Scenarios")
 local Career = loadShared("Career")
 local ProfileRecord = loadShared("ProfileRecord")
 local TickerBoard = loadShared("TickerBoard")
+local BalanceSim = loadShared("BalanceSim")
+local Settings = loadShared("Settings")
+local TutorialAnalytics = loadShared("TutorialAnalytics")
+local ViewMode = loadShared("ViewMode")
 
 type Case = { name: string, fn: () -> () }
 
@@ -85,15 +89,15 @@ test("full-load hour matches price times MW minus fuel", function()
 		holdSetpoint = false,
 		modifiers = Modifiers.identity(),
 	})
-	-- 300 MW * 6800 Btu/kWh / 1000 = 2040 MMBtu * $3.25.
+	-- 300 MW * 6800 Btu/kWh / 1000 = 2040 MMBtu. At the tuned fuel price, $40/MWh loses.
 	near(result.fuelCost, 2040 * Config.Plant.FuelPriceDollarsPerMmBtu, 0.02)
 	near(result.revenue, 12000, 0.02)
 	near(result.profit, 12000 - result.fuelCost, 0.02)
 	near(result.gtMW + result.stMW, result.outputMW, 0.01)
 	near(result.gtMW, 200, 0.01)
 	near(result.stMW, 100, 0.01)
-	if result.profit <= 0 then
-		error("full load at $40 was not profitable")
+	if result.profit >= 0 then
+		error("full load at $40 should lose money to fuel")
 	end
 end)
 
@@ -111,8 +115,8 @@ test("minimum load is costlier per MWh but still defined", function()
 	})
 	local expectedHeat = Config.Plant.FullLoadHeatRateBtuPerKwh * Config.Plant.PartLoadHeatRateMultiplier
 	near(result.heatRateBtuPerKwh, expectedHeat, 0.1)
-	if result.profit <= 0 then
-		error("minimum load at $40 was not profitable")
+	if result.profit >= 0 then
+		error("minimum load at $40 should lose money to fuel")
 	end
 end)
 
@@ -368,28 +372,28 @@ local function playDay(options: {
 	return total, results
 end
 
-test("default day stays green at the forecast and at the price floor", function()
+test("a shaped day is green at the forecast and red at the price floor", function()
 	local total, hours = playDay({
 		schedule = Config.Plant.DefaultOfferMW,
 		prices = basePrices(),
 	})
-	for hour = 1, HOURS do
-		if hours[hour].profit < -0.05 then
-			error(string.format("hour %d profit %.2f", hour, hours[hour].profit))
+	for hour = 13, 18 do
+		if hours[hour].profit <= 0 then
+			error(string.format("peak hour %d profit %.2f", hour, hours[hour].profit))
 		end
 	end
-	if total < 12000 then
-		error(string.format("default day profit too low: %.0f", total))
+	if total <= 0 then
+		error(string.format("shaped day lost money at the forecast: %.0f", total))
 	end
-	print(string.format("  default-day profit %s", Format.money(total)))
+	print(string.format("  shaped-day profit %s", Format.money(total)))
 
 	local floored = table.create(HOURS, Config.Market.PriceFloorPerMwh)
 	local floorTotal = playDay({
 		schedule = Config.Plant.DefaultOfferMW,
 		prices = floored,
 	})
-	if floorTotal <= 0 then
-		error("default schedule lost money at the price floor")
+	if floorTotal >= 0 then
+		error("running every hour at the price floor should lose money")
 	end
 end)
 
@@ -408,8 +412,8 @@ test("a trip plus a free restart still finishes ahead", function()
 		prices = basePrices(),
 		tripHour = 8,
 	})
-	if ignored <= 0 then
-		error("an unrecovered trip should strand profit, not create a loss")
+	if ignored >= total then
+		error("leaving a trip unrecovered should not beat a free restart")
 	end
 end)
 
@@ -647,11 +651,11 @@ test("day blocks cover the day and follow the forecast", function()
 	end
 
 	local recommended = PlantModel.recommendBlocks(Config.Market.ForecastPricePerMwh)
-	if recommended.Overnight ~= "Medium" or recommended.Morning ~= "Max" then
-		error("morning plan")
+	if recommended.Overnight ~= "Off" or recommended.Morning ~= "Max" then
+		error("morning plan " .. recommended.Overnight .. " " .. recommended.Morning)
 	end
-	if recommended.Afternoon ~= "Max" or recommended.Evening ~= "Medium" then
-		error("evening plan")
+	if recommended.Afternoon ~= "Max" or recommended.Evening ~= "Off" then
+		error("evening plan " .. recommended.Afternoon .. " " .. recommended.Evening)
 	end
 
 	local dipped = table.clone(Config.Market.ForecastPricePerMwh)
@@ -690,10 +694,15 @@ test("day blocks cover the day and follow the forecast", function()
 		schedule = planned,
 		prices = basePrices(),
 	})
-	for hour = 1, HOURS do
-		if hours[hour].profit < -0.05 then
+	-- Hour 7 is inside a Max block but prints under fuel cost. That thin hour is
+	-- why an hour-by-hour plan beats the block suggestion.
+	for hour = 8, 18 do
+		if hours[hour].profit <= 0 then
 			error(string.format("block plan hour %d profit %.2f", hour, hours[hour].profit))
 		end
+	end
+	if hours[7].profit >= 0 then
+		error("hour 7 should be the thin hour inside the morning block")
 	end
 	if total < 12000 then
 		error(string.format("block plan profit too low: %.0f", total))
@@ -713,6 +722,15 @@ test("tutorial is three short steps", function()
 	for index, sentence in expected do
 		if Config.Tutorial[index].Body ~= sentence then
 			error(Config.Tutorial[index].Body)
+		end
+	end
+	if #Config.PlayerGuide < 4 then
+		error("how to play is missing the extra lines")
+	end
+	for _, line in Config.PlayerGuide do
+		local first = string.sub(line, 1, 1)
+		if first ~= string.upper(first) then
+			error("how to play line should start with a capital: " .. line)
 		end
 	end
 end)
@@ -1032,6 +1050,21 @@ test("the test place is a PlaceId match and does not resolve live products", fun
 		finish()
 		error("test place must not resolve a live pass id")
 	end
+	if Config.canPromptSupporter() then
+		finish()
+		error("a zero test pass must not prompt")
+	end
+	Config.GamePassIds.Test.Supporter = 77
+	if not Config.canPromptSupporter() then
+		finish()
+		error("a test-place pass id should be promptable")
+	end
+	env.game = { PlaceId = 123 }
+	if Config.canPromptSupporter() then
+		finish()
+		error("a live place must not prompt the supporter pass")
+	end
+	env.game = { PlaceId = 88001 }
 	if Config.dataStoreName("PlayerProfile") ~= "TEST_SST_PlayerProfile_v1" then
 		finish()
 		error("test place prefixes DataStores")
@@ -1215,20 +1248,25 @@ local PlanEstimate = loadShared("PlanEstimate")
 local TutorialGate = loadShared("TutorialGate")
 local TutorialPointer = loadShared("TutorialPointer")
 
-test("shift-lead speech stays hidden until the control room can be entered", function()
-	if ControlRoom.contains({ X = -18, Y = 4.5, Z = -28 } :: any) then
-		error("a solid control room has no interior")
+test("shift-lead speech shows only inside the control room", function()
+	if ControlRoom.enterable ~= true then
+		error("the control room should be enterable")
 	end
-	ControlRoom.enterable = true
 	if not ControlRoom.contains({ X = -18, Y = 4.5, Z = -28 } :: any) then
-		ControlRoom.enterable = false
-		error("the chair should sit inside the room once it can be entered")
+		error("the chair should sit inside the room")
 	end
 	if ControlRoom.contains({ X = 22, Y = 3, Z = 12 } :: any) then
-		ControlRoom.enterable = false
 		error("spawn is outside the control room")
 	end
+	if ControlRoom.contains({ X = -18, Y = 4.5, Z = -10 } :: any) then
+		error("the yard in front of the door is outside")
+	end
 	ControlRoom.enterable = false
+	if ControlRoom.contains({ X = -18, Y = 4.5, Z = -28 } :: any) then
+		ControlRoom.enterable = true
+		error("turning the room off hides the speech")
+	end
+	ControlRoom.enterable = true
 end)
 
 test("the first-day notes show until they have been seen, and can be replayed by step", function()
@@ -1316,6 +1354,19 @@ test("the tutorial bubble sits outside the bright hole around the target", funct
 		)
 	then
 		error("a low target still gets covered")
+	end
+	local phone = TutorialPointer.place(390, 844, 8, 780, 360, 50, 360, 160)
+	if
+		phone.bubbleX < 0
+		or phone.bubbleY < 0
+		or phone.bubbleX + phone.bubbleW > 391
+		or phone.bubbleY + phone.bubbleH > 845
+	then
+		error("phone bubble left the viewport")
+	end
+	local tablet = TutorialPointer.place(1024, 768, 12, 700, 200, 40, 420, 160)
+	if tablet.bubbleY + tablet.bubbleH > 769 or tablet.bubbleX + tablet.bubbleW > 1025 then
+		error("tablet bubble left the viewport")
 	end
 end)
 
@@ -1442,6 +1493,203 @@ test("career ranks, quiet shifts, grades, and goals are earned", function()
 end)
 
 local failed = 0
+local OfferWindow = loadShared("OfferWindow")
+local StatusKind = loadShared("StatusKind")
+
+test("a market day walks standby, running, derate, trip, restart, and a grade", function()
+	local schedule = table.create(24, 300)
+	local blank = {
+		phase = "DayAhead",
+		hourIndex = 0,
+		outputMW = 0,
+		scheduledMW = schedule,
+		tripped = false,
+		startupHoursRemaining = 0,
+		derate = 0,
+		filterChoice = "",
+	}
+	if StatusKind.kind(blank) ~= "standby" then
+		error(StatusKind.kind(blank))
+	end
+	local running = table.clone(blank)
+	running.phase = "RealTime"
+	running.hourIndex = 8
+	running.outputMW = 300
+	if StatusKind.kind(running) ~= "running" then
+		error(StatusKind.kind(running))
+	end
+	local derated = table.clone(running)
+	derated.derate = 0.18
+	derated.outputMW = 246
+	if StatusKind.kind(derated) ~= "derated" then
+		error(StatusKind.kind(derated))
+	end
+	local tripped = table.clone(running)
+	tripped.tripped = true
+	tripped.outputMW = 0
+	if StatusKind.kind(tripped) ~= "tripped" then
+		error(StatusKind.kind(tripped))
+	end
+	local restart = table.clone(running)
+	restart.startupHoursRemaining = 2
+	restart.outputMW = 0
+	restart.tripped = false
+	if StatusKind.kind(restart) ~= "restarting" then
+		error(StatusKind.kind(restart))
+	end
+	local prices = Config.Market.ForecastPricePerMwh
+	local profit = 0
+	local previous = 0
+	for hour = 1, 24 do
+		local result = PlantModel.simulateHour({
+			previousMW = previous,
+			scheduledMW = 300,
+			tripped = false,
+			startupHoursRemaining = 0,
+			ambientF = Config.Plant.DefaultAmbientF,
+			capacityDerateFraction = 0,
+			pricePerMwh = prices[hour],
+			holdSetpoint = hour == 1,
+			modifiers = Modifiers.identity(),
+		})
+		profit = profit + result.profit
+		previous = result.outputMW
+	end
+	local perfect = Career.perfectProfit(prices)
+	local grade = Career.grade(profit, perfect)
+	if profit <= 0 then
+		error(string.format("a full-load day lost money: %.0f", profit))
+	end
+	if grade ~= "A" and grade ~= "B" and grade ~= "C" and grade ~= "D" and grade ~= "F" then
+		error("missing grade " .. tostring(grade))
+	end
+	if grade == "A" then
+		error("running Max through cheap hours should not grade as a perfect day")
+	end
+end)
+
+test("cleared hours and a closed day refuse new bids", function()
+	if OfferWindow.canEdit("Summary", 24, 10) then
+		error("summary is closed")
+	end
+	if OfferWindow.canEdit("RealTime", 14, 14) then
+		error("the clearing hour is locked")
+	end
+	if OfferWindow.canEdit("RealTime", 14, 8) then
+		error("a past hour is locked")
+	end
+	if not OfferWindow.canEdit("RealTime", 14, 15) then
+		error("a future hour stays editable")
+	end
+	if not OfferWindow.canEdit("DayAhead", 0, 1) then
+		error("day-ahead is open")
+	end
+	if OfferWindow.openHours("RealTime", 24) ~= 0 then
+		error("after hour 24 the window is closed")
+	end
+end)
+
+test("the tutorial bubble stays on a phone and a 4:3 tablet", function()
+	local function inside(viewW: number, viewH: number, x: number, y: number)
+		local placed = TutorialPointer.place(viewW, viewH, x, y, 120, 44, math.min(420, viewW - 16), 148)
+		if placed.bubbleX < 0 or placed.bubbleY < 0 then
+			error("bubble origin is off the screen")
+		end
+		if placed.bubbleX + placed.bubbleW > viewW + 1 or placed.bubbleY + placed.bubbleH > viewH + 1 then
+			error("bubble runs off " .. tostring(viewW) .. "x" .. tostring(viewH))
+		end
+		if
+			TutorialPointer.overlaps(
+				placed.bubbleX,
+				placed.bubbleY,
+				placed.bubbleW,
+				placed.bubbleH,
+				placed.holeX,
+				placed.holeY,
+				placed.holeW,
+				placed.holeH
+			)
+		then
+			error("bubble covers the hole")
+		end
+	end
+	inside(390, 844, 16, 640)
+	inside(1024, 768, 40, 620)
+	inside(390, 844, 200, 20)
+end)
+
+test("skill pays and always-max is not the winning habit", function()
+	local report = BalanceSim.run(120)
+	if report.naive <= 0 then
+		error(string.format("naive lost money: %.0f", report.naive))
+	end
+	if report.naive > 40000 then
+		error(string.format("naive profit is not small: %.0f", report.naive))
+	end
+	if not (report.expert > report.average and report.average > report.naive) then
+		error(string.format("order expert %.0f average %.0f naive %.0f", report.expert, report.average, report.naive))
+	end
+	if report.alwaysMax >= report.average then
+		error(string.format("always-max %.0f beat the suggestion %.0f", report.alwaysMax, report.average))
+	end
+	if report.alwaysMaxBestDays > report.days * 0.4 then
+		error(string.format("always-max won %d of %d days", report.alwaysMaxBestDays, report.days))
+	end
+end)
+
+test("reduced motion stops the roll-up and the flow speedup", function()
+	local snapped = Settings.shownProfit(0, 1000, 0.016, true)
+	if snapped ~= 1000 then
+		error("reduced motion should show the profit immediately")
+	end
+	local crawling = Settings.shownProfit(0, 1000, 0.016, false)
+	if crawling <= 0 or crawling >= 1000 then
+		error("the roll-up should move partway")
+	end
+	local steady = Settings.flowPace(300, true)
+	local fast = Settings.flowPace(300, false)
+	if steady ~= 0.15 or fast <= steady then
+		error(string.format("pace steady %.2f fast %.2f", steady, fast))
+	end
+	if Settings.statusWord("DERATED", false) ~= "DERATED" then
+		error("colorblind off keeps the word")
+	end
+	if Settings.statusWord("DERATED", true) == "DERATED" then
+		error("colorblind on adds a shape")
+	end
+end)
+
+test("tutorial funnel events are steps, skips, and finishes", function()
+	local step = TutorialAnalytics.event("step", 2)
+	if step == nil or step.name ~= "TutorialFunnel" or step.value ~= 2 or step.action ~= "step" then
+		error("step event")
+	end
+	if TutorialAnalytics.event("skip", 4) == nil then
+		error("skip event")
+	end
+	if TutorialAnalytics.event("finish", 6) == nil then
+		error("finish event")
+	end
+	if TutorialAnalytics.event("step", 0) ~= nil or TutorialAnalytics.event("buy", 1) ~= nil then
+		error("rejected a bad funnel event")
+	end
+end)
+
+test("the process graphic is an optional advanced view", function()
+	if ViewMode.trainHeight(false) ~= 64 then
+		error("standard train height")
+	end
+	if ViewMode.trainHeight(true) <= ViewMode.trainHeight(false) then
+		error("advanced train should grow")
+	end
+	if ViewMode.showsTrendStrips(true, true) or ViewMode.showsTrendLine(true, false) then
+		error("advanced view hides both trend readouts")
+	end
+	if not ViewMode.showsTrendStrips(false, true) or not ViewMode.showsTrendLine(false, false) then
+		error("standard view keeps the phone line and the wide strips")
+	end
+end)
+
 for _, case in cases do
 	local ok, err = pcall(case.fn)
 	if ok then
