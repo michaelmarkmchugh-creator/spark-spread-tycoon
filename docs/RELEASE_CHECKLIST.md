@@ -40,9 +40,9 @@ Do these in Roblox before the public open (Friday–Saturday, Dec 12–13). This
 
 ## TEST vs LIVE
 
-The live experience and the private TEST experience are different places. This repo does not store either place id or either universe id. `Config.TEST_PLACE_ID` stays `0` until you paste the test place id. A published server shows the red "TEST BUILD - NOT LIVE" banner, uses `TEST_` DataStore names, and resolves pass and product ids from the Test tables only when `game.PlaceId` is that value and is not 0. Studio also shows the banner so a local playtest is obvious. Studio does not use the test DataStores or the test pass table, because its PlaceId is 0.
+The live experience and the private TEST experience are different places. The test place is `Config.TEST_PLACE_ID` (`130060428867324`) in universe `Config.TEST_UNIVERSE_ID` (`10783573649`). Live place and universe ids are not in this repo. A published server shows the red "TEST BUILD - NOT LIVE" banner, uses `TEST_` DataStore names, and resolves pass and product ids from the Test tables only when `game.PlaceId` equals `TEST_PLACE_ID`. Studio also shows the banner so a local playtest is obvious. Studio does not use the test DataStores or the test pass table, because its PlaceId is 0.
 
-1. Create a private experience for test. Copy its place id into `Config.TEST_PLACE_ID` and publish that build to the test place. Do not paste the live place id anywhere in the repo.
+1. Publish a build to that test place. Do not paste the live place id anywhere in the repo. The publish script still requires the environment variables below, and they must be this test universe and place.
 2. Create an Open Cloud API key that can publish the test universe, and a separate key that can publish the live universe. Keep them in the environment, not in git.
 3. Test publish, from the repo root:
 

@@ -974,8 +974,11 @@ end)
 local countPlant = require("./plant-count")
 
 test("the test place is a PlaceId match and does not resolve live products", function()
-	if Config.TEST_PLACE_ID ~= 0 then
-		error("TEST_PLACE_ID must stay 0 until Mike pastes the test place")
+	if Config.TEST_PLACE_ID ~= 130060428867324 then
+		error("TEST_PLACE_ID must be the private test place")
+	end
+	if Config.TEST_UNIVERSE_ID ~= 10783573649 then
+		error("TEST_UNIVERSE_ID must be the private test universe")
 	end
 	local savedId = Config.TEST_PLACE_ID
 	local savedLiveProduct = Config.ProductIds.Live.Widget

@@ -13,9 +13,12 @@ local Config = {
 	GameName = "Spark Spread Tycoon",
 	GameSubtitle = "Every megawatt counts",
 
-	-- Published TEST experience only. 0 matches nothing, including Studio.
-	-- Paste the test place id here. Do not put a live place or universe id in this repo.
-	TEST_PLACE_ID = 0,
+	-- Private TEST experience. The banner, TEST_ DataStores, and Test pass/product
+	-- tables turn on only when game.PlaceId equals TEST_PLACE_ID.
+	-- TEST_UNIVERSE_ID documents that experience. Publish scripts still read the
+	-- universe and place from the environment. Do not put a live place or universe id here.
+	TEST_PLACE_ID = 130060428867324,
+	TEST_UNIVERSE_ID = 10783573649,
 
 	-- 90 + 24 * 32.5 + 30 = 900 seconds. One round is one market day.
 	Round = {
