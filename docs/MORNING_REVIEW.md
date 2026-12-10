@@ -6,11 +6,11 @@ One page. Nothing here publishes or merges.
 
 Open the tip of the stack, not an earlier snapshot.
 
-Branch `cursor/overnight-first-hints-cd8b`.
+Branch `cursor/overnight-monetization-cd8b`.
 
-Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/25
+Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/26
 
-That branch is the tip. It adds one dismissable hint for a special day, a negative price, a derate, or a trip. Leave pull request 10, 19, and 24 as earlier snapshots.
+That branch is the tip. It adds the cosmetic-only notes on top of the hints, alarms, and day types. Leave pull request 10, 19, and 25 as earlier snapshots.
 
 `rojo serve`, connect the plugin to `localhost:34873`, press Play. Studio shows the red TEST banner. That is expected. It is not the live place.
 
@@ -24,7 +24,7 @@ That branch is the tip. It adds one dismissable hint for a special day, a negati
 6. If a hint card appears, only one shows. Dismiss it. It should not come back.
 7. If you have time, finish the day. The summary has three bars, a one-line grade, a best call, and one thing to try tomorrow. The goals card invites one aim and does not mention a streak.
 
-In Studio you can type `/skip` to move the phase, and `/force trip` if you want the alarm card. Those commands are Studio only.
+In Studio you can type `/skip` to move the phase. `/force trip`, `/force drum`, `/force lube`, `/force pressure`, and `/force inlet` open an alarm card. Those commands are Studio only.
 
 ## Decisions
 

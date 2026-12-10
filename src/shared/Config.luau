@@ -532,6 +532,16 @@ local Config = {
 		} :: { [string]: number },
 		Test = {
 			Supporter = 0,
+			-- Cosmetic placeholders. 0 means not for sale. Do not copy these names
+			-- into Live until the TEST experience has its own passes.
+			MugPlain = 0,
+			MugPlant = 0,
+			SlippersPlaid = 0,
+			SlippersSolid = 0,
+			ConsoleNight = 0,
+			ConsolePaper = 0,
+			NameplateBrass = 0,
+			NameplateSteel = 0,
 		} :: { [string]: number },
 	},
 

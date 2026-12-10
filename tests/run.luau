@@ -2051,6 +2051,27 @@ test("one first-time hint shows, and a dismiss moves to the next", function()
 	end
 end)
 
+test("cosmetic passes are test placeholders at zero", function()
+	local names = {
+		"MugPlain",
+		"MugPlant",
+		"SlippersPlaid",
+		"SlippersSolid",
+		"ConsoleNight",
+		"ConsolePaper",
+		"NameplateBrass",
+		"NameplateSteel",
+	}
+	for _, name in names do
+		if Config.GamePassIds.Test[name] ~= 0 then
+			error(name .. " must stay 0 until a TEST pass exists")
+		end
+		if Config.GamePassIds.Live[name] ~= nil then
+			error(name .. " must not have a live id")
+		end
+	end
+end)
+
 for _, case in cases do
 	local ok, err = pcall(case.fn)
 	if ok then
