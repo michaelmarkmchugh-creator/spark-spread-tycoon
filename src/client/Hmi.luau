@@ -27,6 +27,7 @@ local Net = loadModule(Shared, "Net")
 local PlanEstimate = loadModule(Shared, "PlanEstimate")
 local PlantModel = loadModule(Shared, "PlantModel")
 local TutorialGate = loadModule(Shared, "TutorialGate")
+local TutorialPointer = loadModule(Shared, "TutorialPointer")
 
 local Hmi = {}
 
@@ -91,10 +92,13 @@ local function stroke(parent: Instance, color: Color3)
 	return item
 end
 
+local SANS = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Medium, Enum.FontStyle.Normal)
+local SANS_BOLD = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold, Enum.FontStyle.Normal)
+
 local function label(parent: Instance, text: string, size: number, color: Color3, font: Enum.Font): TextLabel
 	local item = Instance.new("TextLabel")
 	item.BackgroundTransparency = 1
-	item.Font = font
+	item.FontFace = if font == Enum.Font.GothamBold then SANS_BOLD else SANS
 	item.TextSize = size
 	item.TextColor3 = color
 	item.TextXAlignment = Enum.TextXAlignment.Left
@@ -108,7 +112,7 @@ local function metalButton(parent: Instance, text: string): TextButton
 	local item = Instance.new("TextButton")
 	item.AutoButtonColor = true
 	item.BackgroundColor3 = COLOR.raised
-	item.Font = Enum.Font.GothamBold
+	item.FontFace = SANS_BOLD
 	item.TextSize = 16
 	item.TextColor3 = COLOR.text
 	item.Text = text
@@ -186,6 +190,8 @@ local TUTORIAL_STEPS = {
 	},
 }
 
+local placePointer: () -> ()
+
 local function reviewedCount(): number
 	local count = 0
 	for _, block in PlantModel.blocks() do
@@ -206,10 +212,10 @@ local function refreshTutorial(snapshot: any?)
 		and not coachDismissed
 		and (replayCoach or (snapshot ~= nil and snapshot.tutorial == true))
 	coach.Visible = showing
-	if gui.dimmer then
-		gui.dimmer.Visible = showing
-	end
 	if not showing or page == nil then
+		if placePointer then
+			placePointer()
+		end
 		return
 	end
 	gui.coachCount.Text = string.format("Step %d of 6", coachStep)
@@ -230,6 +236,9 @@ local function refreshTutorial(snapshot: any?)
 	gui.coachWait.Text = "Waiting for: " .. waiting
 	if gui.coachSkip then
 		gui.coachSkip.Text = if coachStep == 6 then "Finish" else "Skip tutorial"
+	end
+	if placePointer then
+		placePointer()
 	end
 end
 
@@ -254,6 +263,161 @@ local function tutorialNote(action: string)
 	end
 	coachStep = nextStep
 	refreshTutorial(lastSnapshot)
+end
+
+local function targetForStep(): GuiObject?
+	if coachStep == 1 then
+		return gui.bidButton
+	end
+	if coachStep == 2 then
+		return gui.bidAnchor or gui.bidButton
+	end
+	if coachStep == 3 then
+		return gui.runButton or gui.bidButton
+	end
+	if coachStep == 4 then
+		return gui.profitMeter
+	end
+	if coachStep == 5 then
+		if gui.trip and gui.trip.Visible then
+			return gui.trip
+		end
+		return gui.alarmButton
+	end
+	if coachStep == 6 then
+		return gui.summaryButton
+	end
+	return nil
+end
+
+function placePointer()
+	local showing = gui.coach ~= nil and gui.coach.Visible
+	local panels = { gui.dimTop, gui.dimBottom, gui.dimLeft, gui.dimRight }
+	if not showing or gui.root == nil then
+		for _, panel in panels do
+			if panel then
+				panel.Visible = false
+			end
+		end
+		if gui.ring then
+			gui.ring.Visible = false
+		end
+		if gui.arrow then
+			gui.arrow.Visible = false
+		end
+		return
+	end
+	local function shade(name: string): Frame
+		local existing = gui[name]
+		if existing then
+			return existing
+		end
+		local frame = Instance.new("Frame")
+		frame.Name = name
+		frame.BackgroundColor3 = Color3.new(0, 0, 0)
+		frame.BackgroundTransparency = 0.5
+		frame.BorderSizePixel = 0
+		frame.Active = true
+		frame.ZIndex = 20
+		frame.Parent = gui.root
+		gui[name] = frame
+		return frame
+	end
+	local top = shade("dimTop")
+	local bottom = shade("dimBottom")
+	local left = shade("dimLeft")
+	local right = shade("dimRight")
+	if gui.ring == nil then
+		local ring = Instance.new("Frame")
+		ring.Name = "PointerRing"
+		ring.BackgroundTransparency = 1
+		ring.Active = false
+		ring.ZIndex = 25
+		ring.Parent = gui.root
+		local outline = Instance.new("UIStroke")
+		outline.Name = "Pulse"
+		outline.Color = COLOR.gold
+		outline.Thickness = 3
+		outline.Parent = ring
+		gui.ring = ring
+	end
+	if gui.arrow == nil then
+		local arrow = Instance.new("Frame")
+		arrow.Name = "Pointer"
+		arrow.BackgroundTransparency = 1
+		arrow.Size = UDim2.fromOffset(18, 12)
+		arrow.ZIndex = 32
+		arrow.Parent = gui.coach
+		local function chevron(rotation: number, x: number)
+			local bar = Instance.new("Frame")
+			bar.AnchorPoint = Vector2.new(0.5, 0.5)
+			bar.BackgroundColor3 = COLOR.ink
+			bar.BorderSizePixel = 0
+			bar.Position = UDim2.fromOffset(x, 6)
+			bar.Size = UDim2.fromOffset(12, 3)
+			bar.Rotation = rotation
+			bar.ZIndex = 33
+			bar.Parent = arrow
+		end
+		chevron(40, 5)
+		chevron(-40, 13)
+		gui.arrow = arrow
+	end
+	local target = targetForStep()
+	if target == nil or target.AbsoluteSize.X < 2 then
+		top.Visible = false
+		bottom.Visible = false
+		left.Visible = false
+		right.Visible = false
+		gui.ring.Visible = false
+		gui.arrow.Visible = false
+		return
+	end
+	local origin = gui.root.AbsolutePosition
+	local view = gui.root.AbsoluteSize
+	local placed = TutorialPointer.place(
+		view.X,
+		view.Y,
+		target.AbsolutePosition.X - origin.X,
+		target.AbsolutePosition.Y - origin.Y,
+		target.AbsoluteSize.X,
+		target.AbsoluteSize.Y,
+		math.min(440, math.max(220, view.X - 24)),
+		148
+	)
+	local function box(frame: Frame, x: number, y: number, w: number, h: number)
+		frame.Visible = w > 1 and h > 1
+		frame.Position = UDim2.fromOffset(x, y)
+		frame.Size = UDim2.fromOffset(math.max(0, w), math.max(0, h))
+	end
+	box(top, 0, 0, view.X, placed.holeY)
+	box(bottom, 0, placed.holeY + placed.holeH, view.X, view.Y - (placed.holeY + placed.holeH))
+	box(left, 0, placed.holeY, placed.holeX, placed.holeH)
+	box(right, placed.holeX + placed.holeW, placed.holeY, view.X - (placed.holeX + placed.holeW), placed.holeH)
+	gui.ring.Visible = true
+	gui.ring.Position = UDim2.fromOffset(placed.holeX, placed.holeY)
+	gui.ring.Size = UDim2.fromOffset(placed.holeW, placed.holeH)
+	gui.coach.AnchorPoint = Vector2.new(0, 0)
+	gui.coach.Position = UDim2.fromOffset(placed.bubbleX, placed.bubbleY)
+	gui.coach.Size = UDim2.fromOffset(placed.bubbleW, placed.bubbleH)
+	gui.arrow.Visible = true
+	if placed.side == "above" then
+		gui.arrow.AnchorPoint = Vector2.new(0.5, 0)
+		gui.arrow.Position = UDim2.new(0.5, 0, 1, -2)
+		gui.arrow.Rotation = 180
+	elseif placed.side == "below" then
+		gui.arrow.AnchorPoint = Vector2.new(0.5, 1)
+		gui.arrow.Position = UDim2.new(0.5, 0, 0, 2)
+		gui.arrow.Rotation = 0
+	elseif placed.side == "left" then
+		gui.arrow.AnchorPoint = Vector2.new(0, 0.5)
+		gui.arrow.Position = UDim2.new(1, -2, 0.5, 0)
+		gui.arrow.Rotation = -90
+	else
+		gui.arrow.AnchorPoint = Vector2.new(1, 0.5)
+		gui.arrow.Position = UDim2.new(0, 2, 0.5, 0)
+		gui.arrow.Rotation = 90
+	end
 end
 
 local function sendPlan()
@@ -447,6 +611,8 @@ local function openBidding()
 			gui.estimate = estimate
 			paintEstimate()
 			local run = metalButton(gui.panelBody, "Run this plan")
+			gui.runButton = run
+			gui.bidAnchor = gui.panelBody
 			run.LayoutOrder = 20
 			run.BackgroundColor3 = COLOR.amber
 			run.TextColor3 = COLOR.ink
@@ -724,6 +890,60 @@ local function apply(raw: any)
 			math.floor((snapshot.outputMW or 0) + 0.5)
 		)
 	end
+	local wide = false
+	local camera = Workspace.CurrentCamera
+	if camera and camera.ViewportSize.X >= 1000 then
+		wide = true
+	end
+	if gui.trendStrips then
+		gui.trendStrips.Visible = wide
+	end
+	if gui.trend then
+		gui.trend.Visible = not wide
+	end
+	if wide and gui.priceBars then
+		local function seriesMax(list: { number }?, floor: number): number
+			local peak = floor
+			if typeof(list) == "table" then
+				for hour = 1, 24 do
+					local value = list[hour]
+					if typeof(value) == "number" and value > peak then
+						peak = value
+					end
+				end
+			end
+			return peak
+		end
+		local function paint(bars: { Frame }, list: { number }?, peak: number, color: Color3)
+			for hour, bar in bars do
+				local value = 0
+				if typeof(list) == "table" and typeof(list[hour]) == "number" and list[hour] > 0 then
+					value = list[hour]
+				end
+				local height = if peak > 0 then math.clamp(value / peak, 0, 1) else 0
+				bar.Size = UDim2.new(1 / 24, -2, height, 0)
+				bar.BackgroundColor3 = color
+			end
+		end
+		paint(gui.priceBars, snapshot.actual, seriesMax(snapshot.actual, 1), COLOR.gold)
+		paint(
+			gui.bidBars,
+			snapshot.schedule,
+			math.max(seriesMax(snapshot.schedule, 1), seriesMax(snapshot.outputByHour, 1)),
+			COLOR.dim
+		)
+		paint(
+			gui.outBars,
+			snapshot.outputByHour,
+			math.max(seriesMax(snapshot.schedule, 1), seriesMax(snapshot.outputByHour, 1)),
+			COLOR.green
+		)
+		local profitPeak = math.max(
+			seriesMax(snapshot.profitByHour, 1),
+			if typeof(snapshot.bestProfit) == "number" then snapshot.bestProfit else 0
+		)
+		paint(gui.profitBars, snapshot.profitByHour, profitPeak, COLOR.green)
+	end
 	if gui.goals then
 		local bits = {}
 		local goals = if typeof(snapshot.goals) == "table" then snapshot.goals else {}
@@ -806,11 +1026,6 @@ local function apply(raw: any)
 		tutorialNote("alarmChoice")
 	end
 	refreshTutorial(snapshot)
-	if gui.coach.Visible then
-		local page = Config.Tutorial[coachStep]
-		gui.coachText.Text = if page then page.Body else ""
-		gui.coachCount.Text = string.format("%d / %d", coachStep, #Config.Tutorial)
-	end
 	refreshChrome()
 end
 
@@ -832,6 +1047,7 @@ local function build(playerGui: PlayerGui)
 	root.BackgroundTransparency = 1
 	root.Active = false
 	root.Parent = screen
+	gui.root = root
 
 	local face = Instance.new("Frame")
 	face.Name = "Faceplate"
@@ -901,6 +1117,7 @@ local function build(playerGui: PlayerGui)
 	meter.LayoutOrder = 6
 	meter.Parent = home
 	corner(meter, 10)
+	gui.profitMeter = meter
 	label(meter, "Market-day profit", 12, COLOR.muted, Enum.Font.GothamBold).Size = UDim2.new(0.48, -8, 0, 18)
 	local profit = label(meter, "$0", 40, COLOR.green, Enum.Font.GothamBold)
 	profit.Position = UDim2.fromOffset(8, 28)
@@ -1011,6 +1228,68 @@ local function build(playerGui: PlayerGui)
 	trend.LayoutOrder = 9
 	trend.TextWrapped = true
 	gui.trend = trend
+	local strips = Instance.new("Frame")
+	strips.Name = "TrendStrips"
+	strips.BackgroundTransparency = 1
+	strips.Size = UDim2.new(1, 0, 0, 228)
+	strips.LayoutOrder = 9
+	strips.Visible = false
+	strips.Parent = home
+	gui.trendStrips = strips
+	local stripLayout = Instance.new("UIListLayout")
+	stripLayout.Padding = UDim.new(0, 6)
+	stripLayout.Parent = strips
+	gui.priceBars = {}
+	gui.bidBars = {}
+	gui.outBars = {}
+	gui.profitBars = {}
+	local function strip(captionText: string, which: string)
+		local card = Instance.new("Frame")
+		card.BackgroundColor3 = COLOR.card
+		card.Size = UDim2.new(1, 0, 0, 72)
+		card.Parent = strips
+		corner(card, 8)
+		stroke(card, COLOR.line)
+		local caption = label(card, captionText, 12, COLOR.muted, Enum.Font.GothamBold)
+		caption.Position = UDim2.fromOffset(8, 4)
+		caption.Size = UDim2.new(1, -16, 0, 14)
+		local plot = Instance.new("Frame")
+		plot.BackgroundTransparency = 1
+		plot.Position = UDim2.fromOffset(8, 20)
+		plot.Size = UDim2.new(1, -16, 1, -26)
+		plot.Parent = card
+		local bars = {}
+		for index = 1, 24 do
+			local bar = Instance.new("Frame")
+			bar.BorderSizePixel = 0
+			bar.AnchorPoint = Vector2.new(0, 1)
+			bar.Position = UDim2.fromScale((index - 1) / 24, 1)
+			bar.Size = UDim2.new(1 / 24, -1, 0, 0)
+			bar.Parent = plot
+			table.insert(bars, bar)
+		end
+		if which == "output" then
+			gui.bidBars = bars
+			for index = 1, 24 do
+				local bar = Instance.new("Frame")
+				bar.BorderSizePixel = 0
+				bar.BackgroundColor3 = COLOR.green
+				bar.AnchorPoint = Vector2.new(0, 1)
+				bar.Position = UDim2.new((index - 1) / 24, 2, 1, 0)
+				bar.Size = UDim2.new(1 / 48, -1, 0, 0)
+				bar.ZIndex = 2
+				bar.Parent = plot
+				table.insert(gui.outBars, bar)
+			end
+		elseif which == "profit" then
+			gui.profitBars = bars
+		else
+			gui.priceBars = bars
+		end
+	end
+	strip("Real-time price", "price")
+	strip("Output vs bid", "output")
+	strip("Profit vs best day", "profit")
 	local goals = label(home, "Goals  —", 13, COLOR.muted, Enum.Font.GothamMedium)
 	goals.Size = UDim2.new(1, 0, 0, 32)
 	goals.LayoutOrder = 10
@@ -1046,7 +1325,7 @@ local function build(playerGui: PlayerGui)
 		button.MouseButton1Click:Connect(handler)
 		return button
 	end
-	sectionButton("Bidding", 1, function()
+	gui.bidButton = sectionButton("Bidding", 1, function()
 		if lastSnapshot then
 			openBidding()
 		end
@@ -1065,7 +1344,8 @@ local function build(playerGui: PlayerGui)
 	gui.alarmBadge.TextXAlignment = Enum.TextXAlignment.Center
 	gui.alarmBadge.Visible = false
 	corner(gui.alarmBadge, 8)
-	sectionButton("Market day summary", 3, function()
+	gui.alarmButton = alarmsButton
+	gui.summaryButton = sectionButton("Market day summary", 3, function()
 		if lastSnapshot then
 			openSummary(lastSnapshot)
 		end
@@ -1353,6 +1633,13 @@ function Hmi.start()
 		flowOffset = (flowOffset + dt * pace) % 1
 		for index, dot in flowDots do
 			dot.Position = UDim2.new(((index - 1) / 8 + flowOffset) % 1, 0, 0.5, -4)
+		end
+		if gui.coach and gui.coach.Visible then
+			placePointer()
+			local pulse = if gui.ring then gui.ring:FindFirstChild("Pulse") else nil
+			if pulse and pulse:IsA("UIStroke") then
+				pulse.Transparency = 0.15 + 0.55 * math.abs(math.sin(os.clock() * 3))
+			end
 		end
 		if lastSnapshot and lastSnapshot.priceSpiked == true and gui.priceValue then
 			local pulse = 0.55 + 0.45 * math.abs(math.sin(os.clock() * 4))

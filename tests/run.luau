@@ -1213,6 +1213,7 @@ local ControlRoom = loadShared("ControlRoom")
 local Tutorial = loadShared("Tutorial")
 local PlanEstimate = loadShared("PlanEstimate")
 local TutorialGate = loadShared("TutorialGate")
+local TutorialPointer = loadShared("TutorialPointer")
 
 test("shift-lead speech stays hidden until the control room can be entered", function()
 	if ControlRoom.contains({ X = -18, Y = 4.5, Z = -28 } :: any) then
@@ -1273,6 +1274,48 @@ test("tutorial steps advance only on their action", function()
 	end
 	if TutorialGate.advance(6, "finish", 4) ~= 0 then
 		error("finish ends the tutorial")
+	end
+end)
+
+test("the tutorial bubble sits outside the bright hole around the target", function()
+	local below = TutorialPointer.place(800, 600, 40, 40, 160, 48, 280, 140)
+	if below.side ~= "below" then
+		error(below.side)
+	end
+	if below.holeX > 40 or below.holeY > 40 or below.holeX + below.holeW < 200 or below.holeY + below.holeH < 88 then
+		error("the hole must contain the target")
+	end
+	if
+		TutorialPointer.overlaps(
+			below.bubbleX,
+			below.bubbleY,
+			below.bubbleW,
+			below.bubbleH,
+			below.holeX,
+			below.holeY,
+			below.holeW,
+			below.holeH
+		)
+	then
+		error("the bubble covers the target")
+	end
+	local above = TutorialPointer.place(800, 600, 40, 500, 160, 48, 280, 140)
+	if above.side ~= "above" then
+		error(above.side)
+	end
+	if
+		TutorialPointer.overlaps(
+			above.bubbleX,
+			above.bubbleY,
+			above.bubbleW,
+			above.bubbleH,
+			above.holeX,
+			above.holeY,
+			above.holeW,
+			above.holeH
+		)
+	then
+		error("a low target still gets covered")
 	end
 end)
 

@@ -202,6 +202,8 @@ local function blankRun(player: Player, fullDay: boolean): Run
 		lateStartHours = 0,
 		lateStartHoursNext = 0,
 		eveningMwh = 0,
+		outputByHour = table.create(HOURS, -1),
+		profitByHour = table.create(HOURS, -1),
 		captureSum = 0,
 		captureHours = 0,
 		hadTrip = false,
@@ -525,6 +527,8 @@ local function stepPlayer(run: Run, hour: number, price: number)
 	if hour >= 19 then
 		run.eveningMwh = run.eveningMwh + result.outputMW
 	end
+	run.outputByHour[hour] = result.outputMW
+	run.profitByHour[hour] = run.profit
 	if scheduled > 0 then
 		run.captureSum = run.captureSum + math.min(result.outputMW, scheduled) / scheduled
 		run.captureHours = run.captureHours + 1
@@ -702,10 +706,14 @@ local function buildSnapshot(player: Player, run: Run)
 	local actualCopy = table.create(HOURS, -1)
 	local forecastCopy = table.create(HOURS, 0)
 	local scheduleCopy = table.create(HOURS, 0)
+	local outputCopy = table.create(HOURS, -1)
+	local profitCopy = table.create(HOURS, -1)
 	for hour = 1, HOURS do
 		actualCopy[hour] = if typeof(actual[hour]) == "number" then actual[hour] else -1
 		forecastCopy[hour] = forecast[hour] or 0
 		scheduleCopy[hour] = run.schedule[hour] or 0
+		outputCopy[hour] = if typeof(run.outputByHour[hour]) == "number" then run.outputByHour[hour] else -1
+		profitCopy[hour] = if typeof(run.profitByHour[hour]) == "number" then run.profitByHour[hour] else -1
 	end
 	return {
 		phase = phase,
@@ -717,6 +725,8 @@ local function buildSnapshot(player: Player, run: Run)
 		forecast = forecastCopy,
 		actual = actualCopy,
 		schedule = scheduleCopy,
+		outputByHour = outputCopy,
+		profitByHour = profitCopy,
 		outputMW = finite(run.outputMW),
 		gtMW = finite(run.gtMW),
 		stMW = finite(run.stMW),
