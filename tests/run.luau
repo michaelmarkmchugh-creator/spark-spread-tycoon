@@ -19,6 +19,7 @@ local Career = loadShared("Career")
 local ProfileRecord = loadShared("ProfileRecord")
 local TickerBoard = loadShared("TickerBoard")
 local BalanceSim = loadShared("BalanceSim")
+local RemoteGuard = loadShared("RemoteGuard")
 local Settings = loadShared("Settings")
 local TutorialAnalytics = loadShared("TutorialAnalytics")
 local ViewMode = loadShared("ViewMode")
@@ -1687,6 +1688,90 @@ test("the process graphic is an optional advanced view", function()
 	end
 	if not ViewMode.showsTrendStrips(false, true) or not ViewMode.showsTrendLine(false, false) then
 		error("standard view keeps the phone line and the wide strips")
+	end
+end)
+
+test("a client cannot set profit, output, or a grade", function()
+	local poisoned = {
+		kind = "hour",
+		hour = 5,
+		mw = 210,
+		profit = 999999,
+		outputMW = 300,
+		grade = "A",
+		xp = 50,
+		bestProfit = 1,
+	}
+	local offer = RemoteGuard.schedule(poisoned)
+	if offer == nil or offer.kind ~= "hour" or offer.hour ~= 5 or offer.mw ~= 210 then
+		error("a normal hour offer should pass")
+	end
+	if (offer :: any).profit ~= nil or (offer :: any).grade ~= nil or (offer :: any).outputMW ~= nil then
+		error("client money was copied onto the command")
+	end
+	if RemoteGuard.schedule({ kind = "hour", hour = 0, mw = 100 }) ~= nil then
+		error("hour 0")
+	end
+	if RemoteGuard.schedule({ kind = "hour", hour = 25, mw = 100 }) ~= nil then
+		error("hour 25")
+	end
+	if RemoteGuard.schedule({ kind = "hour", hour = 3, mw = 0 / 0 }) ~= nil then
+		error("nan megawatts")
+	end
+	if RemoteGuard.schedule({ kind = "profit", hour = 3, mw = 100, profit = 1 }) ~= nil then
+		error("profit kind")
+	end
+	local levels = { Overnight = "Off", Morning = "Max", Afternoon = "Max", Evening = "Off" }
+	local blocks = RemoteGuard.schedule({ kind = "blocks", levels = levels, profit = 5 })
+	if blocks == nil or blocks.kind ~= "blocks" or (blocks :: any).profit ~= nil then
+		error("block plan")
+	end
+	levels.Morning = "Hack"
+	if RemoteGuard.schedule({ kind = "blocks", levels = levels }) ~= nil then
+		error("bad block level")
+	end
+	if RemoteGuard.schedule({ kind = "preset", preset = "FullLoad" }) == nil then
+		error("known preset")
+	end
+	if RemoteGuard.schedule({ kind = "preset", preset = "GiveMoney" }) ~= nil then
+		error("unknown preset")
+	end
+	local alarm = RemoteGuard.response({
+		scenarioId = "UnitTrip",
+		responseId = "HotRestart",
+		profit = 10,
+		grade = "A",
+	})
+	if alarm == nil or alarm.scenarioId ~= "UnitTrip" or (alarm :: any).profit ~= nil then
+		error("alarm response")
+	end
+	if RemoteGuard.response({ scenarioId = string.rep("A", 80), responseId = "HotRestart" }) ~= nil then
+		error("oversized scenario id")
+	end
+	if RemoteGuard.debug({ scenarioId = "UnitTrip", profit = 1 }, false) ~= nil then
+		error("debug must stay off outside Studio")
+	end
+	if RemoteGuard.debug({ scenarioId = "UnitTrip" }, true) ~= "UnitTrip" then
+		error("debug id")
+	end
+	if RemoteGuard.advance("RealTime") or not RemoteGuard.advance("Summary") then
+		error("advance is summary only")
+	end
+	local bucket = nil
+	local allowed = false
+	for _ = 1, RemoteGuard.MaxPerSecond do
+		allowed, bucket = RemoteGuard.takeToken(10, bucket, RemoteGuard.MaxPerSecond)
+		if not allowed then
+			error("the budget should allow a short burst")
+		end
+	end
+	allowed, bucket = RemoteGuard.takeToken(10.2, bucket, RemoteGuard.MaxPerSecond)
+	if allowed then
+		error("the 41st call in one second should drop")
+	end
+	allowed, bucket = RemoteGuard.takeToken(11.3, bucket, RemoteGuard.MaxPerSecond)
+	if not allowed then
+		error("a new second should open the budget")
 	end
 end)
 
