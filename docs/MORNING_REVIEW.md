@@ -6,11 +6,11 @@ One page. Nothing here publishes or merges.
 
 Open the tip of the stack, not an earlier snapshot.
 
-Branch `cursor/overnight-cleanup-cd8b`.
+Branch `cursor/overnight-gas-buttons-cd8b`.
 
-Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/31
+Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/32
 
-That branch is the tip. It removes unused helpers and the old price-band cutoffs. Behavior is unchanged. Leave pull request 10, 19, and 30 as earlier snapshots.
+That branch is the tip. Block buttons use the day's fuel, so a gas spike suggestion finishes green. Leave pull request 10, 19, and 31 as earlier snapshots.
 
 `rojo serve`, connect the plugin to `localhost:34873`, press Play. Studio shows the red TEST banner. That is expected. It is not the live place.
 
