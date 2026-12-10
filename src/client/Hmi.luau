@@ -26,6 +26,8 @@ local HudPolicy = loadModule(Shared, "HudPolicy")
 local Net = loadModule(Shared, "Net")
 local PlanEstimate = loadModule(Shared, "PlanEstimate")
 local PlantModel = loadModule(Shared, "PlantModel")
+local Settings = loadModule(Shared, "Settings")
+local TutorialAnalytics = loadModule(Shared, "TutorialAnalytics")
 local TutorialGate = loadModule(Shared, "TutorialGate")
 local TutorialPointer = loadModule(Shared, "TutorialPointer")
 
@@ -191,6 +193,7 @@ local TUTORIAL_STEPS = {
 }
 
 local placePointer: () -> ()
+local apply: (any) -> ()
 
 local function reviewedCount(): number
 	local count = 0
@@ -242,6 +245,23 @@ local function refreshTutorial(snapshot: any?)
 	end
 end
 
+local function reportFunnel(action: string, step: number)
+	local event = TutorialAnalytics.event(action, step)
+	if event == nil then
+		return
+	end
+	pcall(function()
+		local AnalyticsService = game:GetService("AnalyticsService")
+		local key = "customField01"
+		pcall(function()
+			key = Enum.AnalyticsCustomFieldKeys.CustomField01.Name
+		end)
+		local fields: { [string]: string } = {}
+		fields[key] = event.action
+		AnalyticsService:LogCustomEvent(Players.LocalPlayer, event.name, event.value, fields)
+	end)
+end
+
 local function finishTutorial()
 	coachDismissed = true
 	coachStep = 0
@@ -256,12 +276,17 @@ local function tutorialNote(action: string)
 	if coachStep <= 0 or coachDismissed then
 		return
 	end
+	local previous = coachStep
 	local nextStep = TutorialGate.advance(coachStep, action, reviewedCount())
 	if nextStep == 0 then
+		reportFunnel(if action == "skip" then "skip" else "finish", previous)
 		finishTutorial()
 		return
 	end
 	coachStep = nextStep
+	if nextStep ~= previous then
+		reportFunnel("step", nextStep)
+	end
 	refreshTutorial(lastSnapshot)
 end
 
@@ -865,6 +890,7 @@ local function openHelp()
 		coachStep = 1
 		replayCoach = true
 		reviewedBlocks = {}
+		reportFunnel("step", 1)
 		refreshTutorial(lastSnapshot)
 	end)
 end
@@ -879,6 +905,60 @@ local function openSupporter(snapshot: any)
 	local line = label(gui.panelBody, body, 16, COLOR.text, Enum.Font.GothamMedium)
 	line.Size = UDim2.new(1, 0, 0, 72)
 	line.TextWrapped = true
+	line.LayoutOrder = 1
+	local noteText =
+		"Not for sale in this build. A test pass id would prompt only in the TEST place. It never sells a restart or extra MW."
+	if Config.canPromptSupporter() then
+		noteText =
+			"This prompts the TEST place pass only. It is a badge and a nameplate. It never sells a restart or extra MW."
+	end
+	local note = label(gui.panelBody, noteText, 14, COLOR.muted, Enum.Font.GothamMedium)
+	note.Size = UDim2.new(1, 0, 0, 64)
+	note.TextWrapped = true
+	note.LayoutOrder = 2
+	if Config.canPromptSupporter() then
+		local buy = metalButton(gui.panelBody, if owned then "Thanks" else "Get the thanks badge")
+		buy.Size = UDim2.new(1, 0, 0, 48)
+		buy.LayoutOrder = 3
+		buy.MouseButton1Click:Connect(function()
+			pcall(function()
+				game:GetService("MarketplaceService")
+					:PromptGamePassPurchase(Players.LocalPlayer, Config.gamePassId("Supporter"))
+			end)
+		end)
+	end
+end
+
+local function openSettings()
+	showSection("settings")
+	gui.panelTitle.Text = "Settings"
+	local function toggle(caption: string, on: boolean, order: number, handler: () -> ())
+		local button = metalButton(gui.panelBody, caption .. (if on then "  On" else "  Off"))
+		button.Size = UDim2.new(1, 0, 0, 48)
+		button.LayoutOrder = order
+		button.MouseButton1Click:Connect(handler)
+	end
+	toggle("Reduced motion", Settings.reducedMotion, 1, function()
+		Settings.reducedMotion = not Settings.reducedMotion
+		openSettings()
+	end)
+	toggle("Colorblind shapes", Settings.colorblind, 2, function()
+		Settings.colorblind = not Settings.colorblind
+		if lastSnapshot then
+			apply(lastSnapshot)
+		end
+		openSettings()
+	end)
+	local hint = label(
+		gui.panelBody,
+		"Reduced motion keeps the flow dots at one speed and shows profit immediately. Colorblind adds a shape next to the status word.",
+		14,
+		COLOR.muted,
+		Enum.Font.GothamMedium
+	)
+	hint.Size = UDim2.new(1, 0, 0, 72)
+	hint.TextWrapped = true
+	hint.LayoutOrder = 3
 end
 
 local function refreshChrome()
@@ -887,7 +967,7 @@ local function refreshChrome()
 	gui.reopen.Visible = not open
 end
 
-local function apply(raw: any)
+function apply(raw: any)
 	if typeof(raw) ~= "table" or typeof(raw.phase) ~= "string" then
 		return
 	end
@@ -1017,7 +1097,7 @@ local function apply(raw: any)
 		then string.format("Heat rate %s Btu/kWh", Format.grouped(heat))
 		else "Heat rate — Btu/kWh"
 	local title, detail, ink, fill = statusCopy(snapshot)
-	gui.statusWord.Text = title
+	gui.statusWord.Text = Settings.statusWord(title, Settings.colorblind)
 	gui.statusWord.TextColor3 = ink
 	gui.statusDetail.Text = detail
 	gui.statusDetail.TextColor3 = ink
@@ -1051,6 +1131,7 @@ local function apply(raw: any)
 	local showCoach = snapshot.tutorial == true or replayCoach
 	if showCoach and not coachDismissed and coachStep == 0 then
 		coachStep = 1
+		reportFunnel("step", 1)
 	end
 	if coachStep == 4 and snapshot.phase == "RealTime" and (snapshot.hourIndex or 0) >= 1 then
 		tutorialNote("hourCleared")
@@ -1394,6 +1475,9 @@ local function build(playerGui: PlayerGui)
 			openSupporter(lastSnapshot)
 		end
 	end)
+	sectionButton("Settings", 7, function()
+		openSettings()
+	end)
 
 	local panel = Instance.new("Frame")
 	panel.Name = "Section"
@@ -1651,7 +1735,7 @@ function Hmi.start()
 
 	local baseCamera: CFrame? = nil
 	RunService.Heartbeat:Connect(function(dt: number)
-		shownProfit = shownProfit + (targetProfit - shownProfit) * math.clamp(dt * 5, 0, 1)
+		shownProfit = Settings.shownProfit(shownProfit, targetProfit, dt, Settings.reducedMotion)
 		if gui.profit then
 			gui.profit.Text = Format.money(shownProfit)
 			gui.profit.TextColor3 = if shownProfit > 1
@@ -1659,10 +1743,11 @@ function Hmi.start()
 				elseif shownProfit < -1 then COLOR.red
 				else COLOR.dim
 		end
-		local pace = 0.2
+		local outputMW = 0
 		if lastSnapshot and typeof(lastSnapshot.outputMW) == "number" then
-			pace = 0.15 + math.clamp(lastSnapshot.outputMW / 300, 0, 1) * 1.4
+			outputMW = lastSnapshot.outputMW
 		end
+		local pace = Settings.flowPace(outputMW, Settings.reducedMotion)
 		flowOffset = (flowOffset + dt * pace) % 1
 		for index, dot in flowDots do
 			dot.Position = UDim2.new(((index - 1) / 8 + flowOffset) % 1, 0, 0.5, -4)
@@ -1671,23 +1756,34 @@ function Hmi.start()
 			placePointer()
 			local pulse = if gui.ring then gui.ring:FindFirstChild("Pulse") else nil
 			if pulse and pulse:IsA("UIStroke") then
-				pulse.Transparency = 0.15 + 0.55 * math.abs(math.sin(os.clock() * 3))
+				if Settings.reducedMotion then
+					pulse.Transparency = 0.15
+				else
+					pulse.Transparency = 0.15 + 0.55 * math.abs(math.sin(os.clock() * 3))
+				end
 			end
 		end
-		if lastSnapshot and lastSnapshot.priceSpiked == true and gui.priceValue then
+		if Settings.reducedMotion then
+			if gui.priceValue then
+				gui.priceValue.TextTransparency = 0
+			end
+			if gui.statusBox then
+				gui.statusBox.BackgroundTransparency = 0
+			end
+		elseif lastSnapshot and lastSnapshot.priceSpiked == true and gui.priceValue then
 			local pulse = 0.55 + 0.45 * math.abs(math.sin(os.clock() * 4))
 			gui.priceValue.TextTransparency = 1 - pulse
 		elseif gui.priceValue then
 			gui.priceValue.TextTransparency = 0
 		end
-		if lastStatus == "TRIPPED" and gui.statusBox then
+		if not Settings.reducedMotion and lastStatus == "TRIPPED" and gui.statusBox then
 			local flash = 0.35 + 0.65 * math.abs(math.sin(os.clock() * 6))
 			gui.statusBox.BackgroundTransparency = 1 - flash
-		elseif gui.statusBox then
+		elseif gui.statusBox and not Settings.reducedMotion then
 			gui.statusBox.BackgroundTransparency = 0
 		end
 		local camera = Workspace.CurrentCamera
-		if camera then
+		if camera and not Settings.reducedMotion then
 			if os.clock() < shakeUntil then
 				if baseCamera == nil then
 					baseCamera = camera.CFrame
