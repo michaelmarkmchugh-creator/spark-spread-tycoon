@@ -95,6 +95,8 @@ Branch `cursor/launch-candidate-cd8b`. Draft pull request: https://github.com/mi
 
 Every overnight head from #2 through #38 is already in this branch. Nothing was missing and nothing conflicted. The only new behavior is a locked line on the rank list: "Locked  AI Analyst. Unlocks at Shift Supervisor." It does not forecast.
 
+Day-1 snapshot fix, `45c9c7a`, is on the launch candidate and on pull request 39. A fresh player has no personal best. Comparing that nil aborted the HMI push, so the faceplate stayed on Standby. The goals line now treats a missing best as unset, and one bad field warns instead of dropping the snapshot.
+
 What's in the build: the market day, tutorial, bidding, six day types, fuel-aware block buttons, the day-4 auto plan, alarms and free responses, the end-of-day report, hints, goals, the control room, settings, the process graphic, and the monetization plan on paper. Pass ids stay 0. No paid items.
 
 
