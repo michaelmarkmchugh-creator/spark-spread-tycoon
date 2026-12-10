@@ -164,7 +164,7 @@ local dismissEvent: RemoteEvent
 local debugEvent: RemoteEvent
 
 local function debugAllowed(): boolean
-	return Config.Debug.AllowOutsideStudio == true or RunService:IsStudio()
+	return Config.Debug.AllowOutsideStudio == true or RunService:IsStudio() or Config.isTestPlace()
 end
 
 local function finite(value: number): number
@@ -709,15 +709,28 @@ local function collectAlarms(run: Run)
 			if response.choice == "" and response.acknowledgeOnly then
 				continue
 			end
+			local impact = if response.choice ~= "" and response.badge == ""
+				then choiceImpact(run, response.choice, active.startedHour, active.endsHour)
+				else 0
+			local note = ""
+			if response.choice == "BypassTrip" then
+				local index = math.clamp(if hourIndex < 1 then 1 else hourIndex, 1, HOURS)
+				local price = if hourIndex >= 1
+					then currentPrice
+					else (forecast[index] or Config.Market.PriceFloorPerMwh)
+				local offered = run.schedule[index] or 0
+				local hoursLeft = math.max(1, HOURS - index + 1)
+				impact = Decisions.bypassFailureCost(price, offered, hoursLeft)
+				note = string.format("If it fails: about %s, out for the day", Format.impact(impact))
+			end
 			table.insert(responses, {
 				id = response.id,
 				label = response.label,
 				cost = response.cost,
 				detail = response.detail,
 				badge = response.badge,
-				impact = if response.choice ~= "" and response.badge == ""
-					then choiceImpact(run, response.choice, active.startedHour, active.endsHour)
-					else 0,
+				impact = impact,
+				note = note,
 			})
 		end
 		if #responses == 0 then
@@ -827,6 +840,7 @@ local function buildSnapshot(player: Player, run: Run)
 		ambientF = env.ambientF,
 		startupHoursRemaining = run.startupHoursRemaining,
 		tripped = run.tripped,
+		hadTrip = run.hadTrip,
 		alarms = alarms,
 		mascot = if urgent then "alert" else "calm",
 		mascotText = if urgent then Config.Ui.MascotAlert else Config.Ui.MascotCalm,
@@ -1198,6 +1212,7 @@ local function onResponse(player: Player, payload: any)
 			run.tripChoice = response.choice
 			active.resolved = true
 			run.tripped = false
+			run.hadTrip = true
 			run.startupHoursRemaining = 0
 			run.bypassPending = true
 			run.bypassMood = ""
@@ -1376,6 +1391,15 @@ local function applyDebug(player: Player, parsed: any)
 		end
 		run.hintsSeen = kept
 		setNotice(run, "Tutorial reset. The guided walkthrough will show again.")
+		local userId = player.UserId
+		local name = player.DisplayName
+		task.spawn(function()
+			Persistence.save(userId, {
+				resetTutorial = true,
+				hintsSeen = kept,
+				displayName = name,
+			})
+		end)
 	end
 	broadcast()
 end

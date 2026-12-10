@@ -24,6 +24,7 @@ export type Profile = {
 	achievements: { string },
 	forecastTease: string,
 	hintsSeen: { string },
+	resetTutorial: boolean?,
 }
 
 export type ScoreRow = {

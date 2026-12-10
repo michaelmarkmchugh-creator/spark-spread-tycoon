@@ -902,12 +902,15 @@ local function openAlarms(snapshot: any)
 				local impact = if typeof(response.impact) == "number" then response.impact else 0
 				local moneyLine = Format.impact(impact)
 				if response.id == "BypassTrip" then
-					local hold = Decisions.hourMargin(snapshot.price or 0, offer) * hoursLeft
-					moneyLine = string.format(
-						"%s if it holds · %d%% chance of worse damage",
-						Format.impact(hold),
-						Config.Decisions.BypassDamagePercent
-					)
+					local noted = if typeof(response.note) == "string" and response.note ~= ""
+						then response.note
+						else ""
+					moneyLine = if noted ~= ""
+						then noted
+						else string.format(
+							"If it fails: about %s, out for the day",
+							Format.impact(Decisions.bypassFailureCost(snapshot.price or 0, offer, hoursLeft))
+						)
 				end
 				local meta = label(
 					card,
@@ -1326,12 +1329,13 @@ local function paintCritical(snapshot: any, trip: any)
 			local impact = if typeof(response.impact) == "number" then response.impact else 0
 			local moneyLine = Format.impact(impact)
 			if response.id == "BypassTrip" then
-				local hold = Decisions.hourMargin(snapshot.price or 0, offer) * hoursLeft
-				moneyLine = string.format(
-					"%s if it holds · %d%% chance of worse damage",
-					Format.impact(hold),
-					Config.Decisions.BypassDamagePercent
-				)
+				local noted = if typeof(response.note) == "string" and response.note ~= "" then response.note else ""
+				moneyLine = if noted ~= ""
+					then noted
+					else string.format(
+						"If it fails: about %s, out for the day",
+						Format.impact(Decisions.bypassFailureCost(snapshot.price or 0, offer, hoursLeft))
+					)
 			end
 			local meta = label(
 				row,
@@ -1533,6 +1537,15 @@ function apply(raw: any)
 	gui.statusBox.BackgroundColor3 = fill
 	if gui.desk then
 		DesktopFace.paint(gui.desk, snapshot, Format.money, Format.price)
+		if gui.desk.banner and string.find(gui.desk.banner.Text, "Running below cost", 1, true) == nil then
+			local prices = if typeof(snapshot.forecast) == "table" then snapshot.forecast else {}
+			local planned = if typeof(snapshot.schedule) == "table" then snapshot.schedule else {}
+			local quote = PlanEstimate.quote(planned, prices, dayForEstimate().fuelMultiplier)
+			local warning = BidPlan.lossWarning(quote.margin)
+			if warning ~= nil and snapshot.phase == "RealTime" then
+				gui.desk.banner.Text = warning
+			end
+		end
 		gui.desk.dayClock.Text = gui.dayClock.Text
 		gui.desk.hourClock.Text = gui.phaseClock.Text
 		gui.desk.statusWord.Text = gui.statusWord.Text

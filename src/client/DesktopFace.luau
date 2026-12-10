@@ -656,7 +656,7 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: any }): { [str
 		local chipCorner = Instance.new("UICorner")
 		chipCorner.CornerRadius = UDim.new(0, 4)
 		chipCorner.Parent = chipLabel
-		local value = text(card, "—", 16, INK, true)
+		local value = text(card, "—", 14, INK, true)
 		value.Position = UDim2.fromOffset(8, 20)
 		value.Size = UDim2.new(1, -12, 0, 18)
 		return value, chipLabel
@@ -1245,16 +1245,14 @@ function DesktopFace.paint(
 	end
 	local phase = tostring(snapshot.phase or "DayAhead")
 	if phase == "RealTime" then
-		widgets.banner.Text = string.format(
-			"REAL-TIME  ·  Hour %d of 24 is clearing now. Profit this hour is price × actual MW, minus fuel.",
-			hour
-		)
 		local hourLoss = if typeof(snapshot.lastProfit) == "number" then snapshot.lastProfit else 0
 		if outputMW > 0 and hourLoss < -500 then
-			widgets.banner.Text = widgets.banner.Text
-				.. "  Running below cost. Losing about "
-				.. axisMoney(math.abs(hourLoss))
-				.. "/hr."
+			widgets.banner.Text = "Running below cost. Losing about " .. axisMoney(math.abs(hourLoss)) .. "/hr."
+		else
+			widgets.banner.Text = string.format(
+				"REAL-TIME  ·  Hour %d of 24 is clearing now. Profit this hour is price × actual MW, minus fuel.",
+				hour
+			)
 		end
 		widgets.hourCap.Text = "THIS HOUR"
 	else
@@ -1322,7 +1320,8 @@ function DesktopFace.paint(
 				row.button:SetAttribute("ResponseId", response.id)
 				local badge = if typeof(response.badge) == "string" then response.badge else ""
 				local impact = if typeof(response.impact) == "number" then response.impact else 0
-				row.impact.Text = if badge ~= "" then badge else impactLine(impact)
+				local note = if typeof(response.note) == "string" then response.note else ""
+				row.impact.Text = if note ~= "" then note elseif badge ~= "" then badge else impactLine(impact)
 				row.detail.Text = tostring(response.detail or "")
 			end
 		end
@@ -1427,7 +1426,7 @@ function DesktopFace.paint(
 				profit = profitValue,
 				best = best,
 				produced = produced,
-				tripped = snapshot.tripped == true,
+				tripped = snapshot.tripped == true or snapshot.hadTrip == true,
 				savedDone = goal.done == true,
 				savedMark = tostring(goal.mark or ""),
 			})

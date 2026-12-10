@@ -63,6 +63,14 @@ function Decisions.bypassDamaged(startedHour: number, daySeed: number): boolean
 	return roll < percent
 end
 
+-- Dollar hit if the bypass was wrong: the repair plus the margin given up by staying
+-- offline for the rest of today. A negative margin is not treated as a gain.
+function Decisions.bypassFailureCost(price: number, offeredMW: number, hoursRemaining: number): number
+	local margin = math.max(0, Decisions.hourMargin(price, offeredMW))
+	local hours = math.max(0, hoursRemaining)
+	return -(Config.Decisions.BypassRepairDollars + margin * hours)
+end
+
 -- Expected change versus having stayed online. Lucky is $0 (the unit is already back).
 -- Unlucky is the repair, the rest of this day, and a late start tomorrow.
 -- At the default chance and repair bill this is worse than either real restart.
@@ -71,9 +79,9 @@ function Decisions.bypassExpectedImpact(price: number, offeredMW: number, hoursR
 	local margin = Decisions.hourMargin(price, offeredMW)
 	local hours = math.max(0, hoursRemaining)
 	local lucky = 0
-	local unlucky = -Config.Decisions.BypassRepairDollars
-		- margin * hours
-		- margin * Config.Decisions.BypassNextDayLateHours
+	local lostToday = math.max(0, margin) * hours
+	local lostTomorrow = math.max(0, margin) * Config.Decisions.BypassNextDayLateHours
+	local unlucky = -Config.Decisions.BypassRepairDollars - lostToday - lostTomorrow
 	return (1 - chance) * lucky + chance * unlucky
 end
 

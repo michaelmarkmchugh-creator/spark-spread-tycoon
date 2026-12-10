@@ -475,10 +475,10 @@ local Config = {
 		-- Repeat when (startedHour * 17 + daySeed) % modulus == 0. About one trip in four.
 		RepeatTripModulus = 4,
 		-- Bypass the trip in the DCS. The unit comes back immediately. This often was a real trip.
-		-- 60% of the time the protection was right: a large repair, the rest of the day offline,
-		-- and a late start the next day. The expected value is worse than either real restart.
+		-- 60% of the time the protection was right: a repair of about $650k, the rest of the day
+		-- offline, and a late start the next day. That expected value stays worse than a hot restart.
 		BypassDamagePercent = 60,
-		BypassRepairDollars = 250000,
+		BypassRepairDollars = 650000,
 		BypassNextDayLateHours = 6,
 		-- Shared by the drum, lube-oil, fuel-pressure, and inlet-filter alarms.
 		-- Secure is one hour offline. Holding the derate is cheaper. Riding it trips.

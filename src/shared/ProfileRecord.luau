@@ -125,7 +125,9 @@ function ProfileRecord.merge(old: any, incoming: any, jobId: string, now: number
 	if typeof(incoming) ~= "table" then
 		return merged
 	end
-	if incoming.tutorialSeen == true then
+	if incoming.resetTutorial == true then
+		merged.tutorialSeen = false
+	elseif incoming.tutorialSeen == true then
 		merged.tutorialSeen = true
 	end
 	local best = readNumber(incoming.bestProfit)
@@ -175,6 +177,9 @@ function ProfileRecord.merge(old: any, incoming: any, jobId: string, now: number
 		if on then
 			seen[id] = true
 		end
+	end
+	if incoming.resetTutorial == true then
+		seen.walkthroughOffer = nil
 	end
 	merged.hintsSeen = ProfileRecord.achievementList(seen)
 	if typeof(incoming.forecastTease) == "string" then

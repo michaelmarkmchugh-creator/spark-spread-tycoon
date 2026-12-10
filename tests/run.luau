@@ -2495,6 +2495,17 @@ test("profile merge keeps hints, achievements, and the tutorial", function()
 	if merged.tutorialSeen ~= true or merged.xp ~= 100 then
 		error("a smaller incoming xp must not walk the rank backward")
 	end
+	local reset = ProfileRecord.merge(old, { resetTutorial = true, hintsSeen = { "walkthroughOffer" } }, "mine", 3000)
+	if reset.tutorialSeen ~= false then
+		error("a tutorial reset should clear the flag")
+	end
+	local resetHints = ProfileRecord.readAchievements(reset.hintsSeen)
+	if resetHints.walkthroughOffer == true then
+		error("a tutorial reset should clear the offer")
+	end
+	if resetHints.dayType ~= true then
+		error("a tutorial reset should keep the other hints")
+	end
 end)
 
 test("market clearing respects a windy floor and an emergency cap", function()
@@ -2679,6 +2690,21 @@ test("heat-wave choices are independent and a bypass names a dollar figure", fun
 	if hold <= 0 then
 		error("the hold case should be a gain at $180/MWh")
 	end
+	local price = 179.55
+	local hoursLeft = 13
+	local fail = Decisions.bypassFailureCost(price, 300, hoursLeft)
+	if fail > -600000 then
+		error("bypass damage should include a repair above $600k, got " .. tostring(fail))
+	end
+	local bypassEv = Decisions.bypassExpectedImpact(price, 300, hoursLeft)
+	local hotEv = Decisions.impact("HotRestart", price, 300, hoursLeft, 12, 1)
+	local lookEv = Decisions.impact("InvestigateFirst", price, 300, hoursLeft, 12, 1)
+	if not (bypassEv < hotEv and bypassEv < lookEv) then
+		error(string.format("bypass EV %.0f should lose to hot %.0f and investigate %.0f", bypassEv, hotEv, lookEv))
+	end
+	if Config.Decisions.BypassRepairDollars < 600000 then
+		error("repair bill")
+	end
 end)
 
 test("today's goal chips ignore a saved achievement until the day has output", function()
@@ -2709,6 +2735,19 @@ test("today's goal chips ignore a saved achievement until the day has output", f
 	if behind ~= "BEHIND" then
 		error(behind)
 	end
+	local pace = GoalChips.mark("personal_best", {
+		phase = "RealTime",
+		hour = 12,
+		profit = 40000,
+		best = 159647,
+		produced = true,
+		tripped = false,
+		savedDone = true,
+		savedMark = "Done",
+	})
+	if pace ~= "AT RISK" then
+		error(pace)
+	end
 	local clean = GoalChips.mark("no_outage", {
 		phase = "RealTime",
 		hour = 12,
@@ -2738,8 +2777,11 @@ test("the legacy trip screen is gone and the alarms page is a card", function()
 	if string.find(hmi, "faceStroke.Transparency", 1, true) == nil then
 		error("the full-screen face stroke should hide on the desktop board")
 	end
-	if string.find(hmi, "chance of worse damage", 1, true) == nil then
-		error("bypass should show the damage chance")
+	if
+		string.find(hmi, "If it fails: about", 1, true) == nil
+		or string.find(hmi, "out for the day", 1, true) == nil
+	then
+		error("bypass should show the failure cost")
 	end
 end)
 

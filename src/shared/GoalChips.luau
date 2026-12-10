@@ -29,11 +29,11 @@ function GoalChips.mark(
 			end
 			return "NOT YET"
 		end
-		local pace = if state.best > 0 then state.best * (state.hour / 24) else 0
-		if state.profit < 0 or (state.best > 0 and state.profit + 0.5 < pace) then
+		if state.profit < 0 then
 			return "BEHIND"
 		end
-		if state.best > 0 and state.profit + 0.5 < state.best then
+		local pace = if state.best > 0 then state.best * (state.hour / 24) else 0
+		if state.best > 0 and (state.profit + 0.5 < pace or state.profit + 0.5 < state.best) then
 			return "AT RISK"
 		end
 		return "ON TRACK"
