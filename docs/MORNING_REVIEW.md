@@ -6,11 +6,11 @@ One page. Nothing here publishes or merges.
 
 Open the tip of the stack, not an earlier snapshot.
 
-Branch `cursor/overnight-gas-buttons-cd8b`.
+Branch `cursor/overnight-bid-invariant-cd8b`.
 
-Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/32
+Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/33
 
-That branch is the tip. Block buttons use the day's fuel, so a gas spike suggestion finishes green. Leave pull request 10, 19, and 31 as earlier snapshots.
+That branch is the tip. A test locks that every day type's block suggestion does not lose money on the forecast, and hour-by-hour is at least as good. Leave pull request 10, 19, and 32 as earlier snapshots.
 
 `rojo serve`, connect the plugin to `localhost:34873`, press Play. Studio shows the red TEST banner. That is expected. It is not the live place.
 

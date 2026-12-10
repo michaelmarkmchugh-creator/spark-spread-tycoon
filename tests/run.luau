@@ -2189,6 +2189,63 @@ test("riding a new alarm is the worst of its three outcomes", function()
 	end
 end)
 
+test("for every day type, blocks do not lose and hour-by-hour keeps up", function()
+	local function priced(day: DayType.Kind, forecast: { number }, hour: number): number
+		local price = forecast[hour] or 0
+		local floor = DayType.floor(day, hour)
+		if floor == nil then
+			floor = Config.Market.PriceFloorPerMwh
+		end
+		price = math.max(price, floor)
+		local cap = DayType.cap(day, hour)
+		if cap ~= nil then
+			price = math.min(price, cap)
+		end
+		return price
+	end
+	for _, id in DayType.ids() do
+		local day = DayType.get(id)
+		local mods = Modifiers.identity()
+		mods.fuelPriceMultiplier = day.fuelMultiplier
+		local nameplate = Config.Plant.NameplateMW
+		for seed = 1, 12 do
+			local forecast = DayType.shape(day, MarketModel.buildForecast(Rng.new(seed * 1009 + 3)))
+			local plans = BalanceSim.schedules(forecast, day)
+			local blockProfit = 0
+			local hourProfit = 0
+			for hour = 1, 24 do
+				local price = priced(day, forecast, hour)
+				local function held(mw: number): number
+					local result = PlantModel.simulateHour({
+						previousMW = mw,
+						scheduledMW = mw,
+						tripped = false,
+						startupHoursRemaining = 0,
+						ambientF = Config.Plant.DefaultAmbientF,
+						capacityDerateFraction = 0,
+						pricePerMwh = price,
+						holdSetpoint = true,
+						modifiers = mods,
+					})
+					return result.profit
+				end
+				local offered = plans.average[hour] or 0
+				blockProfit = blockProfit + held(offered)
+				local atMax = held(nameplate)
+				hourProfit = hourProfit + (if atMax > 0.5 then atMax else 0)
+			end
+			if blockProfit < -0.5 then
+				error(string.format("%s seed %d block plan lost %.0f on the forecast", id, seed, blockProfit))
+			end
+			if hourProfit + 0.5 < blockProfit then
+				error(
+					string.format("%s seed %d hour-by-hour %.0f trailed blocks %.0f", id, seed, hourProfit, blockProfit)
+				)
+			end
+		end
+	end
+end)
+
 for _, case in cases do
 	local ok, err = pcall(case.fn)
 	if ok then
