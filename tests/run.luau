@@ -24,6 +24,7 @@ local UiBudget = loadShared("UiBudget")
 local Progression = loadShared("Progression")
 local DayReport = loadShared("DayReport")
 local DayType = loadShared("DayType")
+local FirstHint = loadShared("FirstHint")
 local Contrast = loadShared("Contrast")
 local Settings = loadShared("Settings")
 local TutorialAnalytics = loadShared("TutorialAnalytics")
@@ -2012,6 +2013,41 @@ test("new plant alarms have three free responses and a worse ride", function()
 	local ride = Decisions.impact("RideAlarm", 80, 300, 3, 8, 1)
 	if not (ride < secure and secure < hold and hold < 0) then
 		error(string.format("ride %.0f secure %.0f hold %.0f", ride, secure, hold))
+	end
+end)
+
+test("one first-time hint shows, and a dismiss moves to the next", function()
+	local quiet = {
+		dayId = "ordinary",
+		price = 40,
+		derated = false,
+		tripped = false,
+		tutorialOpen = false,
+	}
+	if FirstHint.pick({}, quiet) ~= nil then
+		error("an ordinary hour should not hint")
+	end
+	local busy = {
+		dayId = "wind",
+		price = -12,
+		derated = true,
+		tripped = true,
+		tutorialOpen = true,
+	}
+	if FirstHint.pick({}, busy) ~= nil then
+		error("the tutorial should hide hints")
+	end
+	busy.tutorialOpen = false
+	local first = FirstHint.pick({}, busy)
+	if first == nil or first.id ~= "dayType" then
+		error("the day type should be the first hint")
+	end
+	local second = FirstHint.pick({ "dayType" }, busy)
+	if second == nil or second.id ~= "negative" then
+		error("dismissing the day type should reveal the price")
+	end
+	if FirstHint.known("buy") then
+		error("unknown hint")
 	end
 end)
 

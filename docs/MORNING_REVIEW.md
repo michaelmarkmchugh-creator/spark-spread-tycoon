@@ -6,11 +6,11 @@ One page. Nothing here publishes or merges.
 
 Open the tip of the stack, not an earlier snapshot.
 
-Branch `cursor/overnight-alarm-variety-cd8b`.
+Branch `cursor/overnight-first-hints-cd8b`.
 
-Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/24
+Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/25
 
-That branch is the tip. It adds four plant alarms on top of the day types. Leave pull request 10, 19, and 23 as earlier snapshots.
+That branch is the tip. It adds one dismissable hint for a special day, a negative price, a derate, or a trip. Leave pull request 10, 19, and 24 as earlier snapshots.
 
 `rojo serve`, connect the plugin to `localhost:34873`, press Play. Studio shows the red TEST banner. That is expected. It is not the live place.
 
@@ -21,7 +21,8 @@ That branch is the tip. It adds four plant alarms on top of the day types. Leave
 3. Press H, or Walk the yard. The bottom of the screen stays clear for the thumbstick. Walk in the cream door. The shift lead speaks only inside the room. The desk has Bidding, Faceplate, and Trends. Step back outside. The speech goes away.
 4. Settings. Turn on Reduced motion, then Colorblind shapes. The status word gains a mark. Turn them off. They reset when you leave.
 5. Advanced view is off. Turn it on. You should see gas turbine, HRSG, steam turbine, and grid export. Turn it off. The short train and the trends come back.
-6. If you have time, finish the day. The summary has three bars, a one-line grade, a best call, and one thing to try tomorrow. The goals card invites one aim and does not mention a streak.
+6. If a hint card appears, only one shows. Dismiss it. It should not come back.
+7. If you have time, finish the day. The summary has three bars, a one-line grade, a best call, and one thing to try tomorrow. The goals card invites one aim and does not mention a streak.
 
 In Studio you can type `/skip` to move the phase, and `/force trip` if you want the alarm card. Those commands are Studio only.
 

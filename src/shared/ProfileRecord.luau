@@ -76,6 +76,7 @@ function ProfileRecord.merge(old: any, incoming: any, jobId: string, now: number
 		tripsAvoided = 0,
 		achievements = {} :: { string },
 		forecastTease = "",
+		hintsSeen = {} :: { string },
 		sessionLock = { jobId = jobId, at = now },
 	}
 	if typeof(old) == "table" then
@@ -116,6 +117,7 @@ function ProfileRecord.merge(old: any, incoming: any, jobId: string, now: number
 			merged.tripsAvoided = math.floor(avoided)
 		end
 		merged.achievements = ProfileRecord.achievementList(ProfileRecord.readAchievements(old.achievements))
+		merged.hintsSeen = ProfileRecord.achievementList(ProfileRecord.readAchievements(old.hintsSeen))
 		if typeof(old.forecastTease) == "string" then
 			merged.forecastTease = old.forecastTease
 		end
@@ -168,6 +170,13 @@ function ProfileRecord.merge(old: any, incoming: any, jobId: string, now: number
 		end
 	end
 	merged.achievements = ProfileRecord.achievementList(combined)
+	local seen = ProfileRecord.readAchievements(merged.hintsSeen)
+	for id, on in ProfileRecord.readAchievements(incoming.hintsSeen) do
+		if on then
+			seen[id] = true
+		end
+	end
+	merged.hintsSeen = ProfileRecord.achievementList(seen)
 	if typeof(incoming.forecastTease) == "string" then
 		merged.forecastTease = incoming.forecastTease
 	end

@@ -82,6 +82,7 @@ local gui: { [string]: any } = {}
 local setEvent: RemoteEvent
 local responseEvent: RemoteEvent
 local dismissEvent: RemoteEvent
+local hintEvent: RemoteEvent
 local debugEvent: RemoteEvent
 local advanceEvent: RemoteEvent
 
@@ -1159,6 +1160,15 @@ function apply(raw: any)
 		shakeUntil = os.clock() + 0.45
 	end
 	lastStatus = title
+	if gui.hint then
+		local text = if typeof(snapshot.hintText) == "string" then snapshot.hintText else ""
+		local coachUp = gui.coach ~= nil and gui.coach.Visible
+		gui.hint.Visible = text ~= "" and not coachUp
+		if gui.hintText then
+			gui.hintText.Text = text
+		end
+		gui.hint:SetAttribute("HintId", if typeof(snapshot.hintId) == "string" then snapshot.hintId else "")
+	end
 	if clearing then
 		gui.phaseStrip.Text = string.format(
 			"Hour ending %02d of %d is clearing now. Profit this hour is price × actual MW, minus fuel.",
@@ -1730,6 +1740,34 @@ local function build(playerGui: PlayerGui)
 	dimmer.Parent = root
 	gui.dimmer = dimmer
 
+	local hint = Instance.new("Frame")
+	hint.Name = "Hint"
+	hint.Visible = false
+	hint.BackgroundColor3 = Color3.fromRGB(244, 236, 214)
+	hint.Position = UDim2.fromOffset(12, 12)
+	hint.Size = UDim2.new(1, -24, 0, 96)
+	hint.ZIndex = 28
+	hint.Parent = root
+	corner(hint, 12)
+	stroke(hint, COLOR.gold)
+	gui.hint = hint
+	gui.hintText = label(hint, "", 15, COLOR.ink, Enum.Font.GothamMedium)
+	gui.hintText.Position = UDim2.fromOffset(12, 8)
+	gui.hintText.Size = UDim2.new(1, -24, 0, 40)
+	gui.hintText.TextWrapped = true
+	gui.hintText.ZIndex = 29
+	local hintDismiss = metalButton(hint, Strings.Hint.dismiss)
+	hintDismiss.Size = UDim2.fromOffset(120, 44)
+	hintDismiss.Position = UDim2.new(1, -132, 1, -50)
+	hintDismiss.ZIndex = 29
+	hintDismiss.MouseButton1Click:Connect(function()
+		local id = hint:GetAttribute("HintId")
+		if hintEvent and typeof(id) == "string" and id ~= "" then
+			hintEvent:FireServer(id)
+		end
+		hint.Visible = false
+	end)
+
 	local coach = Instance.new("Frame")
 	coach.Visible = false
 	coach.BackgroundColor3 = Color3.fromRGB(244, 236, 214)
@@ -1834,12 +1872,14 @@ function Hmi.start()
 	local setRemote = folder:WaitForChild(Net.SetSchedule, 10)
 	local responseRemote = folder:WaitForChild(Net.ScenarioResponse, 10)
 	local dismissRemote = folder:WaitForChild(Net.DismissTutorial, 10)
+	local hintRemote = folder:WaitForChild(Net.DismissHint, 10)
 	local debugRemote = folder:WaitForChild(Net.DebugForce, 10)
 	local advanceRemote = folder:WaitForChild(Net.Advance, 10)
 	if state and state:IsA("RemoteEvent") then
 		setEvent = setRemote :: RemoteEvent
 		responseEvent = responseRemote :: RemoteEvent
 		dismissEvent = dismissRemote :: RemoteEvent
+		hintEvent = hintRemote :: RemoteEvent
 		debugEvent = debugRemote :: RemoteEvent
 		advanceEvent = advanceRemote :: RemoteEvent
 		state.OnClientEvent:Connect(function(payload)

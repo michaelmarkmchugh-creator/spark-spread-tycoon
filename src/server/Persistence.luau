@@ -23,6 +23,7 @@ export type Profile = {
 	tripsAvoided: number,
 	achievements: { string },
 	forecastTease: string,
+	hintsSeen: { string },
 }
 
 export type ScoreRow = {
@@ -94,6 +95,7 @@ local function blank(displayName: string): Profile
 		tripsAvoided = 0,
 		achievements = {},
 		forecastTease = "",
+		hintsSeen = {},
 	}
 end
 
@@ -163,6 +165,7 @@ function Persistence.load(userId: number, displayName: string): Profile
 	if typeof(data.forecastTease) == "string" then
 		profile.forecastTease = data.forecastTease
 	end
+	profile.hintsSeen = ProfileRecord.achievementList(ProfileRecord.readAchievements(data.hintsSeen))
 	return profile
 end
 

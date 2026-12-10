@@ -186,6 +186,14 @@ Strings.Day = {
 	emergencySub = "Hour ending 15 is capped at $250/MWh.",
 }
 
+Strings.Hint = {
+	dayType = "This day is not an ordinary spread. Read the morning line before you bid.",
+	negative = "This price is below $0/MWh. Making power now pays the grid to take it.",
+	derate = "The unit is derated. You make fewer MW until you answer the alarm.",
+	trip = "The unit tripped. Output is 0 MW. A restart is free. Bypassing it is the bad bet.",
+	dismiss = "Dismiss",
+}
+
 Strings.Settings = {
 	title = "Settings",
 	hint = "Reduced motion keeps the flow dots at one speed and shows profit immediately. Colorblind adds a shape next to the status word.",

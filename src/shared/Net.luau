@@ -8,6 +8,7 @@ local Net = {
 	DismissTutorial = "DismissTutorial",
 	DebugForce = "DebugForce",
 	Advance = "Advance",
+	DismissHint = "DismissHint",
 }
 
 return Net
