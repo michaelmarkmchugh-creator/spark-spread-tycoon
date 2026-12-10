@@ -47,3 +47,4 @@ The seven drafts stay open. This stack sits on the integration branch so each di
 | Item | Branch | PR | Summary | Needs Mike |
 | --- | --- | --- | --- | --- |
 | Boot smoke and CI | `cursor/overnight-ci-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/17 | Rojo builds the place, then Lune boots the server. A runtime Lighting.Technology write fails the check. Actions runs tests, the smoke check, Selene, and StyLua on pull requests. Stacked on #16. | None. The workflow does not publish. |
+| Strings | `cursor/overnight-strings-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/18 | Faceplate, coach, status, ticker, goals, and the day report read from `Strings.luau`. Wording is unchanged. Yard plaques stay in `Yard.luau`. Stacked on #17. | None. |
