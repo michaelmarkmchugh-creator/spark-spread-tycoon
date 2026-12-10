@@ -87,7 +87,16 @@ The seven drafts stay open. This stack sits on the integration branch so each di
 | --- | --- | --- | --- | --- |
 | New-player protection | `cursor/overnight-newplayer-protection-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/36 | Naive is Medium at 210 MW all day. An unsubmitted window closes on the block suggestion. The first three days are Ordinary or Heat wave. A projected loss shows the dollar figure and Use suggested plan. 56 tests. Stacked on #35. | None. |
 | Auto plan | `cursor/overnight-autoplan-tune-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/37 | Days 1–3 still get the suggestion. From day 4 an empty bid runs softer, near 85% of that margin, in real MW. One dismissible card names the gap. `AUTO_PLAN_EFFICIENCY` is 0.85. 57 tests. Stacked on #36. | None. |
-| Monetization plan | `cursor/overnight-monetization-plan-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/38 | Approved plan in `docs/MONETIZATION.md`. Launch sells nothing. Analyst is earned. Coach and Dispatcher wait until January. No paid forecast. Stacked on #37. | Open https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/38 . That is the tip. |
+| Monetization plan | `cursor/overnight-monetization-plan-cd8b` | https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/38 | Approved plan in `docs/MONETIZATION.md`. Launch sells nothing. Analyst is earned. Coach and Dispatcher wait until January. No paid forecast. Stacked on #37. | None. |
+
+## Launch candidate
+
+Branch `cursor/launch-candidate-cd8b`. Draft pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/39 . Not merged. Not published.
+
+Every overnight head from #2 through #38 is already in this branch. Nothing was missing and nothing conflicted. The only new behavior is a locked line on the rank list: "Locked  AI Analyst. Unlocks at Shift Supervisor." It does not forecast.
+
+What's in the build: the market day, tutorial, bidding, six day types, fuel-aware block buttons, the day-4 auto plan, alarms and free responses, the end-of-day report, hints, goals, the control room, settings, the process graphic, and the monetization plan on paper. Pass ids stay 0. No paid items.
+
 
 ## Check workflow
 
