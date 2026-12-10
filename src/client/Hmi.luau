@@ -30,6 +30,7 @@ local Settings = loadModule(Shared, "Settings")
 local TutorialAnalytics = loadModule(Shared, "TutorialAnalytics")
 local TutorialGate = loadModule(Shared, "TutorialGate")
 local TutorialPointer = loadModule(Shared, "TutorialPointer")
+local UiBudget = loadModule(Shared, "UiBudget")
 local ViewMode = loadModule(Shared, "ViewMode")
 
 local Hmi = {}
@@ -1810,24 +1811,35 @@ function Hmi.start()
 
 	local baseCamera: CFrame? = nil
 	RunService.Heartbeat:Connect(function(dt: number)
-		shownProfit = Settings.shownProfit(shownProfit, targetProfit, dt, Settings.reducedMotion)
-		if gui.profit then
-			gui.profit.Text = Format.money(shownProfit)
-			gui.profit.TextColor3 = if shownProfit > 1
-				then COLOR.green
-				elseif shownProfit < -1 then COLOR.red
-				else COLOR.dim
+		local faceOpen = gui.face ~= nil and gui.face.Visible
+		if not faceOpen then
+			shownProfit = targetProfit
+		else
+			shownProfit = Settings.shownProfit(shownProfit, targetProfit, dt, Settings.reducedMotion)
+			if gui.profit then
+				local text = Format.money(shownProfit)
+				if UiBudget.changed(gui.profit.Text, text) then
+					gui.profit.Text = text
+					gui.profit.TextColor3 = if shownProfit > 1
+						then COLOR.green
+						elseif shownProfit < -1 then COLOR.red
+						else COLOR.dim
+				end
+			end
 		end
-		local outputMW = 0
-		if lastSnapshot and typeof(lastSnapshot.outputMW) == "number" then
-			outputMW = lastSnapshot.outputMW
+		local trainVisible = gui.compactTrain == nil or gui.compactTrain.Visible
+		if faceOpen and UiBudget.tickFlow(true, trainVisible) then
+			local outputMW = 0
+			if lastSnapshot and typeof(lastSnapshot.outputMW) == "number" then
+				outputMW = lastSnapshot.outputMW
+			end
+			local pace = Settings.flowPace(outputMW, Settings.reducedMotion)
+			flowOffset = (flowOffset + dt * pace) % 1
+			for index, dot in flowDots do
+				dot.Position = UDim2.new(((index - 1) / 8 + flowOffset) % 1, 0, 0.5, -4)
+			end
 		end
-		local pace = Settings.flowPace(outputMW, Settings.reducedMotion)
-		flowOffset = (flowOffset + dt * pace) % 1
-		for index, dot in flowDots do
-			dot.Position = UDim2.new(((index - 1) / 8 + flowOffset) % 1, 0, 0.5, -4)
-		end
-		if gui.coach and gui.coach.Visible then
+		if faceOpen and gui.coach and gui.coach.Visible then
 			placePointer()
 			local pulse = if gui.ring then gui.ring:FindFirstChild("Pulse") else nil
 			if pulse and pulse:IsA("UIStroke") then
@@ -1838,23 +1850,23 @@ function Hmi.start()
 				end
 			end
 		end
-		if Settings.reducedMotion then
+		if faceOpen and Settings.reducedMotion then
 			if gui.priceValue then
 				gui.priceValue.TextTransparency = 0
 			end
 			if gui.statusBox then
 				gui.statusBox.BackgroundTransparency = 0
 			end
-		elseif lastSnapshot and lastSnapshot.priceSpiked == true and gui.priceValue then
+		elseif faceOpen and lastSnapshot and lastSnapshot.priceSpiked == true and gui.priceValue then
 			local pulse = 0.55 + 0.45 * math.abs(math.sin(os.clock() * 4))
 			gui.priceValue.TextTransparency = 1 - pulse
-		elseif gui.priceValue then
+		elseif faceOpen and gui.priceValue then
 			gui.priceValue.TextTransparency = 0
 		end
-		if not Settings.reducedMotion and lastStatus == "TRIPPED" and gui.statusBox then
+		if faceOpen and not Settings.reducedMotion and lastStatus == "TRIPPED" and gui.statusBox then
 			local flash = 0.35 + 0.65 * math.abs(math.sin(os.clock() * 6))
 			gui.statusBox.BackgroundTransparency = 1 - flash
-		elseif gui.statusBox and not Settings.reducedMotion then
+		elseif faceOpen and gui.statusBox and not Settings.reducedMotion then
 			gui.statusBox.BackgroundTransparency = 0
 		end
 		local camera = Workspace.CurrentCamera

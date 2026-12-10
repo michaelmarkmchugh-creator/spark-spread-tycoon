@@ -308,7 +308,13 @@ local function loadFile(path: string, scriptInst: any): any
 	return result
 end
 
-local function count(): { parts: number, names: { [string]: number }, texts: { [string]: boolean } }
+local function count(): {
+	parts: number,
+	names: { [string]: number },
+	texts: { [string]: boolean },
+	classes: { [string]: number },
+	instances: number,
+}
 	loaded = {}
 	local workspace = instance("Workspace")
 	local terrain = instance("Terrain")
@@ -370,8 +376,12 @@ local function count(): { parts: number, names: { [string]: number }, texts: { [
 	local handles = yard.build()
 	local names: { [string]: number } = {}
 	local texts: { [string]: boolean } = {}
+	local classes: { [string]: number } = {}
 	local parts = 0
+	local instances = 0
 	for _, child in handles.model:GetDescendants() do
+		instances = instances + 1
+		classes[child.ClassName] = (classes[child.ClassName] or 0) + 1
 		if child:IsA("BasePart") then
 			parts = parts + 1
 			names[child.Name] = (names[child.Name] or 0) + 1
@@ -379,7 +389,7 @@ local function count(): { parts: number, names: { [string]: number }, texts: { [
 			texts[child.Text] = true
 		end
 	end
-	return { parts = parts, names = names, texts = texts }
+	return { parts = parts, names = names, texts = texts, classes = classes, instances = instances }
 end
 
 local function startup(): { parts: number, storeCalls: number, marketCalls: number, warnings: { string } }
