@@ -143,12 +143,8 @@ local Config = {
 		SpikeChancePerHour = 0.05,
 		SpikeMinPerMwh = 70,
 		SpikeMaxPerMwh = 180,
-		-- Kept so older notes can name them. The block buttons no longer use
-		-- these cutoffs. recommendBlocks simulates each level and keeps the
-		-- one that makes money. Off wins a tie.
-		BlockMaxAtOrAbove = 66,
-		BlockMediumAtOrAbove = 58,
-		BlockLowAtOrAbove = 52,
+		-- The block buttons simulate each level and keep the one that makes
+		-- money. Off wins a tie. There is no price-band cutoff.
 	},
 
 	-- First-time bidding. Each block expands to the same MW every hour in the range.

@@ -19,7 +19,7 @@ A shaped default offer (low overnight, full on the peak) finishes the forecast d
 
 ## What changed
 
-`Plant.FuelPriceDollarsPerMmBtu` moved from $3.25 to $8.10. Block buttons now need a $52 / $58 / $66 average before they suggest Low, Medium, or Max. Below $52 the suggestion is Off.
+`Plant.FuelPriceDollarsPerMmBtu` moved from $3.25 to $8.10. Block buttons simulate Off, Low, Medium, and Max and keep the level that makes money. Off wins a tie.
 
 ## Day types
 
