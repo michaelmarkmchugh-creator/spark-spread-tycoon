@@ -19,6 +19,7 @@ local function loadModule(parent: Instance, name: string): any
 end
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local AutoPlanAnalytics = loadModule(Shared, "AutoPlanAnalytics")
 local BidPlan = loadModule(Shared, "BidPlan")
 local Career = loadModule(Shared, "Career")
 local DayType = loadModule(Shared, "DayType")
@@ -71,6 +72,7 @@ local coachStep = 0
 local coachDismissed = false
 local replayCoach = false
 local reviewedBlocks: { [string]: boolean } = {}
+local loggedAutoDay = 0
 local flowDots: { Frame } = {}
 local flowOffset = 0
 local shownProfit = 0
@@ -220,6 +222,27 @@ local function refreshTutorial(snapshot: any?)
 	if placePointer then
 		placePointer()
 	end
+end
+
+local function reportAutoPlan(dayIndex: number, gap: number)
+	if loggedAutoDay == dayIndex then
+		return
+	end
+	local event = AutoPlanAnalytics.event(dayIndex, gap)
+	if event == nil then
+		return
+	end
+	loggedAutoDay = dayIndex
+	pcall(function()
+		local AnalyticsService = game:GetService("AnalyticsService")
+		local key = "customField01"
+		pcall(function()
+			key = Enum.AnalyticsCustomFieldKeys.CustomField01.Name
+		end)
+		local fields: { [string]: string } = {}
+		fields[key] = string.format("day %d", event.dayIndex)
+		AnalyticsService:LogCustomEvent(Players.LocalPlayer, event.name, event.value, fields)
+	end)
 end
 
 local function reportFunnel(action: string, step: number)
@@ -1227,13 +1250,26 @@ function apply(raw: any)
 	end
 	lastStatus = title
 	if gui.hint then
-		local text = if typeof(snapshot.hintText) == "string" then snapshot.hintText else ""
+		local autoText = if typeof(snapshot.autoNotice) == "string" then snapshot.autoNotice else ""
+		local text = if autoText ~= ""
+			then autoText
+			elseif typeof(snapshot.hintText) == "string" then snapshot.hintText
+			else ""
 		local coachUp = gui.coach ~= nil and gui.coach.Visible
 		gui.hint.Visible = text ~= "" and not coachUp
 		if gui.hintText then
 			gui.hintText.Text = text
 		end
-		gui.hint:SetAttribute("HintId", if typeof(snapshot.hintId) == "string" then snapshot.hintId else "")
+		local hintId = if autoText ~= ""
+			then "autoPlan"
+			elseif typeof(snapshot.hintId) == "string" then snapshot.hintId
+			else ""
+		gui.hint:SetAttribute("HintId", hintId)
+		if autoText ~= "" then
+			local dayIndex = if typeof(snapshot.autoPlanDay) == "number" then snapshot.autoPlanDay else 0
+			local gap = if typeof(snapshot.autoPlanGap) == "number" then snapshot.autoPlanGap else 0
+			reportAutoPlan(dayIndex, gap)
+		end
 	end
 	if notice ~= "" then
 		gui.phaseStrip.Text = notice

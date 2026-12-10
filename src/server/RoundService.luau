@@ -36,7 +36,6 @@ local MarketModel = loadModule(Shared, "MarketModel")
 local Modifiers = loadModule(Shared, "Modifiers")
 local Net = loadModule(Shared, "Net")
 local PlantModel = loadModule(Shared, "PlantModel")
-local Strings = loadModule(Shared, "Strings")
 local Progression = loadModule(Shared, "Progression")
 local Rng = loadModule(Shared, "Rng")
 local Scenarios = loadModule(Shared, "Scenarios")
@@ -123,6 +122,9 @@ type Run = {
 	teaseText: string,
 	hintsSeen: { string },
 	planSubmitted: boolean,
+	autoNotice: string,
+	autoPlanDay: number,
+	autoPlanGap: number,
 }
 
 type Env = {
@@ -250,6 +252,9 @@ local function blankRun(player: Player, fullDay: boolean): Run
 		rankName = "Trainee Operator",
 		teaseText = "",
 		planSubmitted = false,
+		autoNotice = "",
+		autoPlanDay = 0,
+		autoPlanGap = 0,
 	}
 end
 
@@ -822,6 +827,9 @@ local function buildSnapshot(player: Player, run: Run)
 		teaseText = run.teaseText,
 		dayWord = dayKind.word,
 		daySubline = dayKind.subline,
+		autoNotice = run.autoNotice,
+		autoPlanDay = run.autoPlanDay,
+		autoPlanGap = run.autoPlanGap,
 		hintId = if hint then hint.id else "",
 		hintText = if hint then hint.text else "",
 		xp = run.xp,
@@ -1591,10 +1599,15 @@ local function runOneRound()
 	end
 	local suggested = BidPlan.suggestedSchedule(forecast, dayKind)
 	for _, run in runs do
-		local closed = BidPlan.atWindowClose(run.planSubmitted, run.schedule, suggested)
+		local closed =
+			BidPlan.atWindowClose(run.planSubmitted, run.schedule, suggested, run.roundsCompleted, forecast, dayKind)
 		run.schedule = closed.schedule
-		if closed.usedSuggestion then
-			setNotice(run, Strings.Notice.suggested)
+		if closed.kind == "suggested" then
+			setNotice(run, BidPlan.noticeText("suggested", 0))
+		elseif closed.kind == "auto" then
+			run.autoNotice = BidPlan.noticeText("auto", closed.gap)
+			run.autoPlanDay = run.roundsCompleted + 1
+			run.autoPlanGap = closed.gap
 		end
 	end
 	broadcast()
@@ -1761,7 +1774,15 @@ function RoundService.start()
 		end
 		local run = runs[player]
 		local id = if typeof(payload) == "string" then payload else ""
-		if run == nil or not FirstHint.known(id) then
+		if run == nil then
+			return
+		end
+		if id == "autoPlan" then
+			run.autoNotice = ""
+			broadcast()
+			return
+		end
+		if not FirstHint.known(id) then
 			return
 		end
 		for _, seen in run.hintsSeen do
