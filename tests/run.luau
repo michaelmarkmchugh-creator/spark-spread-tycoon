@@ -18,6 +18,7 @@ local Scenarios = loadShared("Scenarios")
 local Career = loadShared("Career")
 local ProfileRecord = loadShared("ProfileRecord")
 local TickerBoard = loadShared("TickerBoard")
+local BalanceSim = loadShared("BalanceSim")
 
 type Case = { name: string, fn: () -> () }
 
@@ -85,15 +86,15 @@ test("full-load hour matches price times MW minus fuel", function()
 		holdSetpoint = false,
 		modifiers = Modifiers.identity(),
 	})
-	-- 300 MW * 6800 Btu/kWh / 1000 = 2040 MMBtu * $3.25.
+	-- 300 MW * 6800 Btu/kWh / 1000 = 2040 MMBtu. At the tuned fuel price, $40/MWh loses.
 	near(result.fuelCost, 2040 * Config.Plant.FuelPriceDollarsPerMmBtu, 0.02)
 	near(result.revenue, 12000, 0.02)
 	near(result.profit, 12000 - result.fuelCost, 0.02)
 	near(result.gtMW + result.stMW, result.outputMW, 0.01)
 	near(result.gtMW, 200, 0.01)
 	near(result.stMW, 100, 0.01)
-	if result.profit <= 0 then
-		error("full load at $40 was not profitable")
+	if result.profit >= 0 then
+		error("full load at $40 should lose money to fuel")
 	end
 end)
 
@@ -111,8 +112,8 @@ test("minimum load is costlier per MWh but still defined", function()
 	})
 	local expectedHeat = Config.Plant.FullLoadHeatRateBtuPerKwh * Config.Plant.PartLoadHeatRateMultiplier
 	near(result.heatRateBtuPerKwh, expectedHeat, 0.1)
-	if result.profit <= 0 then
-		error("minimum load at $40 was not profitable")
+	if result.profit >= 0 then
+		error("minimum load at $40 should lose money to fuel")
 	end
 end)
 
@@ -368,28 +369,28 @@ local function playDay(options: {
 	return total, results
 end
 
-test("default day stays green at the forecast and at the price floor", function()
+test("a shaped day is green at the forecast and red at the price floor", function()
 	local total, hours = playDay({
 		schedule = Config.Plant.DefaultOfferMW,
 		prices = basePrices(),
 	})
-	for hour = 1, HOURS do
-		if hours[hour].profit < -0.05 then
-			error(string.format("hour %d profit %.2f", hour, hours[hour].profit))
+	for hour = 13, 18 do
+		if hours[hour].profit <= 0 then
+			error(string.format("peak hour %d profit %.2f", hour, hours[hour].profit))
 		end
 	end
-	if total < 12000 then
-		error(string.format("default day profit too low: %.0f", total))
+	if total <= 0 then
+		error(string.format("shaped day lost money at the forecast: %.0f", total))
 	end
-	print(string.format("  default-day profit %s", Format.money(total)))
+	print(string.format("  shaped-day profit %s", Format.money(total)))
 
 	local floored = table.create(HOURS, Config.Market.PriceFloorPerMwh)
 	local floorTotal = playDay({
 		schedule = Config.Plant.DefaultOfferMW,
 		prices = floored,
 	})
-	if floorTotal <= 0 then
-		error("default schedule lost money at the price floor")
+	if floorTotal >= 0 then
+		error("running every hour at the price floor should lose money")
 	end
 end)
 
@@ -408,8 +409,8 @@ test("a trip plus a free restart still finishes ahead", function()
 		prices = basePrices(),
 		tripHour = 8,
 	})
-	if ignored <= 0 then
-		error("an unrecovered trip should strand profit, not create a loss")
+	if ignored >= total then
+		error("leaving a trip unrecovered should not beat a free restart")
 	end
 end)
 
@@ -647,11 +648,11 @@ test("day blocks cover the day and follow the forecast", function()
 	end
 
 	local recommended = PlantModel.recommendBlocks(Config.Market.ForecastPricePerMwh)
-	if recommended.Overnight ~= "Medium" or recommended.Morning ~= "Max" then
-		error("morning plan")
+	if recommended.Overnight ~= "Off" or recommended.Morning ~= "Max" then
+		error("morning plan " .. recommended.Overnight .. " " .. recommended.Morning)
 	end
-	if recommended.Afternoon ~= "Max" or recommended.Evening ~= "Medium" then
-		error("evening plan")
+	if recommended.Afternoon ~= "Max" or recommended.Evening ~= "Off" then
+		error("evening plan " .. recommended.Afternoon .. " " .. recommended.Evening)
 	end
 
 	local dipped = table.clone(Config.Market.ForecastPricePerMwh)
@@ -690,10 +691,15 @@ test("day blocks cover the day and follow the forecast", function()
 		schedule = planned,
 		prices = basePrices(),
 	})
-	for hour = 1, HOURS do
-		if hours[hour].profit < -0.05 then
+	-- Hour 7 is inside a Max block but prints under fuel cost. That thin hour is
+	-- why an hour-by-hour plan beats the block suggestion.
+	for hour = 8, 18 do
+		if hours[hour].profit <= 0 then
 			error(string.format("block plan hour %d profit %.2f", hour, hours[hour].profit))
 		end
+	end
+	if hours[7].profit >= 0 then
+		error("hour 7 should be the thin hour inside the morning block")
 	end
 	if total < 12000 then
 		error(string.format("block plan profit too low: %.0f", total))
@@ -1442,6 +1448,25 @@ test("career ranks, quiet shifts, grades, and goals are earned", function()
 end)
 
 local failed = 0
+test("skill pays and always-max is not the winning habit", function()
+	local report = BalanceSim.run(120)
+	if report.naive <= 0 then
+		error(string.format("naive lost money: %.0f", report.naive))
+	end
+	if report.naive > 40000 then
+		error(string.format("naive profit is not small: %.0f", report.naive))
+	end
+	if not (report.expert > report.average and report.average > report.naive) then
+		error(string.format("order expert %.0f average %.0f naive %.0f", report.expert, report.average, report.naive))
+	end
+	if report.alwaysMax >= report.average then
+		error(string.format("always-max %.0f beat the suggestion %.0f", report.alwaysMax, report.average))
+	end
+	if report.alwaysMaxBestDays > report.days * 0.4 then
+		error(string.format("always-max won %d of %d days", report.alwaysMaxBestDays, report.days))
+	end
+end)
+
 for _, case in cases do
 	local ok, err = pcall(case.fn)
 	if ok then
