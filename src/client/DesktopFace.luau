@@ -58,18 +58,19 @@ local function chart(parent: Instance, title: string, order: number): { [string]
 	plot.Position = UDim2.fromOffset(10, 28)
 	plot.Size = UDim2.new(1, -20, 1, -36)
 	plot.Parent = card
-	local function dots(name: string, wide: number, color: Color3): { Frame }
+	local function marks(name: string, count: number, wide: number, tall: number, color: Color3): { Frame }
 		local list = {}
-		for _ = 1, 24 do
-			local dot = Instance.new("Frame")
-			dot.Name = name
-			dot.AnchorPoint = Vector2.new(0.5, 0.5)
-			dot.BorderSizePixel = 0
-			dot.BackgroundColor3 = color
-			dot.Size = UDim2.fromOffset(wide, if name == "Dash" then 3 else 6)
-			dot.Visible = false
-			dot.Parent = plot
-			table.insert(list, dot)
+		for _ = 1, count do
+			local mark = Instance.new("Frame")
+			mark.Name = name
+			mark.AnchorPoint = Vector2.new(0.5, 0.5)
+			mark.BorderSizePixel = 0
+			mark.BackgroundColor3 = color
+			mark.Size = UDim2.fromOffset(wide, tall)
+			mark.Visible = false
+			mark.ZIndex = 2
+			mark.Parent = plot
+			table.insert(list, mark)
 		end
 		return list
 	end
@@ -89,8 +90,10 @@ local function chart(parent: Instance, title: string, order: number): { [string]
 	return {
 		value = value,
 		plot = plot,
-		solid = dots("Solid", 6, Color3.fromRGB(111, 178, 239)),
-		dash = dots("Dash", 4, Color3.fromRGB(108, 118, 132)),
+		solid = marks("Solid", 24, 6, 6, Color3.fromRGB(111, 178, 239)),
+		dash = marks("Dash", 24, 4, 3, Color3.fromRGB(108, 118, 132)),
+		solidLines = marks("SolidLine", 23, 8, 2, Color3.fromRGB(111, 178, 239)),
+		dashLines = marks("DashLine", 23, 6, 2, Color3.fromRGB(108, 118, 132)),
 		now = now,
 		nowLabel = nowLabel,
 	}
@@ -104,6 +107,33 @@ local function placeSeries(dots: { Frame }, values: { number }?, peak: number, a
 		if show and typeof(value) == "number" then
 			local y = 1 - math.clamp(value / math.max(peak, 0.001), 0, 1)
 			dot.Position = UDim2.fromScale((hour - 0.5) / 24, y)
+		end
+	end
+end
+
+local function placeLines(segs: { Frame }, values: { number }?, peak: number, dashed: boolean)
+	local width = 456
+	local height = 96
+	for index, seg in segs do
+		local leftValue = if typeof(values) == "table" then values[index] else nil
+		local rightValue = if typeof(values) == "table" then values[index + 1] else nil
+		local finite = typeof(leftValue) == "number"
+			and leftValue == leftValue
+			and typeof(rightValue) == "number"
+			and rightValue == rightValue
+		seg.Visible = finite
+		if finite and typeof(leftValue) == "number" and typeof(rightValue) == "number" then
+			local x1 = ((index - 0.5) / 24) * width
+			local y1 = (1 - math.clamp(leftValue / math.max(peak, 0.001), 0, 1)) * height
+			local x2 = ((index + 0.5) / 24) * width
+			local y2 = (1 - math.clamp(rightValue / math.max(peak, 0.001), 0, 1)) * height
+			local dx = x2 - x1
+			local dy = y2 - y1
+			local length = math.sqrt(dx * dx + dy * dy)
+			local drawn = if dashed then length * 0.42 else length
+			seg.Size = UDim2.fromOffset(math.max(drawn, 1), 2)
+			seg.Position = UDim2.fromOffset((x1 + x2) / 2, (y1 + y2) / 2)
+			seg.Rotation = math.deg(math.atan2(dy, dx))
 		end
 	end
 end
@@ -267,6 +297,69 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: () -> () }): {
 	walkCorner.CornerRadius = UDim.new(0, 8)
 	walkCorner.Parent = walk
 	walk.MouseButton1Click:Connect(onClick.walk)
+	local function machine(caption: string, x: number, color: Color3): Frame
+		local unit = box(train, color, 8)
+		unit.Position = UDim2.fromOffset(x, 58)
+		unit.Size = UDim2.fromOffset(108, 52)
+		local name = text(unit, caption, 12, Color3.fromRGB(236, 240, 245), true)
+		name.Position = UDim2.fromOffset(8, 4)
+		name.Size = UDim2.new(1, -16, 0, 16)
+		name.TextXAlignment = Enum.TextXAlignment.Center
+		return unit
+	end
+	local function pipe(x: number, color: Color3): Frame
+		local bar = Instance.new("Frame")
+		bar.BackgroundColor3 = color
+		bar.BorderSizePixel = 0
+		bar.Position = UDim2.fromOffset(x, 80)
+		bar.Size = UDim2.fromOffset(36, 6)
+		bar.Parent = train
+		return bar
+	end
+	local fuelBox = machine("FUEL GAS", 16, Color3.fromRGB(58, 46, 24))
+	pipe(128, PIPE.fuel)
+	local gtBox = machine("GT", 168, Color3.fromRGB(44, 51, 60))
+	pipe(280, PIPE.hp)
+	local hrsg = machine("HRSG", 320, Color3.fromRGB(44, 51, 60))
+	pipe(432, PIPE.lp)
+	local stBox = machine("ST", 472, Color3.fromRGB(44, 51, 60))
+	pipe(584, PIPE.electric)
+	local gridBox = machine("GRID", 624, Color3.fromRGB(28, 48, 46))
+	local flow = {}
+	for index = 1, 8 do
+		local dot = Instance.new("Frame")
+		dot.Name = "Flow"
+		dot.BackgroundColor3 = if index <= 2 then PIPE.fuel elseif index <= 5 then PIPE.hp else PIPE.electric
+		dot.BorderSizePixel = 0
+		dot.Size = UDim2.fromOffset(8, 8)
+		dot.Position = UDim2.fromOffset(40 + (index - 1) * 84, 79)
+		dot.ZIndex = 2
+		dot.Parent = train
+		local dotCorner = Instance.new("UICorner")
+		dotCorner.CornerRadius = UDim.new(1, 0)
+		dotCorner.Parent = dot
+		table.insert(flow, dot)
+	end
+	local gt = text(gtBox, "0 MW", 14, Color3.fromRGB(236, 240, 245), true)
+	gt.Position = UDim2.fromOffset(4, 26)
+	gt.Size = UDim2.new(1, -8, 0, 18)
+	gt.TextXAlignment = Enum.TextXAlignment.Center
+	local st = text(stBox, "0 MW", 14, Color3.fromRGB(236, 240, 245), true)
+	st.Position = UDim2.fromOffset(4, 26)
+	st.Size = UDim2.new(1, -8, 0, 18)
+	st.TextXAlignment = Enum.TextXAlignment.Center
+	local grid = text(gridBox, "0 MW", 14, PIPE.electric, true)
+	grid.Position = UDim2.fromOffset(4, 26)
+	grid.Size = UDim2.new(1, -8, 0, 18)
+	grid.TextXAlignment = Enum.TextXAlignment.Center
+	local fuel = text(fuelBox, "— MMBtu/h", 12, PIPE.fuel, true)
+	fuel.Position = UDim2.fromOffset(4, 26)
+	fuel.Size = UDim2.new(1, -8, 0, 18)
+	fuel.TextXAlignment = Enum.TextXAlignment.Center
+	local fans = text(hrsg, "ACC Idle", 12, Color3.fromRGB(207, 216, 227), true)
+	fans.Position = UDim2.fromOffset(4, 26)
+	fans.Size = UDim2.new(1, -8, 0, 18)
+	fans.TextXAlignment = Enum.TextXAlignment.Center
 	local legend = text(
 		train,
 		"Fuel gas   HP steam   LP steam   Condensate   Electric   Idle",
@@ -274,51 +367,8 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: () -> () }): {
 		Color3.fromRGB(195, 203, 213),
 		false
 	)
-	legend.Position = UDim2.fromOffset(12, 142)
+	legend.Position = UDim2.fromOffset(12, 124)
 	legend.Size = UDim2.new(1, -24, 0, 16)
-	local pipes = Instance.new("Frame")
-	pipes.BackgroundTransparency = 1
-	pipes.Position = UDim2.fromOffset(12, 32)
-	pipes.Size = UDim2.new(1, -24, 0, 18)
-	pipes.Parent = train
-	local pipeColors = { PIPE.fuel, PIPE.hp, PIPE.lp, PIPE.cond, PIPE.electric, PIPE.idle }
-	for index, color in pipeColors do
-		local pipe = Instance.new("Frame")
-		pipe.BackgroundColor3 = color
-		pipe.BorderSizePixel = 0
-		pipe.Position = UDim2.fromScale((index - 1) / 6, 0.35)
-		pipe.Size = UDim2.new(1 / 6, -8, 0, 6)
-		pipe.Parent = pipes
-	end
-	local flow = {}
-	for index = 1, 8 do
-		local dot = Instance.new("Frame")
-		dot.Name = "Flow"
-		dot.BackgroundColor3 = PIPE.electric
-		dot.BorderSizePixel = 0
-		dot.Size = UDim2.fromOffset(8, 8)
-		dot.Position = UDim2.new((index - 1) / 8, 0, 0, 56)
-		dot.Parent = train
-		local dotCorner = Instance.new("UICorner")
-		dotCorner.CornerRadius = UDim.new(1, 0)
-		dotCorner.Parent = dot
-		table.insert(flow, dot)
-	end
-	local gt = text(train, "GAS TURBINE  0 MW", 16, Color3.fromRGB(236, 240, 245), true)
-	gt.Position = UDim2.fromOffset(12, 78)
-	gt.Size = UDim2.fromOffset(220, 20)
-	local st = text(train, "STEAM TURBINE  0 MW", 16, Color3.fromRGB(236, 240, 245), true)
-	st.Position = UDim2.fromOffset(250, 78)
-	st.Size = UDim2.fromOffset(230, 20)
-	local grid = text(train, "GRID EXPORT  0 MW", 16, Color3.fromRGB(236, 240, 245), true)
-	grid.Position = UDim2.fromOffset(490, 78)
-	grid.Size = UDim2.fromOffset(220, 20)
-	local fuel = text(train, "FUEL GAS  — MMBtu/h", 14, PIPE.fuel, true)
-	fuel.Position = UDim2.fromOffset(12, 108)
-	fuel.Size = UDim2.fromOffset(240, 18)
-	local fans = text(train, "ACC FANS  —", 14, Color3.fromRGB(207, 216, 227), true)
-	fans.Position = UDim2.fromOffset(270, 108)
-	fans.Size = UDim2.fromOffset(180, 18)
 
 	local status = Instance.new("TextButton")
 	status.Name = "UnitStatus"
@@ -380,7 +430,7 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: () -> () }): {
 		tile.BackgroundColor3 = Color3.fromRGB(28, 33, 39)
 		tile.Text = ""
 		tile.Size = UDim2.new(1 / 3, -8, 0, 58)
-		tile.Position = UDim2.new(col / 3, 4, row, row * 8)
+		tile.Position = UDim2.new(col / 3, 4, 0, row * 66)
 		tile.Parent = nav
 		local tileCorner = Instance.new("UICorner")
 		tileCorner.CornerRadius = UDim.new(0, 10)
@@ -405,7 +455,23 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: () -> () }): {
 	end
 
 	local trendsTitle = text(right, "LIVE TRENDS  ·  24-HOUR MARKET DAY", 13, Color3.fromRGB(216, 189, 106), true)
-	trendsTitle.Size = UDim2.new(1, 0, 0, 18)
+	trendsTitle.Size = UDim2.new(1, -90, 0, 18)
+	local settings = Instance.new("TextButton")
+	settings.Name = "Settings"
+	settings.AutoButtonColor = true
+	settings.BackgroundTransparency = 1
+	settings.FontFace =
+		Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold, Enum.FontStyle.Normal)
+	settings.TextSize = 13
+	settings.TextColor3 = Color3.fromRGB(152, 163, 176)
+	settings.Text = "Settings"
+	settings.Size = UDim2.fromOffset(80, 18)
+	settings.Position = UDim2.new(1, -80, 0, 0)
+	settings.Parent = right
+	local openSettings = onClick.settings
+	if openSettings then
+		settings.MouseButton1Click:Connect(openSettings)
+	end
 	local priceChart = chart(right, "REAL-TIME PRICE", 0)
 	priceChart.value.Parent.Position = UDim2.fromOffset(0, 24)
 	local outputChart = chart(right, "OUTPUT VS BID", 0)
@@ -413,10 +479,16 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: () -> () }): {
 	for _, dot in outputChart.solid do
 		dot.BackgroundColor3 = Color3.fromRGB(232, 184, 46)
 	end
+	for _, seg in outputChart.solidLines do
+		seg.BackgroundColor3 = Color3.fromRGB(232, 184, 46)
+	end
 	local profitChart = chart(right, "PROFIT VS BEST DAY", 0)
 	profitChart.value.Parent.Position = UDim2.fromOffset(0, 304)
 	for _, dot in profitChart.solid do
 		dot.BackgroundColor3 = Color3.fromRGB(102, 208, 143)
+	end
+	for _, seg in profitChart.solidLines do
+		seg.BackgroundColor3 = Color3.fromRGB(102, 208, 143)
 	end
 
 	local alarm = box(right, Color3.fromRGB(42, 21, 23), 12)
@@ -576,14 +648,14 @@ function DesktopFace.paint(
 	widgets.tiles[4].sub.Text = if heat > 0
 		then string.format("Heat rate  %d Btu/kWh", math.floor(heat + 0.5))
 		else "Heat rate  — Btu/kWh"
-	widgets.gt.Text = string.format("GAS TURBINE  %.0f MW", snapshot.gtMW or 0)
-	widgets.st.Text = string.format("STEAM TURBINE  %.0f MW", snapshot.stMW or 0)
-	widgets.grid.Text = string.format("GRID EXPORT  %.0f MW", snapshot.outputMW or 0)
+	widgets.gt.Text = string.format("%.0f MW", snapshot.gtMW or 0)
+	widgets.st.Text = string.format("%.0f MW", snapshot.stMW or 0)
+	widgets.grid.Text = string.format("%.0f MW", snapshot.outputMW or 0)
 	local outputMW = snapshot.outputMW or 0
 	widgets.fuel.Text = if heat > 0 and outputMW > 0
-		then string.format("FUEL GAS  %.0f MMBtu/h", outputMW * heat / 1000)
-		else "FUEL GAS  — MMBtu/h"
-	widgets.fans.Text = if outputMW > 1 then "ACC FANS  Online" else "ACC FANS  Idle"
+		then string.format("%.0f MMBtu/h", outputMW * heat / 1000)
+		else "— MMBtu/h"
+	widgets.fans.Text = if outputMW > 1 then "ACC Online" else "ACC Idle"
 	local phase = tostring(snapshot.phase or "DayAhead")
 	if phase == "RealTime" then
 		widgets.banner.Text = string.format(
@@ -626,8 +698,10 @@ function DesktopFace.paint(
 		local solidPeak = peakOf(solidValues, solidFloor)
 		local dashPeak = peakOf(dashValues, dashFloor)
 		local peak = math.max(solidPeak, dashPeak, 1)
-		placeSeries(chartWidgets.solid, solidValues, peak, false)
+		placeSeries(chartWidgets.solid, solidValues, peak, true)
 		placeSeries(chartWidgets.dash, dashValues, peak, true)
+		placeLines(chartWidgets.solidLines, solidValues, peak, false)
+		placeLines(chartWidgets.dashLines, dashValues, peak, true)
 		local nowHour = math.clamp(hour, 1, 24)
 		chartWidgets.now.Position = UDim2.fromScale((nowHour - 0.5) / 24, 0)
 		chartWidgets.value.Text = caption

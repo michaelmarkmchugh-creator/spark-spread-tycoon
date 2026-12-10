@@ -1129,6 +1129,9 @@ local function refreshChrome()
 		gui.desk.strip.Visible = not open
 		gui.reopen.Visible = false
 		gui.bidButton = gui.desk.bid
+		gui.panel.Parent = gui.desk.root
+		gui.panel.Position = UDim2.fromOffset(16, 16)
+		gui.panel.Size = UDim2.new(1, -32, 1, -32)
 	else
 		gui.face.Visible = open
 		gui.face.BackgroundTransparency = 0
@@ -1137,6 +1140,9 @@ local function refreshChrome()
 		if gui.panel.Visible ~= true then
 			gui.home.Visible = true
 		end
+		gui.panel.Parent = gui.face
+		gui.panel.Position = UDim2.fromOffset(12, 12)
+		gui.panel.Size = UDim2.new(1, -24, 1, -24)
 		if gui.desk then
 			gui.desk.root.Visible = false
 			gui.desk.strip.Visible = false
@@ -2090,10 +2096,8 @@ local function build(playerGui: PlayerGui)
 				openSupporter(lastSnapshot)
 			end
 		end,
+		settings = openSettings,
 	})
-	gui.panel.Parent = gui.desk.root
-	gui.panel.Position = UDim2.fromOffset(16, 16)
-	gui.panel.Size = UDim2.new(1, -32, 1, -32)
 	gui.bidButton = gui.desk.bid
 	for _, dot in gui.desk.flow do
 		table.insert(flowDots, dot)
