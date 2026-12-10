@@ -1584,6 +1584,23 @@ test("career ranks, quiet shifts, grades, and goals are earned", function()
 		error("rank thresholds")
 	end
 	local ranks = Career.ranks()
+	local Strings = loadShared("Strings")
+	if Strings.Rank.lockedWord ~= "Locked" or Strings.Rank.analyst ~= "AI Analyst. Unlocks at Shift Supervisor." then
+		error(Strings.Rank.analyst)
+	end
+	local sawSupervisor = false
+	for _, rank in ranks do
+		if rank.id == "supervisor" and rank.name == "Shift Supervisor" then
+			sawSupervisor = true
+		end
+	end
+	if not sawSupervisor then
+		error("the rank list should include Shift Supervisor")
+	end
+	local face = fs.readFile("src/client/Hmi.luau")
+	if string.find(face, "Strings.Rank.analyst", 1, true) == nil then
+		error("the rank list should show the locked analyst")
+	end
 	local previousXp = 0
 	local previousGap = 0
 	for index, rank in ranks do

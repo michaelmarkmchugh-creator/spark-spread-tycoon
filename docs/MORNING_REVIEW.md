@@ -4,15 +4,37 @@ One page. Nothing here publishes or merges.
 
 ## Open this first
 
-Open the tip of the stack, not an earlier snapshot.
+This is the Early Access launch candidate. It is not merged and it is not published.
 
-Branch `cursor/overnight-monetization-plan-cd8b`.
+Branch `cursor/launch-candidate-cd8b`.
 
-Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/38
+`rojo serve`, connect the plugin to `localhost:34873`, press Play. Studio shows the red TEST banner. That is expected. It is not the live place. Publish to TEST from your own machine. Do not use a live place.
 
-That branch is the tip. It is the monetization plan only. No new items are for sale. Leave pull request 10, 19, and 37 as earlier snapshots.
+## What's in the launch build
 
-`rojo serve`, connect the plugin to `localhost:34873`, press Play. Studio shows the red TEST banner. That is expected. It is not the live place.
+- Market day, tutorial, and bidding, with the day type named before you commit.
+- Six day types. The first three days are Ordinary or Heat wave.
+- Block buttons that use that day's fuel, floor, and cap. Days 1–3, an empty bid is the suggestion. From day 4 it is the auto plan, near 85% of that margin.
+- Alarms with free responses, first-time hints, and week aims with no streak.
+- End-of-day report: bars, grade, best call, one tip, and a day-type line when it explains the result.
+- Control room, settings, and the optional process graphic.
+- Rank list shows "Locked  AI Analyst. Unlocks at Shift Supervisor." No forecast from it yet.
+- Monetization is a written plan only. Nothing is for sale. Pass ids stay 0.
+
+## Play-test checklist
+
+1. First session. You are on the ground, the plant is in front of you, and the faceplate says Standby. Every number has a unit. An empty dark baseplate means the boot failed.
+2. Tutorial. The six notes can be skipped. Show the notes from How to play plays them again. The bubble stays on the screen.
+3. Bidding. The day word and subline come before Run this plan. Set a plan, or leave the suggestion. The faceplate stays up.
+4. Day types. Finish or skip into an Ordinary day and a Heat wave during the first three days. Later, look for a shoulder, a gas spike, a windy night, and a grid emergency. Each one names itself with a unit in the subline.
+5. Alarms. Answer one. The choice is free. `/force trip`, `/force drum`, `/force lube`, `/force pressure`, and `/force inlet` are Studio only.
+6. End-of-day report. Three bars, a grade, a best call, and one thing to try tomorrow.
+7. Auto plan on day 4 or later. Do not submit a bid. The card says you could have earned about some dollars more. Dismiss it. It stays gone for that day. Days 1–3 still say we used the suggested plan.
+8. Control room. Press H, or Walk the yard. The thumbstick stays clear. The shift lead speaks only inside the cream door.
+9. Settings. Reduced motion and Colorblind shapes work, then reset when you leave. Advanced view is off until you turn it on.
+10. Ranks. Open How to play or the market day summary. Shift Supervisor lists the locked AI Analyst. It does not offer a forecast.
+
+In Studio, `/skip` moves the phase.
 
 ## Ten-minute play
 

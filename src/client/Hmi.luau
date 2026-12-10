@@ -816,6 +816,39 @@ local function openRadio(snapshot: any)
 	end
 end
 
+local function appendRankList(order: number): number
+	local head = label(gui.panelBody, Strings.Rank.heading, 16, COLOR.amber, Enum.Font.GothamBold)
+	head.Size = UDim2.new(1, 0, 0, 24)
+	head.LayoutOrder = order
+	order = order + 1
+	for _, rank in Career.ranks() do
+		local line = label(
+			gui.panelBody,
+			string.format("%s · %s XP", rank.name, Format.grouped(rank.xp)),
+			15,
+			COLOR.text,
+			Enum.Font.GothamMedium
+		)
+		line.Size = UDim2.new(1, 0, 0, 24)
+		line.LayoutOrder = order
+		order = order + 1
+		if rank.id == "supervisor" then
+			local locked = label(
+				gui.panelBody,
+				Strings.Rank.lockedWord .. "  " .. Strings.Rank.analyst,
+				14,
+				COLOR.muted,
+				Enum.Font.GothamMedium
+			)
+			locked.Size = UDim2.new(1, 0, 0, 36)
+			locked.TextWrapped = true
+			locked.LayoutOrder = order
+			order = order + 1
+		end
+	end
+	return order
+end
+
 local function openSummary(snapshot: any)
 	showSection("summary")
 	gui.panelTitle.Text = Strings.Button.summary
@@ -922,6 +955,7 @@ local function openSummary(snapshot: any)
 		row.LayoutOrder = order
 		order = order + 1
 	end
+	order = appendRankList(order)
 	if snapshot.phase == "Summary" then
 		local nextDay = metalButton(gui.panelBody, Strings.Button.nextDay)
 		nextDay.LayoutOrder = 80
@@ -998,6 +1032,7 @@ local function openHelp()
 		extra.LayoutOrder = order
 		order = order + 1
 	end
+	order = appendRankList(order)
 	local replay = metalButton(gui.panelBody, Strings.Button.showNotes)
 	replay.Size = UDim2.new(1, 0, 0, 48)
 	replay.LayoutOrder = order

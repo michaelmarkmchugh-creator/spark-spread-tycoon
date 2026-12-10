@@ -215,6 +215,12 @@ Strings.Settings = {
 	hint = "Reduced motion keeps the flow dots at one speed and shows profit immediately. Colorblind adds a shape next to the status word.",
 }
 
+Strings.Rank = {
+	heading = "Ranks",
+	lockedWord = "Locked",
+	analyst = "AI Analyst. Unlocks at Shift Supervisor.",
+}
+
 Strings.Summary = {
 	notYet = "The summary posts when the market day ends.",
 	profit = "Profit  ",
