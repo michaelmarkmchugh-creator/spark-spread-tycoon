@@ -1284,6 +1284,18 @@ test("shift-lead speech shows only inside the control room", function()
 	if not ControlRoom.intersectsApproach(-18, 5.35, -20.5, 17.6, 5.2, 0.3) then
 		error("the approach box should still catch a board across the door")
 	end
+	local FaceLayout = loadShared("FaceLayout")
+	if not FaceLayout.usesDesktop(1000) or not FaceLayout.usesDesktop(1024) or FaceLayout.usesDesktop(999) then
+		error("desktop layout starts at 1000 px")
+	end
+	local wideW, wideH = FaceLayout.pixelSize(1600, 900)
+	if wideW > FaceLayout.DesignWidth or wideH > FaceLayout.DesignHeight then
+		error("the faceplate must stay inside 1280 by 720")
+	end
+	local deskW, deskH = FaceLayout.pixelSize(1024, 768)
+	if deskW > 1024 or deskH > 768 or deskW > FaceLayout.DesignWidth then
+		error("a 1024 px window must still frame the board")
+	end
 	if not ViewMode.showsTrendStrips(false, true) or ViewMode.showsTrendStrips(true, true) then
 		error("three trend strips are the wide default, and advanced view turns them off")
 	end
@@ -1296,6 +1308,9 @@ test("shift-lead speech shows only inside the control room", function()
 	end
 	if string.find(hmi, "gui.advancedView == true", 1, true) == nil then
 		error("advanced view should stay off until the player turns it on")
+	end
+	if string.find(hmi, "DesktopFace.build", 1, true) == nil then
+		error("desktop should use the framed Variant A board")
 	end
 	local yard = fs.readFile("src/server/Yard.luau")
 	if

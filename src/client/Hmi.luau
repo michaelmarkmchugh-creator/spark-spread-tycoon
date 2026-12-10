@@ -24,6 +24,7 @@ local BidPlan = loadModule(Shared, "BidPlan")
 local Career = loadModule(Shared, "Career")
 local DayType = loadModule(Shared, "DayType")
 local Config = loadModule(Shared, "Config")
+local FaceLayout = loadModule(Shared, "FaceLayout")
 local Format = loadModule(Shared, "Format")
 local HudPolicy = loadModule(Shared, "HudPolicy")
 local Net = loadModule(Shared, "Net")
@@ -38,6 +39,7 @@ local TutorialGate = loadModule(Shared, "TutorialGate")
 local TutorialPointer = loadModule(Shared, "TutorialPointer")
 local UiBudget = loadModule(Shared, "UiBudget")
 local ViewMode = loadModule(Shared, "ViewMode")
+local DesktopFace = loadModule(script.Parent, "DesktopFace")
 
 local Hmi = {}
 
@@ -567,8 +569,18 @@ local function fillChoices(parent: Instance, alarm: any, layoutOrderStart: numbe
 	end
 end
 
+local function wideNow(): boolean
+	local camera = Workspace.CurrentCamera
+	return camera ~= nil and FaceLayout.usesDesktop(camera.ViewportSize.X)
+end
+
 local function showSection(name: string)
-	gui.home.Visible = name == ""
+	local wide = wideNow()
+	gui.home.Visible = name == "" and not wide
+	if gui.desk then
+		gui.desk.left.Visible = name == ""
+		gui.desk.right.Visible = name == ""
+	end
 	gui.panel.Visible = name ~= ""
 	gui.panelTitle.Text = ""
 	for _, child in gui.panelBody:GetChildren() do
@@ -1104,8 +1116,33 @@ end
 
 local function refreshChrome()
 	local open = hud.panelOpen
-	gui.face.Visible = open
-	gui.reopen.Visible = not open
+	local camera = Workspace.CurrentCamera
+	local wide = camera ~= nil and FaceLayout.usesDesktop(camera.ViewportSize.X)
+	if wide and gui.desk then
+		gui.face.Visible = true
+		gui.face.BackgroundTransparency = 1
+		gui.face.Position = UDim2.fromScale(0, 0)
+		gui.face.Size = UDim2.fromScale(1, 1)
+		gui.home.Visible = false
+		gui.desk.root.Visible = open
+		gui.desk.scale.Scale = FaceLayout.scale(camera.ViewportSize.X, camera.ViewportSize.Y)
+		gui.desk.strip.Visible = not open
+		gui.reopen.Visible = false
+		gui.bidButton = gui.desk.bid
+	else
+		gui.face.Visible = open
+		gui.face.BackgroundTransparency = 0
+		gui.face.Position = UDim2.fromOffset(8, 8)
+		gui.face.Size = UDim2.new(1, -16, 1, -132)
+		if gui.panel.Visible ~= true then
+			gui.home.Visible = true
+		end
+		if gui.desk then
+			gui.desk.root.Visible = false
+			gui.desk.strip.Visible = false
+		end
+		gui.reopen.Visible = not open
+	end
 end
 
 function apply(raw: any)
@@ -1277,6 +1314,15 @@ function apply(raw: any)
 	local title, detail, ink, fill = statusCopy(snapshot)
 	gui.statusWord.Text = Settings.statusWord(title, Settings.colorblind)
 	gui.statusWord.TextColor3 = ink
+	if gui.desk then
+		DesktopFace.paint(gui.desk, snapshot, Format.money, Format.price)
+		gui.desk.dayClock.Text = gui.dayClock.Text
+		gui.desk.hourClock.Text = gui.phaseClock.Text
+		gui.desk.statusWord.Text = gui.statusWord.Text
+		gui.desk.statusDetail.Text = gui.statusDetail.Text
+		gui.desk.stripStatus.Text = gui.statusWord.Text
+	end
+	refreshChrome()
 	gui.statusDetail.Text = detail
 	gui.statusDetail.TextColor3 = ink
 	gui.statusBox.BackgroundColor3 = fill
@@ -1993,6 +2039,65 @@ local function build(playerGui: PlayerGui)
 	force("Filter", "CloggedFuelGasFilter")
 	force("Heat", "HeatWave")
 	force("Trip", "UnitTrip")
+
+	local function collapse()
+		hud = HudPolicy.reduce(hud, { kind = "close" })
+		refreshChrome()
+	end
+	local function expand()
+		hud = HudPolicy.reduce(hud, { kind = "toggle" })
+		if not hud.panelOpen then
+			hud = HudPolicy.reduce(hud, { kind = "toggle" })
+		end
+		refreshChrome()
+	end
+	gui.desk = DesktopFace.build(face, {
+		walk = collapse,
+		open = expand,
+		investigate = function()
+			if lastSnapshot and (lastSnapshot.statusKind == "derated" or alarmCount(lastSnapshot) > 0) then
+				openRadio(lastSnapshot)
+			elseif
+				lastSnapshot and (lastSnapshot.statusKind == "tripped" or lastSnapshot.statusKind == "restarting")
+			then
+				tripHidden = ""
+				apply(lastSnapshot)
+			end
+		end,
+		bidding = function()
+			if lastSnapshot then
+				openBidding()
+			end
+		end,
+		alarms = function()
+			if lastSnapshot then
+				openAlarms(lastSnapshot)
+			end
+		end,
+		summary = function()
+			if lastSnapshot then
+				openSummary(lastSnapshot)
+			end
+		end,
+		leaderboard = function()
+			if lastSnapshot then
+				openLeaderboard(lastSnapshot)
+			end
+		end,
+		help = openHelp,
+		supporter = function()
+			if lastSnapshot then
+				openSupporter(lastSnapshot)
+			end
+		end,
+	})
+	gui.panel.Parent = gui.desk.root
+	gui.panel.Position = UDim2.fromOffset(16, 16)
+	gui.panel.Size = UDim2.new(1, -32, 1, -32)
+	gui.bidButton = gui.desk.bid
+	for _, dot in gui.desk.flow do
+		table.insert(flowDots, dot)
+	end
 end
 
 function Hmi.start()
@@ -2034,7 +2139,10 @@ function Hmi.start()
 	end
 
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
-		if processed or input.KeyCode ~= Enum.KeyCode.H then
+		if processed then
+			return
+		end
+		if input.KeyCode ~= Enum.KeyCode.H and input.KeyCode ~= Enum.KeyCode.Tab then
 			return
 		end
 		hud = HudPolicy.reduce(hud, { kind = "toggle" })
@@ -2043,6 +2151,7 @@ function Hmi.start()
 
 	local baseCamera: CFrame? = nil
 	RunService.Heartbeat:Connect(function(dt: number)
+		refreshChrome()
 		local faceOpen = gui.face ~= nil and gui.face.Visible
 		if not faceOpen then
 			shownProfit = targetProfit
