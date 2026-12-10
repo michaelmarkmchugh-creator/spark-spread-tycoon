@@ -30,6 +30,7 @@ local Settings = loadModule(Shared, "Settings")
 local TutorialAnalytics = loadModule(Shared, "TutorialAnalytics")
 local TutorialGate = loadModule(Shared, "TutorialGate")
 local TutorialPointer = loadModule(Shared, "TutorialPointer")
+local ViewMode = loadModule(Shared, "ViewMode")
 
 local Hmi = {}
 
@@ -995,6 +996,10 @@ function apply(raw: any)
 		gui.stTrain.Text = string.format("ST  %.0f MW", snapshot.stMW or 0)
 		gui.hrsgTrain.Text = "HRSG"
 	end
+	if gui.gtBox then
+		gui.gtBox.Text = string.format("%.0f MW", snapshot.gtMW or 0)
+		gui.stBox.Text = string.format("%.0f MW", snapshot.stMW or 0)
+	end
 	if gui.trend then
 		gui.trend.Text = string.format(
 			"Trends  Hour ending %s  ·  %s/MWh  ·  %d MW",
@@ -1008,11 +1013,24 @@ function apply(raw: any)
 	if camera and camera.ViewportSize.X >= 1000 then
 		wide = true
 	end
+	local advanced = gui.advancedView == true
+	if gui.train then
+		gui.train.Size = UDim2.new(1, 0, 0, ViewMode.trainHeight(advanced))
+	end
+	if gui.process then
+		gui.process.Visible = advanced
+	end
+	if gui.compactTrain then
+		gui.compactTrain.Visible = not advanced
+	end
+	if gui.viewToggle then
+		gui.viewToggle.Text = if advanced then "Standard view" else "Advanced view"
+	end
 	if gui.trendStrips then
-		gui.trendStrips.Visible = wide
+		gui.trendStrips.Visible = ViewMode.showsTrendStrips(advanced, wide)
 	end
 	if gui.trend then
-		gui.trend.Visible = not wide
+		gui.trend.Visible = ViewMode.showsTrendLine(advanced, wide)
 	end
 	if wide and gui.priceBars then
 		local function seriesMax(list: { number }?, floor: number): number
@@ -1303,30 +1321,80 @@ local function build(playerGui: PlayerGui)
 		end
 	end)
 
+	local viewToggle = metalButton(home, "Advanced view")
+	viewToggle.LayoutOrder = 8
+	viewToggle.Size = UDim2.new(1, 0, 0, 40)
+	viewToggle.MouseButton1Click:Connect(function()
+		gui.advancedView = not gui.advancedView
+		if lastSnapshot then
+			apply(lastSnapshot)
+		end
+	end)
+	gui.viewToggle = viewToggle
+
 	local train = Instance.new("Frame")
 	train.Name = "PlantTrain"
 	train.BackgroundColor3 = COLOR.card
 	train.Size = UDim2.new(1, 0, 0, 64)
-	train.LayoutOrder = 8
+	train.LayoutOrder = 9
 	train.Parent = home
 	corner(train, 10)
 	stroke(train, COLOR.line)
-	gui.gtTrain = label(train, "GT  0 MW", 14, COLOR.text, Enum.Font.GothamBold)
+	gui.train = train
+	local compact = Instance.new("Frame")
+	compact.Name = "Compact"
+	compact.BackgroundTransparency = 1
+	compact.Size = UDim2.fromScale(1, 1)
+	compact.Parent = train
+	gui.compactTrain = compact
+	gui.gtTrain = label(compact, "GT  0 MW", 14, COLOR.text, Enum.Font.GothamBold)
 	gui.gtTrain.Position = UDim2.fromOffset(10, 8)
 	gui.gtTrain.Size = UDim2.new(0.3, 0, 0, 18)
-	gui.hrsgTrain = label(train, "HRSG", 14, COLOR.text, Enum.Font.GothamBold)
+	gui.hrsgTrain = label(compact, "HRSG", 14, COLOR.text, Enum.Font.GothamBold)
 	gui.hrsgTrain.Position = UDim2.new(0.35, 0, 0, 8)
 	gui.hrsgTrain.Size = UDim2.new(0.3, 0, 0, 18)
 	gui.hrsgTrain.TextXAlignment = Enum.TextXAlignment.Center
-	gui.stTrain = label(train, "ST  0 MW", 14, COLOR.text, Enum.Font.GothamBold)
+	gui.stTrain = label(compact, "ST  0 MW", 14, COLOR.text, Enum.Font.GothamBold)
 	gui.stTrain.Position = UDim2.new(0.7, -10, 0, 8)
 	gui.stTrain.Size = UDim2.new(0.3, 0, 0, 18)
 	gui.stTrain.TextXAlignment = Enum.TextXAlignment.Right
+	local process = Instance.new("Frame")
+	process.Name = "Process"
+	process.BackgroundTransparency = 1
+	process.Visible = false
+	process.Size = UDim2.new(1, -16, 1, -16)
+	process.Position = UDim2.fromOffset(8, 8)
+	process.Parent = train
+	gui.process = process
+	local processTitle = label(process, "Process", 14, COLOR.muted, Enum.Font.GothamBold)
+	processTitle.Size = UDim2.new(1, 0, 0, 18)
+	local function processBox(captionText: string, xScale: number)
+		local card = Instance.new("Frame")
+		card.BackgroundColor3 = COLOR.raised
+		card.Position = UDim2.new(xScale, 0, 0, 28)
+		card.Size = UDim2.new(0.22, -6, 0, 78)
+		card.Parent = process
+		corner(card, 8)
+		stroke(card, COLOR.line)
+		local caption = label(card, captionText, 13, COLOR.text, Enum.Font.GothamBold)
+		caption.Position = UDim2.fromOffset(8, 8)
+		caption.Size = UDim2.new(1, -12, 0, 18)
+		local value = label(card, "—", 16, COLOR.gold, Enum.Font.GothamBold)
+		value.Position = UDim2.fromOffset(8, 36)
+		value.Size = UDim2.new(1, -12, 0, 24)
+		return value
+	end
+	gui.fuelBox = processBox("Fuel gas", 0)
+	gui.gtBox = processBox("Gas turbine", 0.26)
+	gui.hrsgBox = processBox("HRSG", 0.52)
+	gui.stBox = processBox("Steam turbine", 0.78)
+	gui.fuelBox.Text = "In"
+	gui.hrsgBox.Text = "Steam"
 	local dotRow = Instance.new("Frame")
 	dotRow.BackgroundTransparency = 1
 	dotRow.Position = UDim2.fromOffset(10, 36)
 	dotRow.Size = UDim2.new(1, -20, 0, 16)
-	dotRow.Parent = train
+	dotRow.Parent = compact
 	for index = 1, 8 do
 		local dot = Instance.new("Frame")
 		dot.Name = "Flow"
