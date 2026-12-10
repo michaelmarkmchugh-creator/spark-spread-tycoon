@@ -6,11 +6,11 @@ One page. Nothing here publishes or merges.
 
 Open the tip of the stack, not an earlier snapshot.
 
-Branch `cursor/overnight-smoke-room-cd8b`.
+Branch `cursor/overnight-review-tip-cd8b`.
 
-Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/21
+Pull request: https://github.com/michaelmarkmchugh-creator/spark-spread-tycoon/pull/22
 
-That branch is integration 2, the morning checklist, and the stricter boot check. Leave pull request 10 and pull request 19 as earlier snapshots.
+That branch is the tip: integration 2, the checklist, the stricter boot check, and this corrected pointer. Leave pull request 10, 19, and 21 as earlier snapshots.
 
 `rojo serve`, connect the plugin to `localhost:34873`, press Play. Studio shows the red TEST banner. That is expected. It is not the live place.
 
