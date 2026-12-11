@@ -1,0 +1,63 @@
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - cursor/early-access-core-loop-cd8b
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rokit
+        env:
+          GITHUB_PAT: ${{ github.token }}
+        run: |
+          # The first argument is a release tag. A flag here is fetched as v--no-modify-path and 404s.
+          # A burst of jobs can also get a 403 from the GitHub API, so retry.
+          set -o pipefail
+          ok=0
+          for attempt in 1 2 3 4 5; do
+            if curl -fsSL https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash; then
+              ok=1
+              break
+            fi
+            echo "Rokit download attempt ${attempt} was refused. Waiting."
+            sleep $((attempt * 4))
+          done
+          if [ "$ok" -ne 1 ]; then
+            exit 1
+          fi
+          echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
+
+      - name: Install tools
+        # CI cannot answer the trust prompt. Versions stay pinned in rokit.toml.
+        run: |
+          ok=0
+          for attempt in 1 2 3 4 5; do
+            if rokit install --no-trust-check; then
+              ok=1
+              break
+            fi
+            echo "Tool download attempt ${attempt} was refused. Waiting."
+            sleep $((attempt * 4))
+          done
+          if [ "$ok" -ne 1 ]; then
+            exit 1
+          fi
+
+      - name: Tests
+        run: lune run tests/run.luau
+
+      - name: Boot smoke
+        run: lune run tests/smoke.luau
+
+      - name: Selene
+        run: selene src tests
+
+      - name: StyLua
+        run: stylua --check src tests
