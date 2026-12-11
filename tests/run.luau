@@ -1390,6 +1390,78 @@ test("tutorial steps advance only on their action", function()
 	if TutorialGate.advance(6, "finish", 4) ~= 0 then
 		error("finish ends the tutorial")
 	end
+	if TutorialGate.advance(2, "looksGood", 0) ~= 3 then
+		error("Looks good should accept the default plan with no edits")
+	end
+	if TutorialGate.advance(2, "runPlan", 0) ~= 4 then
+		error("confirming the bid should also leave the bidding step")
+	end
+	if TutorialGate.advance(4, "next", 0) ~= 5 then
+		error("Next should clear the hour step")
+	end
+end)
+
+test("step 1 advances via Looks good without bid edits", function()
+	if TutorialGate.advance(2, "looksGood", 0) ~= 3 then
+		error("the bidding step should advance without touching a level")
+	end
+	if TutorialGate.target(2) ~= "looksGood" then
+		error("the highlight should be the Looks good button")
+	end
+end)
+
+test("step 5 spawns a practice alarm and any response advances with no profit change", function()
+	local TutorialPractice = loadShared("TutorialPractice")
+	local card = TutorialPractice.card()
+	if card.title ~= "ALARM · PRACTICE TRIP" then
+		error(card.title)
+	end
+	if string.find(card.subline, "No cost", 1, true) == nil then
+		error(card.subline)
+	end
+	if TutorialGate.target(5) ~= "practiceCard" then
+		error("step 5 should highlight the decision card")
+	end
+	for _, choice in card.choices do
+		local result = TutorialPractice.resolve(choice.id)
+		if result.profitDelta ~= 0 or result.goalsChanged or result.cleanDayChanged or result.statsChanged then
+			error(choice.id .. " changed the plant")
+		end
+		if result.explanation == "" then
+			error(choice.id .. " needs an explanation")
+		end
+		if TutorialGate.advance(5, result.action, 0) ~= 6 then
+			error(choice.id .. " should advance")
+		end
+	end
+	local face = fs.readFile("src/client/Hmi.luau")
+	if string.find(face, "TutorialPractice.resolve", 1, true) == nil then
+		error("the client should resolve the practice alarm locally")
+	end
+	if string.find(face, "if practiceOpen then", 1, true) == nil then
+		error("a real alarm choice must ignore the practice card")
+	end
+end)
+
+test("each tutorial step has a completion path", function()
+	for step = 1, 6 do
+		local action = TutorialGate.completes(step)
+		local nextStep = TutorialGate.advance(step, action, 0)
+		if step == 6 then
+			if nextStep ~= 0 then
+				error("finish should end the tutorial")
+			end
+		elseif nextStep ~= step + 1 then
+			error(string.format("step %d via %s went to %s", step, action, tostring(nextStep)))
+		end
+		local aim = TutorialGate.target(step)
+		if step == 5 and aim ~= "practiceCard" then
+			error("step 5 highlight")
+		end
+		if aim == "" then
+			error("step " .. step)
+		end
+	end
 end)
 
 test("the tutorial bubble sits outside the bright hole around the target", function()

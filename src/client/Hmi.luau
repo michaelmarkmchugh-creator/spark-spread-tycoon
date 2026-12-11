@@ -37,6 +37,7 @@ local Settings = loadModule(Shared, "Settings")
 local Strings = loadModule(Shared, "Strings")
 local TutorialAnalytics = loadModule(Shared, "TutorialAnalytics")
 local TutorialGate = loadModule(Shared, "TutorialGate")
+local TutorialPractice = loadModule(Shared, "TutorialPractice")
 local TutorialPointer = loadModule(Shared, "TutorialPointer")
 local UiBudget = loadModule(Shared, "UiBudget")
 local ViewMode = loadModule(Shared, "ViewMode")
@@ -73,6 +74,10 @@ local hud = HudPolicy.initial()
 local tripHidden = ""
 local walkOfferHidden = false
 local coachStep = 0
+local practiceOpen = false
+local practiceDone = false
+local practiceExplain = ""
+local showPractice: () -> ()
 local coachDismissed = false
 local replayCoach = false
 local reviewedBlocks: { [string]: boolean } = {}
@@ -216,10 +221,24 @@ local function refreshTutorial(snapshot: any?)
 	end
 	gui.coachBody.Text = body
 	local waiting = page.wait
-	if coachStep == 2 then
-		waiting = string.format(Strings.Coach.reviewed, reviewedCount())
-	end
 	gui.coachWait.Text = Strings.Coach.waiting .. waiting
+	if coachStep == 6 and practiceExplain ~= "" then
+		gui.coachBody.Text = practiceExplain
+	end
+	if gui.coachNext then
+		gui.coachNext.Visible = coachStep == 4
+	end
+	local coachZ = if practiceOpen then 49 else 31
+	gui.coachCount.ZIndex = coachZ
+	gui.coachText.ZIndex = coachZ
+	gui.coachBody.ZIndex = coachZ
+	gui.coachWait.ZIndex = coachZ
+	if gui.coachSkip then
+		gui.coachSkip.ZIndex = coachZ
+	end
+	if gui.coachNext then
+		gui.coachNext.ZIndex = coachZ
+	end
 	if gui.coachSkip then
 		gui.coachSkip.Text = if coachStep == 6 then Strings.Coach.finish else Strings.Coach.skip
 	end
@@ -266,10 +285,31 @@ local function reportFunnel(action: string, step: number)
 	end)
 end
 
+local function closePractice()
+	practiceOpen = false
+	if gui.critical and not (lastSnapshot and findAlarm(lastSnapshot, "UnitTrip")) then
+		gui.critical.Visible = false
+		if gui.dimmer then
+			gui.dimmer.Visible = false
+		end
+	end
+	if gui.decideLater then
+		gui.decideLater.Visible = true
+	end
+end
+
+local function resetPractice()
+	practiceOpen = false
+	practiceDone = false
+	practiceExplain = ""
+	closePractice()
+end
+
 local function finishTutorial()
 	coachDismissed = true
 	coachStep = 0
 	replayCoach = false
+	closePractice()
 	refreshTutorial(lastSnapshot)
 	if dismissEvent then
 		dismissEvent:FireServer()
@@ -290,6 +330,9 @@ local function tutorialNote(action: string)
 	coachStep = nextStep
 	if nextStep ~= previous then
 		reportFunnel("step", nextStep)
+	end
+	if nextStep == 5 and not practiceDone then
+		showPractice()
 	end
 	refreshTutorial(lastSnapshot)
 end
@@ -316,21 +359,22 @@ local function usableTarget(object: GuiObject?): GuiObject?
 end
 
 local function targetForStep(): GuiObject?
+	local name = TutorialGate.target(coachStep)
 	local picked: GuiObject? = nil
-	if coachStep == 1 then
+	if name == "bidding" then
 		picked = gui.bidButton
-	elseif coachStep == 2 then
-		picked = gui.bidAnchor or gui.bidButton
-	elseif coachStep == 3 then
+	elseif name == "looksGood" then
+		picked = gui.looksGood or gui.bidButton
+	elseif name == "runPlan" then
 		picked = gui.runButton or gui.bidButton
-	elseif coachStep == 4 then
+	elseif name == "profit" then
 		picked = gui.profitMeter
-	elseif coachStep == 5 then
-		picked = if gui.critical and gui.critical.Visible then gui.critical else gui.alarmButton
-	elseif coachStep == 6 then
+	elseif name == "practiceCard" then
+		return usableTarget(gui.critical)
+	elseif name == "summary" then
 		picked = gui.summaryButton
 	end
-	return usableTarget(picked) or usableTarget(gui.bidButton) or usableTarget(gui.profitMeter)
+	return usableTarget(picked) or usableTarget(gui.profitMeter)
 end
 
 local function revealTarget(target: GuiObject)
@@ -456,6 +500,10 @@ function placePointer()
 	box(left, 0, placed.holeY, placed.holeX, placed.holeH)
 	box(right, placed.holeX + placed.holeW, placed.holeY, view.X - (placed.holeX + placed.holeW), placed.holeH)
 	gui.ring.Visible = true
+	gui.ring.ZIndex = if practiceOpen then 50 else 25
+	if gui.coach then
+		gui.coach.ZIndex = if practiceOpen then 48 else 30
+	end
 	gui.ring.Position = UDim2.fromOffset(placed.holeX, placed.holeY)
 	gui.ring.Size = UDim2.fromOffset(placed.holeW, placed.holeH)
 	gui.coach.AnchorPoint = Vector2.new(0, 0)
@@ -499,12 +547,76 @@ local function sendPlan()
 end
 
 local function choose(scenarioId: string, responseId: string)
+	if practiceOpen then
+		return
+	end
 	if responseEvent == nil then
 		return
 	end
 	responseEvent:FireServer({ scenarioId = scenarioId, responseId = responseId })
 	tripHidden = scenarioId
 	tutorialNote("alarmChoice")
+end
+
+function showPractice()
+	if practiceDone or practiceOpen or gui.critical == nil then
+		return
+	end
+	practiceOpen = true
+	local card = TutorialPractice.card()
+	gui.critical.Visible = true
+	gui.criticalTitle.Text = card.title
+	gui.criticalReport.Text = card.subline
+	gui.criticalClock.Text = "Training"
+	if gui.dimmer then
+		gui.dimmer.Visible = true
+		gui.dimmer.ZIndex = 40
+	end
+	if gui.decideLater then
+		gui.decideLater.Visible = false
+	end
+	for _, child in gui.criticalChoices:GetChildren() do
+		if not child:IsA("UIListLayout") then
+			child:Destroy()
+		end
+	end
+	if gui.criticalChoices:FindFirstChildOfClass("UIListLayout") == nil then
+		local layout = Instance.new("UIListLayout")
+		layout.Padding = UDim.new(0, 6)
+		layout.Parent = gui.criticalChoices
+	end
+	for _, choice in card.choices do
+		local row = Instance.new("TextButton")
+		row.AutoButtonColor = false
+		row.BackgroundColor3 = Color3.fromRGB(36, 24, 26)
+		row.Size = UDim2.new(1, 0, 0, 64)
+		row.FontFace = SANS_BOLD
+		row.TextSize = 16
+		row.TextColor3 = COLOR.white
+		row.TextXAlignment = Enum.TextXAlignment.Left
+		row.Text = "  " .. choice.label
+		row.ZIndex = 44
+		row.Parent = gui.criticalChoices
+		corner(row, 8)
+		local picked = choice.id
+		row.MouseButton1Click:Connect(function()
+			if not practiceOpen then
+				return
+			end
+			local result = TutorialPractice.resolve(picked)
+			practiceExplain = result.explanation
+			practiceOpen = false
+			practiceDone = true
+			gui.critical.Visible = false
+			if gui.dimmer then
+				gui.dimmer.Visible = false
+			end
+			if gui.decideLater then
+				gui.decideLater.Visible = true
+			end
+			tutorialNote(result.action)
+		end)
+	end
 end
 
 local function statusCopy(snapshot: any): (string, string, Color3, Color3)
@@ -748,10 +860,26 @@ local function openBidding()
 			useSuggested.MouseButton1Click:Connect(applySuggested)
 			gui.useSuggested = useSuggested
 			paintEstimate()
+			local coaching = coachStep > 0 and not coachDismissed and (coachStep == 1 or coachStep == 2)
+			if not coaching then
+				gui.looksGood = nil
+			end
+			if coaching then
+				local good = metalButton(gui.panelBody, Strings.Button.looksGood)
+				good.Name = "LooksGood"
+				good.LayoutOrder = 22
+				good.Size = UDim2.new(1, 0, 0, 44)
+				good.BackgroundColor3 = COLOR.amber
+				good.TextColor3 = COLOR.ink
+				gui.looksGood = good
+				good.MouseButton1Click:Connect(function()
+					tutorialNote("looksGood")
+				end)
+			end
 			local run = metalButton(gui.panelBody, Strings.Button.runPlan)
 			gui.runButton = run
 			gui.bidAnchor = gui.panelBody
-			run.LayoutOrder = 22
+			run.LayoutOrder = if coaching then 23 else 22
 			run.BackgroundColor3 = COLOR.amber
 			run.TextColor3 = COLOR.ink
 			run.MouseButton1Click:Connect(function()
@@ -787,6 +915,7 @@ local function openBidding()
 		end
 	end
 	redraw()
+	refreshTutorial(lastSnapshot)
 end
 
 local function choiceMeta(choice: string, badge: string): (string, string, string)
@@ -1185,6 +1314,7 @@ local function openHelp()
 		coachStep = 1
 		replayCoach = true
 		reviewedBlocks = {}
+		resetPractice()
 		reportFunnel("step", 1)
 		refreshTutorial(lastSnapshot)
 	end)
@@ -1610,14 +1740,31 @@ function apply(raw: any)
 	gui.alarmBadge.Visible = count > 0
 	local trip = findAlarm(snapshot, "UnitTrip")
 	local showTrip = trip ~= nil and tripHidden ~= trip.id
+	if coachStep == 5 and not practiceDone then
+		showPractice()
+	end
 	if gui.critical then
-		gui.critical.Visible = showTrip
-		if gui.dimmer then
-			gui.dimmer.Visible = showTrip
-			gui.dimmer.ZIndex = 40
-		end
-		if showTrip then
-			paintCritical(snapshot, trip)
+		if practiceOpen then
+			gui.critical.Visible = true
+			if gui.dimmer then
+				gui.dimmer.Visible = true
+				gui.dimmer.ZIndex = 40
+			end
+			if gui.decideLater then
+				gui.decideLater.Visible = false
+			end
+		else
+			gui.critical.Visible = showTrip
+			if gui.dimmer then
+				gui.dimmer.Visible = showTrip
+				gui.dimmer.ZIndex = 40
+			end
+			if gui.decideLater then
+				gui.decideLater.Visible = true
+			end
+			if showTrip then
+				paintCritical(snapshot, trip)
+			end
 		end
 	end
 	if gui.walkOffer then
@@ -1632,8 +1779,8 @@ function apply(raw: any)
 	if coachStep == 4 and snapshot.phase == "RealTime" and (snapshot.hourIndex or 0) >= 1 then
 		tutorialNote("hourCleared")
 	end
-	if coachStep == 5 and snapshot.phase == "Summary" and alarmCount(snapshot) == 0 then
-		tutorialNote("alarmChoice")
+	if coachStep == 4 and snapshot.phase == "Summary" then
+		tutorialNote("next")
 	end
 	refreshTutorial(snapshot)
 	refreshChrome()
@@ -2103,6 +2250,7 @@ local function build(playerGui: PlayerGui)
 	criticalChoices.Parent = critical
 	gui.criticalChoices = criticalChoices
 	local later = metalButton(critical, "Decide later")
+	gui.decideLater = later
 	later.Size = UDim2.fromOffset(140, 36)
 	later.Position = UDim2.new(1, -160, 1, -48)
 	later.ZIndex = 43
@@ -2161,6 +2309,7 @@ local function build(playerGui: PlayerGui)
 		coachStep = 1
 		replayCoach = true
 		reviewedBlocks = {}
+		resetPractice()
 		reportFunnel("step", 1)
 		refreshTutorial(lastSnapshot)
 	end)
@@ -2251,6 +2400,17 @@ local function build(playerGui: PlayerGui)
 		end
 	end)
 	gui.coachSkip = skip
+	local nextStepButton = metalButton(coach, Strings.Coach.next)
+	nextStepButton.Visible = false
+	nextStepButton.Size = UDim2.fromOffset(100, 44)
+	nextStepButton.Position = UDim2.new(1, -256, 1, -48)
+	nextStepButton.BackgroundColor3 = COLOR.amber
+	nextStepButton.TextColor3 = COLOR.ink
+	nextStepButton.ZIndex = 31
+	nextStepButton.MouseButton1Click:Connect(function()
+		tutorialNote("next")
+	end)
+	gui.coachNext = nextStepButton
 
 	local reopen = metalButton(root, Strings.Button.hmi)
 	reopen.Visible = false

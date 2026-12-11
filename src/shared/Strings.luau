@@ -35,6 +35,7 @@ Strings.Coach = {
 	reviewed = "%d of 4 reviewed",
 	skip = "Skip tutorial",
 	finish = "Finish",
+	next = "Next",
 	steps = {
 		{
 			title = "Open Bidding to set today's plan.",
@@ -42,9 +43,9 @@ Strings.Coach = {
 			wait = "Open Bidding",
 		},
 		{
-			title = "Pick a load for each part of the day.",
-			body = "Afternoon Peak is the day's best price, around $90/MWh. Max pays there. Off is allowed when power costs less than fuel.",
-			wait = "reviewed",
+			title = "The default plan is filled in.",
+			body = "Looks good accepts it. Change a block if you want. You do not have to touch every one.",
+			wait = "Looks good",
 		},
 		{
 			title = "All four set. Run this plan.",
@@ -92,6 +93,7 @@ Strings.Button = {
 	plan = "Plan",
 	advanced = "Advanced",
 	runPlan = "Run this plan",
+	looksGood = "Looks good",
 	useSuggested = "Use suggested plan",
 	nextDay = "Start next market day",
 	showNotes = "Show the notes",
