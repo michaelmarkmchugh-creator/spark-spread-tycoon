@@ -30,10 +30,10 @@ end
 
 mustPass("legacy chrome", Guards.legacyChrome(fs.readFile("src/client/Hmi.luau")))
 mustPass("board markers", Guards.boardMarkers(fs.readFile("src/client/DesktopFace.luau")))
-mustPass(
-	"tutorial",
-	Guards.tutorial(fs.readFile("src/shared/TutorialGate.luau"), fs.readFile("src/client/Hmi.luau"))
-)
+mustPass("tutorial", Guards.tutorial(fs.readFile("src/shared/TutorialGate.luau"), fs.readFile("src/client/Hmi.luau")))
+mustPass("button font", Guards.buttonFont(fs.readFile("src/client/Hmi.luau"), "src/client/Hmi.luau"))
+mustPass("desktop font", Guards.buttonFont(fs.readFile("src/client/DesktopFace.luau"), "src/client/DesktopFace.luau"))
+mustPass("status words", Guards.statusWords(fs.readFile("src/shared/Strings.luau")))
 
 local trip = show("3c71a8d:src/client/Hmi.luau")
 if trip == nil then
@@ -53,5 +53,12 @@ if oldGate == nil or oldHmi == nil then
 	error("git show of the pre-practice tutorial failed. Fetch history through b1295d2.")
 end
 mustFail("tutorial before Looks good and the practice trip", Guards.tutorial(oldGate, oldHmi))
+
+mustFail("3c71a8d TextButtons still on Gotham", Guards.buttonFont(trip, "src/client/Hmi.luau"))
+local oldStrings = show("3c71a8d:src/shared/Strings.luau")
+if oldStrings == nil then
+	error("git show 3c71a8d:src/shared/Strings.luau failed")
+end
+mustFail("3c71a8d status copy before STARTING", Guards.statusWords(oldStrings))
 
 print("prove-guards ok")

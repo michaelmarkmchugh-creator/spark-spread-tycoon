@@ -670,6 +670,8 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: any }): { [str
 	local status = Instance.new("TextButton")
 	status.Name = "UnitStatus"
 	status.AutoButtonColor = false
+	status.FontFace =
+		Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold, Enum.FontStyle.Normal)
 	status.BackgroundColor3 = Color3.fromRGB(43, 62, 90)
 	status.Text = ""
 	status.Position = UDim2.fromOffset(0, 484)
@@ -725,6 +727,8 @@ function DesktopFace.build(parent: Instance, onClick: { [string]: any }): { [str
 		local tile = Instance.new("TextButton")
 		tile.Name = name
 		tile.AutoButtonColor = true
+		tile.FontFace =
+			Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold, Enum.FontStyle.Normal)
 		tile.BackgroundColor3 = Color3.fromRGB(28, 33, 39)
 		tile.Text = ""
 		tile.Size = UDim2.new(1 / 3, -8, 0, 64)

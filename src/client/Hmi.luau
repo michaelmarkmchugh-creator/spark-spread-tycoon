@@ -1447,6 +1447,7 @@ local function paintCritical(snapshot: any, trip: any)
 			corner(row, 8)
 			local button = Instance.new("TextButton")
 			button.BackgroundTransparency = 1
+			button.FontFace = SANS
 			button.Size = UDim2.fromScale(1, 1)
 			button.Text = ""
 			button.ZIndex = 44
@@ -1910,7 +1911,7 @@ local function build(playerGui: PlayerGui)
 	local status = Instance.new("TextButton")
 	status.AutoButtonColor = true
 	status.BackgroundColor3 = COLOR.green
-	status.Font = Enum.Font.GothamBold
+	status.FontFace = SANS_BOLD
 	status.Text = ""
 	status.Size = UDim2.new(1, 0, 0, 72)
 	status.LayoutOrder = 7
@@ -2381,7 +2382,7 @@ local function build(playerGui: PlayerGui)
 	gui.coachWait.ZIndex = 31
 	local skip = Instance.new("TextButton")
 	skip.BackgroundTransparency = 1
-	skip.Font = Enum.Font.GothamMedium
+	skip.FontFace = SANS_BOLD
 	skip.TextSize = 14
 	skip.TextColor3 = COLOR.ink
 	skip.Text = Strings.Coach.skip

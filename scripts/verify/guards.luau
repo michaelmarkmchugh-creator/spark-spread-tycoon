@@ -7,7 +7,7 @@ local Guards = {}
 
 function Guards.legacyChrome(hmi: string): string?
 	if string.find(hmi, 'Name = "Trip"', 1, true) or string.find(hmi, 'trip.Name = "Trip"', 1, true) then
-		return 'The full-screen Trip frame is back. Use CriticalAlarm. Do not parent a Frame named Trip to the faceplate.'
+		return "The full-screen Trip frame is back. Use CriticalAlarm. Do not parent a Frame named Trip to the faceplate."
 	end
 	if string.find(hmi, "Unit status", 1, true) then
 		return 'The legacy "Unit status" screen is back. The status word lives on the faceplate banner.'
@@ -44,6 +44,33 @@ function Guards.tutorial(gate: string, hmi: string): string?
 	return nil
 end
 
+function Guards.buttonFont(source: string, path: string): string?
+	local index = 1
+	while true do
+		local _, finish = string.find(source, 'Instance.new("TextButton")', index, true)
+		if finish == nil then
+			break
+		end
+		local window = string.sub(source, finish, finish + 500)
+		if string.find(window, "FontFace", 1, true) == nil then
+			return path
+				.. " creates a TextButton without FontFace. Use metalButton or set FontFace to Builder Sans (SANS / SANS_BOLD). Do not leave Enum.Font as the only face."
+		end
+		index = finish + 1
+	end
+	return nil
+end
+
+function Guards.statusWords(strings: string): string?
+	if string.find(strings, 'starting = "STARTING"', 1, true) == nil then
+		return 'Status words are uppercase. Use Strings.Status.starting = "STARTING" plus a subline, not a lowercase label.'
+	end
+	if string.find(strings, 'offDetail = "By plan · 0 MW"', 1, true) == nil then
+		return "Offline copy needs the unit: By plan · 0 MW."
+	end
+	return nil
+end
+
 local function fail(err: string?)
 	if err ~= nil then
 		error(err)
@@ -53,6 +80,9 @@ end
 fail(Guards.legacyChrome(fs.readFile("src/client/Hmi.luau")))
 fail(Guards.boardMarkers(fs.readFile("src/client/DesktopFace.luau")))
 fail(Guards.tutorial(fs.readFile("src/shared/TutorialGate.luau"), fs.readFile("src/client/Hmi.luau")))
+fail(Guards.buttonFont(fs.readFile("src/client/Hmi.luau"), "src/client/Hmi.luau"))
+fail(Guards.buttonFont(fs.readFile("src/client/DesktopFace.luau"), "src/client/DesktopFace.luau"))
+fail(Guards.statusWords(fs.readFile("src/shared/Strings.luau")))
 print("guards ok")
 
 return Guards
