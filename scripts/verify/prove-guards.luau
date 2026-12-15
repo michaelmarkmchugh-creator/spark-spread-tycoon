@@ -34,6 +34,7 @@ mustPass("tutorial", Guards.tutorial(fs.readFile("src/shared/TutorialGate.luau")
 mustPass("button font", Guards.buttonFont(fs.readFile("src/client/Hmi.luau"), "src/client/Hmi.luau"))
 mustPass("desktop font", Guards.buttonFont(fs.readFile("src/client/DesktopFace.luau"), "src/client/DesktopFace.luau"))
 mustPass("status words", Guards.statusWords(fs.readFile("src/shared/Strings.luau")))
+mustPass("bypass", Guards.bypass(fs.readFile("src/client/Hmi.luau"), fs.readFile("src/shared/Config.luau")))
 
 local trip = show("3c71a8d:src/client/Hmi.luau")
 if trip == nil then
@@ -60,5 +61,12 @@ if oldStrings == nil then
 	error("git show 3c71a8d:src/shared/Strings.luau failed")
 end
 mustFail("3c71a8d status copy before STARTING", Guards.statusWords(oldStrings))
+
+local oldBypass = show("0496299:src/client/Hmi.luau")
+local oldConfig = show("0496299:src/shared/Config.luau")
+if oldBypass == nil or oldConfig == nil then
+	error("git show 0496299 bypass files failed")
+end
+mustFail("0496299 bypass led with the hold payoff", Guards.bypass(oldBypass, oldConfig))
 
 print("prove-guards ok")

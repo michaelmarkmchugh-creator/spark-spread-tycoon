@@ -71,6 +71,20 @@ function Guards.statusWords(strings: string): string?
 	return nil
 end
 
+function Guards.bypass(hmi: string, config: string): string?
+	if string.find(hmi, "if it holds", 1, true) then
+		return "Do not lead the bypass button with the hold payoff. Show the failure: If it fails: about …, out for the day."
+	end
+	if string.find(hmi, "If it fails:", 1, true) == nil then
+		return "Bypass must show the failure cost from Decisions.bypassFailureCost, in the sentence If it fails."
+	end
+	local repair = string.match(config, "BypassRepairDollars = (%d+)")
+	if repair == nil or tonumber(repair) < 600000 then
+		return "BypassRepairDollars must stay at least 650000 so bypass is not the dominant strategy. Check Decisions.bypassExpectedImpact against HotRestart."
+	end
+	return nil
+end
+
 local function fail(err: string?)
 	if err ~= nil then
 		error(err)
@@ -83,6 +97,7 @@ fail(Guards.tutorial(fs.readFile("src/shared/TutorialGate.luau"), fs.readFile("s
 fail(Guards.buttonFont(fs.readFile("src/client/Hmi.luau"), "src/client/Hmi.luau"))
 fail(Guards.buttonFont(fs.readFile("src/client/DesktopFace.luau"), "src/client/DesktopFace.luau"))
 fail(Guards.statusWords(fs.readFile("src/shared/Strings.luau")))
+fail(Guards.bypass(fs.readFile("src/client/Hmi.luau"), fs.readFile("src/shared/Config.luau")))
 print("guards ok")
 
 return Guards
