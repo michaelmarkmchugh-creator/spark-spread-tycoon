@@ -12,6 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install Rokit
         env:
@@ -61,3 +63,28 @@ jobs:
 
       - name: StyLua
         run: stylua --check src tests
+
+      - name: Verify playtest
+        run: |
+          set -euo pipefail
+          lune run scripts/verify/launch.luau > /tmp/verify-launch.log 2>&1 &
+          ready=0
+          for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            if lune run scripts/verify/doctor.luau; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat /tmp/verify-launch.log
+            exit 1
+          fi
+          lune run scripts/verify/drive.luau
+          lune run scripts/verify/cleanup.luau
+          test -f verify-evidence/tutorial-journey.json
+
+      - name: Regression guards
+        run: |
+          lune run scripts/verify/guards.luau
+          lune run scripts/verify/prove-guards.luau

@@ -1,0 +1,16 @@
+{
+  "detail": {
+    "hour1Offer": 300,
+    "hourIndex": 2,
+    "opened": true,
+    "outputMW": 0,
+    "phase": "RealTime",
+    "pickedMax": true,
+    "ran": true,
+    "statusKind": "starting",
+    "statusLine": "Unit is offline. Offer MW on a future hour to bring it back. Offline burns no fuel."
+  },
+  "gotchas": {},
+  "journey": "starting",
+  "ok": true
+}

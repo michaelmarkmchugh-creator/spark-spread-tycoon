@@ -1,0 +1,326 @@
+{
+  "gotchas": [
+    "The 3D yard does not build in this harness. YardDetail divides a Vector3, and the fake Vector3 is a table, so World.start warns and the map is empty. The HMI journey does not need the yard."
+  ],
+  "journey": "tutorial",
+  "market": {
+    "achievements": {},
+    "actual": [
+      41.69,
+      39.57,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1
+    ],
+    "advancedUnlocked": false,
+    "alarms": {},
+    "ambientF": 72,
+    "autoNotice": "",
+    "autoPlanDay": 0,
+    "autoPlanGap": 0,
+    "bestCaptureRate": 0,
+    "bestProfit": -1,
+    "boards": {
+      "best": {},
+      "daily": {},
+      "lifetime": {}
+    },
+    "dayGrade": "",
+    "dayPerfect": 0,
+    "daySubline": "Afternoon prices gain about $30/MWh, plus 35% of the price.",
+    "dayTip": "",
+    "dayWord": "Heat wave",
+    "dayXp": 0,
+    "daysPlayed": 0,
+    "debug": false,
+    "forecast": [
+      40.52,
+      38.17,
+      35.63,
+      35.07,
+      38.62,
+      42.96,
+      53.37,
+      59.12,
+      66.89,
+      74.66,
+      80.03,
+      86.04,
+      149.83,
+      152.89,
+      157.1,
+      166.17,
+      148.65,
+      132.05,
+      63.19,
+      54.58,
+      50.5,
+      47.04,
+      42.9,
+      40.4
+    ],
+    "fuelTotal": 0,
+    "fullDay": true,
+    "goals": [
+      {
+        "detail": "Beat your best day. The record only goes up.",
+        "done": false,
+        "id": "personal_best",
+        "mark": "When you want",
+        "title": "Personal best"
+      },
+      {
+        "detail": "Finish a day with no trip.",
+        "done": false,
+        "id": "no_outage",
+        "mark": "Later",
+        "title": "Clean day"
+      },
+      {
+        "detail": "Hold Max through hours 13 to 18.",
+        "done": false,
+        "id": "afternoon_max",
+        "mark": "Later",
+        "title": "Afternoon peak at Max"
+      },
+      {
+        "detail": "Take hours 1 to 6 Off and still finish with a profit.",
+        "done": false,
+        "id": "offline_overnight",
+        "mark": "Later",
+        "title": "Offline overnight"
+      },
+      {
+        "detail": "Deliver at least 95% of the megawatts you offered.",
+        "done": false,
+        "id": "accurate",
+        "mark": "Later",
+        "title": "Close to the offer"
+      },
+      {
+        "detail": "Finish five market days, on whatever days you play.",
+        "done": false,
+        "id": "five_days",
+        "mark": "Later",
+        "title": "Five shifts"
+      }
+    ],
+    "gtMW": 0,
+    "hadTrip": false,
+    "hasClearedHour": true,
+    "heatRate": 0,
+    "hintId": "",
+    "hintText": "",
+    "hourIndex": 2,
+    "lastFuel": 0,
+    "lastProfit": 0,
+    "lastRevenue": 0,
+    "leaderboardNote": "",
+    "lifetimeEarnings": 0,
+    "loadPercent": 0,
+    "marketHours": 24,
+    "mascot": "calm",
+    "mascotText": "😎  Shift lead: calm",
+    "notice": "",
+    "outputByHour": [
+      0,
+      0,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1
+    ],
+    "outputMW": 0,
+    "phase": "RealTime",
+    "phaseSecondsLeft": 24.5,
+    "price": 39.57,
+    "priceIsActual": true,
+    "priceSpiked": false,
+    "profit": 0,
+    "profitByHour": [
+      0,
+      0,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1
+    ],
+    "quietShift": false,
+    "rankName": "Trainee Operator",
+    "rankedUp": false,
+    "revenueTotal": 0,
+    "roundSecondsLeft": 769.5,
+    "roundsCompleted": 0,
+    "schedule": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      300,
+      300,
+      300,
+      300,
+      300,
+      300,
+      300,
+      300,
+      300,
+      300,
+      300,
+      300,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "simpleHud": true,
+    "stMW": 0,
+    "startupHoursRemaining": 0,
+    "statusKind": "off",
+    "statusLine": "Unit is offline. Offer MW on a future hour to bring it back. Offline burns no fuel.",
+    "supporter": false,
+    "teaseText": "",
+    "timeScale": 1,
+    "tripped": false,
+    "tripsAvoided": 0,
+    "tutorial": true,
+    "walkthroughOffer": true,
+    "xp": 0
+  },
+  "ok": true,
+  "profitBeforeRun": 0,
+  "serverCalls": {
+    "DismissTutorial": 1,
+    "SetSchedule": 1
+  },
+  "steps": [
+    {
+      "detail": {
+        "phase": "DayAhead",
+        "tutorial": true
+      },
+      "name": "day-ahead snapshot before any click",
+      "ok": true
+    },
+    {
+      "detail": "clicked the Bidding button",
+      "name": "open bidding",
+      "ok": true
+    },
+    {
+      "detail": "clicked Looks good",
+      "name": "looks good without editing a level",
+      "ok": true
+    },
+    {
+      "detail": {
+        "clicked": true,
+        "setSchedule": 1
+      },
+      "name": "run this plan fires SetSchedule",
+      "ok": true
+    },
+    {
+      "detail": {
+        "hourIndex": 2,
+        "outputMW": 0,
+        "phase": "RealTime",
+        "profit": 0,
+        "statusKind": "off"
+      },
+      "name": "hour 1 clears through waitPhase",
+      "ok": true
+    },
+    {
+      "detail": {
+        "clicked": true,
+        "profitAfter": 0,
+        "profitBefore": 0,
+        "scenarioResponses": 0
+      },
+      "name": "practice hot restart stays on the client",
+      "ok": true
+    },
+    {
+      "detail": {
+        "clicked": true,
+        "coach": {
+          "parentVisible": false,
+          "text": "Step 6 of 6",
+          "visible": true
+        },
+        "dismiss": 1,
+        "tutorial": false
+      },
+      "name": "finish dismisses the tutorial",
+      "ok": true
+    }
+  ],
+  "unverified": [
+    "Roblox rendering, UIScale, and whether a button is actually on screen",
+    "Studio-only chat commands and the published TEST place",
+    "DataStore writes succeeding against a live store (this run sees the real 'DataStores are off' warning)"
+  ],
+  "warnings": [
+    "[Spark Spread] World failed: [string \"/workspace/src/server/YardDetail.luau\"]:114: attempt to perform arithmetic (div) on table and number"
+  ]
+}
