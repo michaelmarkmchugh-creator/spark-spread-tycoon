@@ -18,6 +18,19 @@ function Guards.legacyChrome(hmi: string): string?
 	return nil
 end
 
+function Guards.boardMarkers(face: string): string?
+	if string.find(face, "DesktopFlow", 1, true) == nil then
+		return "Plant-train pipes need DesktopFlow dots. Do not replace the schematic with floating bars."
+	end
+	if string.find(face, '"12a"', 1, true) == nil then
+		return "Each trend needs the 12a/6a/12p/6p/12a ticks. Do not drop the axis when resizing cards."
+	end
+	if string.find(face, "placeSteps", 1, true) == nil then
+		return "Output vs bid must draw the plan with placeSteps, not a sentinel cliff."
+	end
+	return nil
+end
+
 local function fail(err: string?)
 	if err ~= nil then
 		error(err)
@@ -25,6 +38,7 @@ local function fail(err: string?)
 end
 
 fail(Guards.legacyChrome(fs.readFile("src/client/Hmi.luau")))
+fail(Guards.boardMarkers(fs.readFile("src/client/DesktopFace.luau")))
 print("guards ok")
 
 return Guards

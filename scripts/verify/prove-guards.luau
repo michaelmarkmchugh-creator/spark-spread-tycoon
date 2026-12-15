@@ -29,11 +29,18 @@ local function mustPass(label: string, err: string?)
 end
 
 mustPass("legacy chrome", Guards.legacyChrome(fs.readFile("src/client/Hmi.luau")))
+mustPass("board markers", Guards.boardMarkers(fs.readFile("src/client/DesktopFace.luau")))
 
 local trip = show("3c71a8d:src/client/Hmi.luau")
 if trip == nil then
 	error("git show 3c71a8d:src/client/Hmi.luau failed. Fetch the history that contains the Trip frame.")
 end
 mustFail("3c71a8d Trip frame and missing face stroke", Guards.legacyChrome(trip))
+
+local bareTrain = show("cb3333f:src/client/DesktopFace.luau")
+if bareTrain == nil then
+	error("git show cb3333f:src/client/DesktopFace.luau failed. Fetch the history from before the pipes.")
+end
+mustFail("cb3333f plant train before DesktopFlow", Guards.boardMarkers(bareTrain))
 
 print("prove-guards ok")
