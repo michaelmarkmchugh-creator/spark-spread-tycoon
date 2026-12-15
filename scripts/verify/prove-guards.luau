@@ -30,6 +30,10 @@ end
 
 mustPass("legacy chrome", Guards.legacyChrome(fs.readFile("src/client/Hmi.luau")))
 mustPass("board markers", Guards.boardMarkers(fs.readFile("src/client/DesktopFace.luau")))
+mustPass(
+	"tutorial",
+	Guards.tutorial(fs.readFile("src/shared/TutorialGate.luau"), fs.readFile("src/client/Hmi.luau"))
+)
 
 local trip = show("3c71a8d:src/client/Hmi.luau")
 if trip == nil then
@@ -42,5 +46,12 @@ if bareTrain == nil then
 	error("git show cb3333f:src/client/DesktopFace.luau failed. Fetch the history from before the pipes.")
 end
 mustFail("cb3333f plant train before DesktopFlow", Guards.boardMarkers(bareTrain))
+
+local oldGate = show("b1295d2^:src/shared/TutorialGate.luau")
+local oldHmi = show("b1295d2^:src/client/Hmi.luau")
+if oldGate == nil or oldHmi == nil then
+	error("git show of the pre-practice tutorial failed. Fetch history through b1295d2.")
+end
+mustFail("tutorial before Looks good and the practice trip", Guards.tutorial(oldGate, oldHmi))
 
 print("prove-guards ok")

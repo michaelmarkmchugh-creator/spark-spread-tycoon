@@ -31,6 +31,19 @@ function Guards.boardMarkers(face: string): string?
 	return nil
 end
 
+function Guards.tutorial(gate: string, hmi: string): string?
+	if string.find(gate, 'action == "looksGood"', 1, true) == nil then
+		return "The bidding step must advance on looksGood with zero reviews. Do not require four level edits."
+	end
+	if string.find(gate, "function TutorialGate.completes", 1, true) == nil then
+		return "Every tutorial step needs TutorialGate.completes so a step cannot wait on a random alarm."
+	end
+	if string.find(hmi, "TutorialPractice.resolve", 1, true) == nil then
+		return "Step 5 must resolve TutorialPractice locally. Do not wait for a live UnitTrip."
+	end
+	return nil
+end
+
 local function fail(err: string?)
 	if err ~= nil then
 		error(err)
@@ -39,6 +52,7 @@ end
 
 fail(Guards.legacyChrome(fs.readFile("src/client/Hmi.luau")))
 fail(Guards.boardMarkers(fs.readFile("src/client/DesktopFace.luau")))
+fail(Guards.tutorial(fs.readFile("src/shared/TutorialGate.luau"), fs.readFile("src/client/Hmi.luau")))
 print("guards ok")
 
 return Guards
