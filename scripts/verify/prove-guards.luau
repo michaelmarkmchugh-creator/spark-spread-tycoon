@@ -1,0 +1,39 @@
+-- Show each guard failing on a real past mistake, then passing on HEAD.
+-- lune run scripts/verify/prove-guards.luau
+
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+local Guards = require("./guards")
+
+local function show(spec: string): string?
+	local result = process.exec("git", { "show", spec })
+	if not result.ok then
+		return nil
+	end
+	return result.stdout
+end
+
+local function mustFail(label: string, err: string?)
+	if err == nil then
+		error(label .. " was accepted and should have been rejected")
+	end
+	print("old mistake rejected:", label)
+	print("  ", err)
+end
+
+local function mustPass(label: string, err: string?)
+	if err ~= nil then
+		error(label .. " failed on HEAD: " .. err)
+	end
+	print("HEAD accepted:", label)
+end
+
+mustPass("legacy chrome", Guards.legacyChrome(fs.readFile("src/client/Hmi.luau")))
+
+local trip = show("3c71a8d:src/client/Hmi.luau")
+if trip == nil then
+	error("git show 3c71a8d:src/client/Hmi.luau failed. Fetch the history that contains the Trip frame.")
+end
+mustFail("3c71a8d Trip frame and missing face stroke", Guards.legacyChrome(trip))
+
+print("prove-guards ok")

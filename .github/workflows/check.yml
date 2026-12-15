@@ -12,6 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install Rokit
         env:
@@ -81,3 +83,8 @@ jobs:
           lune run scripts/verify/drive.luau
           lune run scripts/verify/cleanup.luau
           test -f verify-evidence/tutorial-journey.json
+
+      - name: Regression guards
+        run: |
+          lune run scripts/verify/guards.luau
+          lune run scripts/verify/prove-guards.luau
